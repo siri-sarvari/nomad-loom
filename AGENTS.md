@@ -122,6 +122,10 @@ definitions. Jobs can be operated independently.
   to personal experiences, employers, or private business domains.
 - Follow established conventions and best practices relevant to open-source
   infrastructure projects, the Nomad ecosystem, and the technologies used.
+- Keep code comments concise and purposeful. Follow language-specific
+  documentation conventions. Explain non-obvious behavior, constraints,
+  and design rationale. Avoid restating the implementation, narrating
+  development history, or describing planned features.
 - When making significant decisions, investigate established approaches
   and comparable open-source projects before introducing custom solutions.
 - Proactively identify and suggest missing practices that would improve
