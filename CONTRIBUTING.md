@@ -21,8 +21,15 @@ GitHub too.
 ## Development
 
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
-to build, run and test from a fresh checkout. The executable prints
+to build, run and test from a fresh checkout. The executable validates
+[server configuration](README.md#server-configuration), prints
 `Nomad Loom` and exits successfully without contacting external services.
+
+Use the comment-only example in the README to test file discovery as
+`nomad-loom.hcl` in the working directory or select it explicitly with
+`./nomad-loom -config ./local.hcl`. A missing explicit path must fail
+even when the working directory contains a valid configuration. Keep
+tests isolated from local files by using temporary directories.
 
 Run these additional checks from the repository root before opening a PR.
 The race detector requires cgo and a C compiler.
@@ -34,6 +41,27 @@ gofmt -l .
 ```
 
 All commands should succeed and `gofmt` should list no files.
+
+### Testing principles
+
+- Test each behavior thoroughly in the package that owns it.
+- Test interactions between packages with a small number of
+  representative scenarios. Avoid repeating a package's entire
+  test matrix through its callers.
+- Test observable behavior. Keep tests independent of implementation
+  details so internal refactoring does not require unnecessary
+  test changes.
+- Prefer real, inexpensive dependencies such as temporary files
+  and directories. Use test doubles when dependencies are external,
+  expensive, nondeterministic or difficult to exercise safely.
+- Keep test setup proportional to what each scenario requires.
+- Introduce abstractions for meaningful component boundaries.
+  Avoid adding interfaces solely to accommodate mocks.
+
+For example, the configuration package should cover file discovery,
+precedence, parsing and validation. The executable should verify
+argument handling, successful startup and representative failure
+behavior, including exit codes and diagnostic output.
 
 ### Phase 1 development goals
 

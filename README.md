@@ -6,8 +6,8 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The executable
-prints `Nomad Loom` and exits successfully. Server and job operations are
-still planned.
+validates server configuration, prints `Nomad Loom` and exits successfully.
+Server and job operations are still planned.
 
 ## Run locally
 
@@ -23,6 +23,29 @@ go test ./...
 
 Both `./nomad-loom` and `go run .` run the same program. See the
 [development guide](CONTRIBUTING.md#development) for additional checks.
+
+### Server configuration
+
+Nomad Loom reads `nomad-loom.hcl` from the working directory if present.
+If the file is absent, Loom uses defaults. To select a different file,
+pass its path explicitly. Only that file is read, and it must exist.
+
+```sh
+./nomad-loom -config ./local.hcl
+```
+
+Server configuration uses HCL v2 and is separate from Nomad job definitions.
+There are no configurable settings yet. An empty file is valid, as is
+this minimal `local.hcl` example.
+
+```hcl
+# Use the server defaults.
+```
+
+An unreadable file, malformed HCL or an unknown argument or block causes
+Loom to report an error on stderr and exit with a nonzero status.
+Restart Loom to apply changes. Loom does not merge files or read
+environment overrides.
 
 ## Why Loom?
 
