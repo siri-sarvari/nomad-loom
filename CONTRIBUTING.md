@@ -2,8 +2,8 @@
 
 Nomad Loom is in technical exploration. Start with the
 [product overview](docs/product/overview.md) for the project's scope and the
-[technology stack](docs/architecture/tech-stack.md) for provisional choices
-and open decisions.
+[technology stack](docs/architecture/tech-stack.md) for accepted choices
+and options under evaluation.
 
 ## Navigating the documentation
 
@@ -17,6 +17,24 @@ Obsidian is optional. You can also read the docs on GitHub or use any
 Markdown editor. If you edit in Obsidian, turn off **Use Wikilinks** and
 set **New link format** to **Relative path to file** so links work on
 GitHub too.
+
+## Development
+
+Phase 1 will establish this workflow. The repository currently contains
+design documentation only.
+
+- Start with the latest stable Go minor release at implementation time.
+  Use one module and native Go tooling. Add a Makefile only if recurring
+  tasks justify it.
+- Document how to build, run and test from a fresh checkout with
+  `go build`, `go run` and `go test`. Phase 1 must work without Nomad
+  or other external services.
+- Before merging each PR, require GitHub Actions to check formatting
+  (`gofmt`), compilation, `go vet`, unit tests and `go test -race`.
+  Exercise invalid configuration, startup, health checks, graceful
+  shutdown and restart using a temporary SQLite database.
+- Test the [storage guarantees](docs/architecture/decisions/0007-replaceable-storage.md)
+  against each adapter as operations are introduced.
 
 ## Issue workflow
 
