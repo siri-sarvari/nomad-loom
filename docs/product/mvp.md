@@ -68,15 +68,45 @@ and see live progress updates for each job without refreshing the page.
 
 ## Operational constraints
 
-- Run one active Loom server with structured logging and a health endpoint.
+- Run one active Loom server with structured logging and separate
+  liveness and readiness checks.
 - Keep definitions, dependency declarations, and defaults across Loom
-  restarts. A stopped job remains registered even after Nomad removes
-  its runtime record.
+  crashes, restarts and upgrades with storage intact. A stopped job
+  remains registered even after Nomad removes its runtime record.
 - Treat Nomad as authoritative for runtime state. Refreshing status
   must leave workloads and registered definitions untouched.
 - Preserve the [storage boundary](../architecture/tech-stack.md#interfaces)
-  so a future deployment can use highly available storage. One durable
-  backend is sufficient for the first release.
+  so a future deployment can use highly available storage. The MVP
+  requires one durable backend, [SQLite](../architecture/decisions/0008-sqlite-initial-backend.md).
+
+### Recovery
+
+Operators provide durable storage and maintain backups. A replacement
+server must be able to use the surviving store. If storage is lost,
+support a documented, tested manual restore from backup. Changes since
+the last recoverable backup may be lost. Automatic failover is deferred.
+
+### Server lifecycle
+
+Validate configuration, initialize logging, open storage and apply
+required migrations before initializing components and accepting requests.
+On a required startup failure, explain the error and exit with nonzero status.
+
+A Nomad outage must leave startup and independent registry operations
+available. Report unavailability for actions that require Nomad.
+
+On termination, stop accepting requests, allow a bounded time for
+in-flight requests to finish, safely interrupt remaining operations and
+release resources. Shutting down Loom must never stop Nomad workloads.
+
+Keep health responses minimal. Omit credentials, configuration and
+internal diagnostics.
+
+| Condition while reachable | `/health/live` | `/health/ready` |
+| --- | --- | --- |
+| Normal or Nomad unavailable with usable storage | 200 | 200 |
+| Storage unavailable after startup | 200 | 503 |
+| Shutting down | 200 | 503 |
 
 ## Authorization
 
@@ -241,7 +271,11 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   and uncertain actions. Verify the operator can distinguish these
   outcomes from current Nomad state. Check that Loom issues no automatic
   retries, continuations or reversals.
-- **Deployment.** Start one server, check its health endpoint and verify
-  that it produces structured logs.
+- **Deployment.** Verify both health endpoints and structured logs.
+  Start Loom without Nomad and retrieve a registered job. Confirm that
+  shutdown leaves running workloads untouched.
+- **Recovery.** Start a replacement server with the surviving store.
+  Then simulate storage loss and follow the documented restore procedure.
+  Verify registered versions, defaults and dependencies at backup time.
 - **Observation.** Stop a job directly in Nomad and refresh Loom. The job
   stays stopped and its registered definition remains available.

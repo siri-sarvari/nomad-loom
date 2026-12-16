@@ -1,34 +1,34 @@
 # Technology stack
 
-Nomad Loom is in technical exploration. **Support for multiple storage
-backends is a design requirement.** The technologies below are provisional
-choices for evaluation. The [job model](../product/job-model.md) describes
-registry behavior. The Loom server topology remains open.
+The [MVP](../product/mvp.md) is in design. Only the accepted choices
+below are committed for implementation.
 
-## Storage and deployment profiles
+## Accepted choices
 
-Operators should be able to select a supported storage backend through
-deployment configuration without changing Loom's lifecycle logic. The first
-release can implement one backend while preserving this boundary.
+One active server runs as a [modular monolith](decisions/0005-modular-monolith.md)
+built in [Go](decisions/0006-go-backend.md). Follow the
+[architecture principles](principles.md) and
+[development workflow](../../CONTRIBUTING.md#development).
 
-| Candidate | Deployment to evaluate | Key question |
-| --- | --- | --- |
-| SQLite | One active Loom server with durable local storage | Can operators restore service after losing the host? |
-| Consul KV | An installation with an existing Consul cluster | Do record sizes, atomic updates, and write volume fit the cluster's limits and workload? |
-| PostgreSQL | An installation with shared relational storage | Do concurrency and query needs justify operating a database service? |
+- **Configuration.** Use one HCL v2 file, conventionally `nomad-loom.hcl`,
+  separate from job definitions. Accept an explicit path, apply defaults
+  and reject unknown fields. Restart to apply changes. Defer environment
+  overrides, file merging and live reload.
+- **HTTP.** Use `net/http` with a configurable address and port. Bind to
+  `127.0.0.1` by default to limit exposure. Native TLS is deferred.
+- **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with
+  text output and DEBUG, INFO, WARN and ERROR levels available. Include
+  relevant component, job, namespace, version and operation identifiers.
+  Never log credentials, tokens, sensitive configuration or raw jobspecs.
+  Leave collection and rotation to the deployment environment. Defer
+  distributed tracing and audit logging.
 
-### Interfaces
+## Interfaces
 
-Define small Go interfaces around the operations each component needs as
-the domain model becomes clearer. Keep SQL, key layouts, client types, and
-backend-specific migrations inside adapters. Select adapters at startup.
-
-Specify the behavior callers can rely on, including atomicity, consistency,
-conflicts, and recovery after an interrupted write. For example, if two
-workers try to advance the same operation from the same revision, only one
-update should succeed. A SQL adapter could use a conditional update and a
-Consul adapter could use compare-and-swap. Run the same contract tests
-against each adapter to verify observable behavior.
+[SQLite](decisions/0008-sqlite-initial-backend.md) is the initial adapter.
+Every backend must satisfy the [storage guarantees](decisions/0007-replaceable-storage.md).
+For example, if two workers advance the same operation from one revision,
+only one update can succeed. The adapter chooses how to enforce this.
 
 ### Availability and coordination
 
@@ -45,22 +45,18 @@ retention, query, and write requirements may warrant a different store.
 
 | Area | Candidate | Rationale |
 | --- | --- | --- |
-| Server | Go modular monolith | Keep components separate within one deployable process. |
 | Nomad integration | Nomad Go API client | Reuse existing job, allocation, and deployment APIs. |
-| Configuration | HCL v2 alongside native Nomad jobspecs | Preserve familiar authoring tools while the Loom schema evolves. |
 | Orchestration | Go dependency graph executor with durable progress | Allow independent branches to advance and interrupted operations to recover. |
-| HTTP API | Go `net/http`, REST, JSON, OpenAPI | Give the CLI, UI, and external clients a common contract. |
+| HTTP API | REST, JSON, OpenAPI | Give the CLI, UI, and external clients a common contract. |
 | CLI | Cobra | Organize commands and flags consistently. |
 | Web UI | React, TypeScript, Vite, server-sent events | Support interactive dependency views and live operation updates. |
-| Observability | Go `log/slog` and Prometheus metrics | Expose structured diagnostics and operational signals. |
-| Testing | Go tests, adapter contract tests, integration tests against Nomad | Check backend compatibility and actual scheduler behavior. |
-| Distribution | Go `embed`, single binary, OCI image | Ship the UI with the server and avoid a separate frontend runtime. |
-| Automation | GitHub Actions and GoReleaser | Automate checks and produce repeatable release artifacts. |
+| Observability | Prometheus metrics | Expose operational metrics. |
+| Testing | Integration tests against Nomad | Check actual scheduler behavior. |
+| Distribution | Go `embed`, OCI image | Ship the UI with the server and avoid a separate frontend runtime. |
+| Automation | GoReleaser | Produce repeatable release artifacts. |
 
 ## Open decisions
 
-- Derive required storage operations from the job model before
-  choosing the first backend, drivers, and migration tools.
-- Decide which deployment profiles to support initially and what recovery
-  guarantees each must provide.
+- Choose the SQLite driver and migration tooling as storage operations
+  emerge from the [job model](../product/job-model.md).
 - Decide whether operators need a supported migration path between backends.

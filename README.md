@@ -55,7 +55,8 @@ thumbnail worker is blocked.
 - [MVP scope](docs/product/mvp.md) covers release criteria, proposed phases, and open decisions.
 - [Job model](docs/product/job-model.md) defines identity, versions, and dependencies.
 - [Open product questions](docs/product/open-questions.md) lists unresolved scenarios.
-- [Technology stack](docs/architecture/tech-stack.md) explains provisional choices and open questions.
+- [Architecture principles](docs/architecture/principles.md) describe component boundaries.
+- [Technology stack](docs/architecture/tech-stack.md) distinguishes accepted choices from candidates.
 - [Architecture decisions](docs/architecture/decisions/README.md) explain the reasoning behind key design choices.
 - [Naming conventions](docs/architecture/naming-conventions.md) lists names for the CLI, configuration, and other public identifiers.
 
