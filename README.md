@@ -55,6 +55,7 @@ the operator why the thumbnail worker is blocked.
 - [Job model](docs/product/job-model.md) defines identity, versions, and dependencies.
 - [Open product questions](docs/product/open-questions.md) lists unresolved scenarios.
 - [Technology stack](docs/architecture/tech-stack.md) explains provisional choices and open questions.
+- [Architecture decisions](docs/architecture/decisions/README.md) explain the reasoning behind key design choices.
 - [Naming conventions](docs/architecture/naming-conventions.md) lists names for the CLI, configuration, and other public identifiers.
 
 ## Contributing

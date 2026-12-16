@@ -18,6 +18,8 @@ These are two independent jobs. Every version of a job targets the same
 namespace and ID. Changing either identifies a different job. The version
 labels here are illustrative.
 
+[ADR-0002 — Use Nomad namespace and job ID](../architecture/decisions/0002-job-identity.md)
+
 ## Registration and execution
 
 Registering a job version in Loom preserves its definition for later use.
@@ -38,6 +40,8 @@ A status refresh reads runtime state from Nomad. It must leave workloads
 and registered definitions untouched. A matching namespace and job ID
 alone cannot establish which registered version is running if someone
 has edited the job directly in Nomad.
+
+[ADR-0001 — Nomad is authoritative for runtime state](../architecture/decisions/0001-nomad-runtime-authority.md)
 
 ## Version selection
 
@@ -67,6 +71,8 @@ changing a component must leave existing versions reproducible. This
 guarantee covers the definition Loom produces. External services and
 runtime inputs can still change.
 
+[ADR-0003 — Preserve registered job versions](../architecture/decisions/0003-immutable-job-versions.md)
+
 A developer declares prerequisites alongside the native jobspec when
 registering a version. Each prerequisite identifies an exact, previously
 registered job version. A job can have no prerequisites. These references
@@ -81,6 +87,8 @@ Moving the API to version 5 of `postgres` requires a new API registration.
 When an operation includes both jobs, the database must be ready before
 the API starts. The API must stop before the database stops. These rules
 specify ordering within the operation.
+
+[ADR-0004 — Declare dependencies when registering a job version](../architecture/decisions/0004-dependencies-at-registration.md)
 
 ## Open questions
 

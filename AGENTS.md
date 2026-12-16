@@ -59,6 +59,22 @@ definitions. Jobs can be operated independently.
 - Consult [naming conventions](docs/architecture/naming-conventions.md)
   when introducing externally visible names and identifiers.
 
+## Documentation and context
+
+- Read documentation relevant to the task. Avoid loading entire
+  documentation directories into context.
+- Treat accepted product requirements and architectural decisions
+  as authoritative. [Open questions](docs/product/open-questions.md)
+  and exploratory proposals do not establish requirements.
+- Consult relevant architecture decision records (ADRs) when
+  evaluating alternatives, investigating design rationale, or
+  proposing changes to an established decision.
+- Follow decision references from the relevant documentation.
+  Use the [ADR index](docs/architecture/decisions/README.md) when
+  the relevant decision is unclear.
+- When introducing or changing an architectural decision, keep
+  the corresponding documentation and decision references current.
+
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
