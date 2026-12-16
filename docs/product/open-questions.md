@@ -68,14 +68,10 @@ an exact database version. If that version is stopped, should Start bring
 it up automatically or explain what must be started first? Should the
 operator be able to choose?
 
-**What if versions conflict?** The API requires database version 4, but
-version 3 is running. The MVP allows only one independently active version
-of that job.
-
-**Proposal.** Leave the database untouched, block the API start, and
-report the required and observed versions. A related case can be detected
-earlier. If two branches of one graph require different versions of the
-same job, should Loom reject registration or report the conflict at Start?
+**When can registration catch conflicts?** The [MVP](mvp.md#orchestration)
+rejects conflicting starts before changing workloads. If two branches of
+a single job require different versions of the same prerequisite, should
+Loom also reject that definition at registration?
 
 ## Readiness and recovery
 
