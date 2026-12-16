@@ -52,7 +52,7 @@ thumbnail worker is blocked.
 ## Documentation
 
 - [Product overview](docs/product/overview.md) covers use cases, scope, and design principles.
-- [Draft MVP scope](docs/product/mvp.md) covers release requirements and pending decisions.
+- [MVP scope](docs/product/mvp.md) covers release criteria, proposed phases, and open decisions.
 - [Job model](docs/product/job-model.md) defines identity, versions, and dependencies.
 - [Open product questions](docs/product/open-questions.md) lists unresolved scenarios.
 - [Technology stack](docs/architecture/tech-stack.md) explains provisional choices and open questions.
