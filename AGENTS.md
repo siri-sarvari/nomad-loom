@@ -90,9 +90,9 @@ definitions. Jobs can be operated independently.
   branch for work outside that scope.
 - Follow the project's branching, commit, and pull request conventions in
   `CONTRIBUTING.md`. Avoid agent-specific branch prefixes.
-- Verify each logical change and review its diff. Commit it as soon as it
-  is complete without waiting for a separate instruction to commit.
-  Include only changes made for the task.
+- Verify each logical change and review its diff. Immediately commit and
+  push only task changes to the working branch, never directly to `main`.
+  Stop and report divergence. Force-push only with explicit approval.
 - Review the scratchpad for documentation worth preserving before
   recommending a pull request for merge.
 - All changes must go through a pull request, including changes
