@@ -61,6 +61,9 @@ definitions. Jobs can be operated independently.
 
 ## Documentation and context
 
+- Keep project documentation portable and readable on GitHub and in
+  standard Markdown editors. Use relative Markdown links and avoid
+  editor-specific syntax or dependencies.
 - Read documentation relevant to the task. Avoid loading entire
   documentation directories into context.
 - Treat accepted product requirements and architectural decisions
