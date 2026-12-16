@@ -20,15 +20,26 @@ GitHub too.
 
 ## Development
 
-Phase 1 will establish this workflow. The repository currently contains
-design documentation only.
+Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
+to build, run and test from a fresh checkout. The executable prints
+`Nomad Loom` and exits successfully without contacting external services.
 
-- Start with the latest stable Go minor release at implementation time.
-  Use one module and native Go tooling. Add a Makefile only if recurring
-  tasks justify it.
-- Document how to build, run and test from a fresh checkout with
-  `go build`, `go run` and `go test`. Phase 1 must work without Nomad
-  or other external services.
+Run these additional checks from the repository root before opening a PR.
+The race detector requires cgo and a C compiler.
+
+```sh
+go test -race ./...
+go vet ./...
+gofmt -l .
+```
+
+All commands should succeed and `gofmt` should list no files.
+
+### Phase 1 development goals
+
+- Keep one module and use native Go tooling. Add a Makefile only if
+  recurring tasks justify it. Keep local development independent of
+  Nomad and other external services.
 - Before merging each PR, require GitHub Actions to check formatting
   (`gofmt`), compilation, `go vet`, unit tests and `go test -race`.
   Exercise invalid configuration, startup, health checks, graceful
