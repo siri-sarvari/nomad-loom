@@ -1,0 +1,24 @@
+# Local working files
+/.scratchpads/
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local environment and server configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+/nomad-loom.hcl
+
+# Build and test output
+/bin/
+/nomad-loom
+/nomad-loom.exe
+*.test
+coverage.out
+coverage/
+node_modules/
+dist/
+*.tsbuildinfo

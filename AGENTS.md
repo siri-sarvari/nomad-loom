@@ -1,0 +1,90 @@
+# Nomad Loom
+
+## Keep agent guidance current
+
+Always check whether your work affects the accuracy of this file. Whenever
+you notice missing or outdated guidance in `AGENTS.md` or another agent
+instruction or configuration file, propose a specific change in chat and
+explain why it would help. Wait for the user's explicit confirmation of
+the proposed change before creating, editing, renaming, or deleting any such file.
+
+## Scratchpads
+
+Each chat owns one directory under `.scratchpads/` at the repository root.
+
+- Create a unique, descriptive name in lowercase kebab-case. Add a suffix
+  if the name is taken. Reuse the same directory throughout the chat.
+- Record plans, research, decisions, assumptions, experiments, and open
+  questions as useful. Update the notes when findings or priorities change.
+- When planning, maintain `plan.md`. Consult it for next steps and update
+  it as work progresses. Include a final task to review the scratchpad
+  for documentation and cleanup when the chat retires.
+- On resuming work or recovering from context compaction, read the chat's
+  scratchpad before continuing. Committed project documentation takes
+  precedence over scratchpad notes.
+- Never commit scratchpad contents or store credentials there. Do not edit
+  or delete another chat's scratchpad without explicit user authorization.
+
+### Retiring a chat
+
+When the work is complete or a feature merges, remind the user to retire
+the chat if it is no longer needed. Keep the scratchpad until the user
+indicates that the chat is being retired.
+
+1. Review the entire scratchpad for findings worth preserving. Propose
+   specific additions to tracked documentation, naming the destination and
+   explaining their value. For example, suggest documenting a reproducible
+   benchmark with its setup, results, and limitations.
+2. Keep the scratchpad while proposals are pending. Write and verify approved
+   documentation, omitting private context and machine-specific identifiers.
+3. Once all proposals are resolved, or if there is nothing to preserve,
+   verify that the directory belongs to this chat. Delete that entire
+   directory only, verify its removal, and report what was preserved.
+   If ownership is unclear, ask before deleting anything.
+
+## Project Context
+
+Nomad Loom is an open-source application management layer for HashiCorp Nomad.
+It manages applications composed of Nomad jobs. Nomad handles scheduling,
+placement, and execution. A registered application can remain intentionally stopped.
+
+- Read [the product overview](docs/product/overview.md) before making product
+  or architectural decisions to understand the vision, scope, and non-goals.
+- Read [the technology stack](docs/architecture/tech-stack.md) before choosing
+  technologies or introducing dependencies. Suggest specific updates whenever
+  the document falls behind project decisions.
+- Consult [naming conventions](docs/architecture/naming-conventions.md)
+  when introducing externally visible names and identifiers.
+
+## Development Workflow
+
+- Read `CONTRIBUTING.md` before making repository changes.
+- Follow the project's branching, commit, and pull request conventions.
+- All changes must go through a pull request, including changes
+  made by maintainers and coding agents.
+
+## Security
+
+- Follow the vulnerability reporting policy in `SECURITY.md`.
+- Never commit credentials, secrets, tokens, or sensitive configuration.
+- Use synthetic data and placeholder credentials in examples and tests.
+- Consider security implications when introducing dependencies,
+  external interfaces, or changes to authorization boundaries.
+- Report suspected vulnerabilities privately and avoid disclosing
+  sensitive details in public issues, pull requests, or documentation.
+
+## Open-Source Practices
+
+- Use generic, fictional, and industry-neutral examples throughout
+  documentation, code, tests, and configuration. Avoid references
+  to personal experiences, employers, or private business domains.
+- Follow established conventions and best practices relevant to open-source
+  infrastructure projects, the Nomad ecosystem, and the technologies used.
+- When making significant decisions, investigate established approaches
+  and comparable open-source projects before introducing custom solutions.
+- Proactively identify and suggest missing practices that would improve
+  maintainability, security, usability, or contributor experience.
+- Explain the rationale and relevant trade-offs when recommending a
+  convention or departing from an established one.
+- Favor practices appropriate to the project's maturity and complexity.
+  Avoid introducing unnecessary processes, tooling, or abstractions.
