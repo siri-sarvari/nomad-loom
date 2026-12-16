@@ -6,8 +6,8 @@ to change what runs. A single job is useful on its
 own. Teams can add dependencies without first defining an application.
 
 The project is in technical exploration. This document describes intended
-behavior. The [job model](job-model.md) records the current design rules
-and open questions.
+behavior. See the [job model](job-model.md) for agreed rules and
+[open product questions](open-questions.md) for scenarios under discussion.
 
 ## Operating a registered job
 

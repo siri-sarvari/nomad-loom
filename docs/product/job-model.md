@@ -84,11 +84,5 @@ specify ordering within the operation.
 
 ## Open questions
 
-- How are Loom versions named, and what can be removed or retired?
-- How should Restart select a version, and which actions require separate
-  permissions?
-- Should starting a job also start missing prerequisites? What happens
-  when a different prerequisite version is already running?
-- How should Loom evaluate readiness, handle partial failures, and decide
-  which dependents to include in a stop request?
-- Which actions should be available after an external change in Nomad?
+See [open product questions](open-questions.md) for unresolved lifecycle,
+authorization, and dependency scenarios.
