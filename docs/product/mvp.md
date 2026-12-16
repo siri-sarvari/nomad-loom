@@ -5,8 +5,8 @@ Nomad service jobs. A **developer** registers versions and declares
 dependencies. An **operator** can bring the services up and down without
 editing jobspecs or following a startup runbook.
 
-The [scope proposals](#scope-proposals-for-review) below still need a
-release decision. The acceptance criteria cover the agreed workflow.
+The [scope proposals](#proposals) still need a release decision.
+The acceptance criteria cover the agreed workflow.
 
 ## Reference workflow
 
@@ -40,12 +40,24 @@ remain available for the next start.
 - Provide an HTTP API and a web interface. Developers can register native
   jobspecs through either interface, declare exact dependency versions,
   and designate a default version. Registration starts nothing.
-- Preserve immutable job versions. Validate that dependency references
-  identify previously registered versions and form an acyclic graph.
-  Version ranges cannot replace exact references.
 - Let operators inspect status and request starts and stops. Follow the
   [job model](job-model.md) for version selection, dependency ordering,
   and the limit of one independently active version per job.
+
+### Registry
+
+- Validate native jobspecs before registration. Reject malformed or
+  structurally invalid definitions. Passing validation does not guarantee
+  that Nomad can place or run the job.
+- For each registered version, let authorized users retrieve original
+  source and export a resolved jobspec usable independently of Loom.
+  See [jobspec portability](overview.md#portability).
+- Unregister jobs only when stopped and unreferenced. A reference from
+  any registered version of another job prevents removal, even when
+  that version is no longer the default.
+- Preserve immutable job versions. Validate that dependency references
+  identify previously registered versions and form an acyclic graph.
+  Version ranges cannot replace exact references.
 
 ## Operational constraints
 
@@ -54,11 +66,11 @@ remain available for the next start.
   its runtime record.
 - Treat Nomad as authoritative for runtime state. Refreshing status
   must leave workloads and registered definitions untouched.
-- Preserve the [storage boundary](../architecture/tech-stack.md#storage-interfaces)
+- Preserve the [storage boundary](../architecture/tech-stack.md#interfaces)
   so a future deployment can use highly available storage. One durable
   backend is sufficient for the first release.
 
-## Access control
+## Authorization
 
 Authenticate users and authorize Loom actions through both interfaces.
 A developer can register a version while another user can start and stop
@@ -70,12 +82,14 @@ Loom must respect Nomad ACLs for every request it makes to Nomad.
 A permitted action in Loom can still be denied by Nomad. Loom must
 report that denial and must never retry with elevated privileges.
 
-The [identity and credential model](open-questions.md#delegated-permissions)
+The [identity and credential model](open-questions.md#permissions)
 remains open. Decide whose permissions Nomad evaluates before implementing
 the integration. Keep the initial Loom permission model limited to the
-actions needed for this workflow.
+actions needed for this workflow. Decide during MVP development whether
+to restrict actions to particular jobs. The granularity of those rules
+can evolve within the MVP.
 
-## Dependency orchestration
+## Orchestration
 
 **In scope, interaction still open.** Developers declare prerequisites at
 registration. Within an operation, independent branches can start in
@@ -124,24 +138,25 @@ application entity. Jobspec modularization, a template language, a visual
 graph editor, searchable execution history, and continuous enforcement
 of workload state or dependency health are outside the release criteria.
 
-## Scope proposals for review
+Individual version deletion and configurable retention policies can wait.
 
-These are candidates for inclusion or deferral. Neither column sets a
-release requirement. For example, [jobspec export](overview.md#operating-a-registered-job)
-is a product goal. Whether it must ship in the first release is still open.
+## Proposals
+
+These remaining proposals need a release decision. Neither column sets
+a release requirement.
 
 | Area | Proposed for the MVP | Proposed for later |
 | --- | --- | --- |
-| Registry | Validate native jobspecs before registration. List and inspect registered jobs. Retrieve original source and export a resolved jobspec. Unregister jobs subject to dependency and retention rules. | Delete individual versions, configure retention policies, and import existing Nomad jobs. |
+| Registry | List and inspect registered jobs. | Import existing Nomad jobs. |
 | Operations | — | Dedicated Restart, upgrade, rollback, scaling, and runtime parameter overrides. |
 | Dependencies | Resolve transitive prerequisites for selected jobs. Reuse ready prerequisites at the exact required version. Detect and explain version conflicts. | Optional dependencies, custom readiness scripts, and automatic conflict resolution. |
-| Access control | Restrict actions to particular jobs. | Multiple authentication providers, advanced policy inheritance, enterprise identity integrations, and graphical permission administration. |
+| Access control | See [authorization](#authorization) for the open decision on job permissions. | Multiple authentication providers, advanced policy inheritance, enterprise identity integrations, and graphical permission administration. |
 | Web interface | Search and filter the job list, inspect dependencies, and see live progress updates. | Interactive dependency visualization and advanced dashboards. |
 | Failure handling | Preserve successful independent branches and handle interrupted operations safely. | — |
 | Deployment | Run one active Loom server with structured logging and a health endpoint. | Advanced observability. |
 
 Use the working product to evaluate these cases alongside the
-[orchestration choices](#dependency-orchestration).
+[orchestration choices](#orchestration).
 
 - If the shared database is already ready, can both branches reuse it?
   If the running version differs, what should the operator see?
@@ -178,6 +193,14 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   registration starts nothing. Restart Loom and verify that the versions,
   defaults, and exact dependency references are intact. Verify that an
   unknown prerequisite version cannot become a registered dependency.
+- **Validation.** Submit an invalid jobspec through each interface.
+  Verify that Loom explains the error and creates no registered version.
+- **Portability.** Retrieve the original source for an earlier version.
+  Compare it with the submitted file and verify that Nomad can validate
+  the resolved export without Loom.
+- **Unregistration.** Reject removal of a running job and of a stopped
+  database referenced by another registered job. Unregister a stopped,
+  unreferenced job and verify it disappears from the registry.
 - **Delegation.** A user with only start and stop permissions can operate
   an approved job. Both interfaces reject attempts by that user to register
   a replacement or change the default. A Nomad denial is visible in Loom.

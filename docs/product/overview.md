@@ -24,6 +24,8 @@ Imagine a team that uses a test database only during working hours.
    changed the default, the new default runs. Merely registering another
    version leaves the default unchanged.
 
+### Portability
+
 Developers should be able to retrieve the original source and export a
 resolved `.nomad` file they can use independently of Loom. The exported
 jobspec describes one job. Loom coordinates dependencies across jobs.

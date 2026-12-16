@@ -17,8 +17,8 @@ registered definition? Should Loom assign numbers or accept developer labels?
 
 **Can a version be retired?** An old version may still be running, be the
 default, or be required by another registered job. Should Loom allow
-blocking future starts while retaining the definition? When is it safe
-to unregister the whole job?
+blocking future starts while retaining the definition? The MVP permits
+[whole-job removal](mvp.md#registry) only for stopped, unreferenced jobs.
 
 **Proposal.** Prevent deletion of running, default, and referenced versions.
 Consider how a developer could withdraw a vulnerable version without
@@ -38,9 +38,9 @@ another version require an explicit upgrade operation?
 running, should Start report success or reject the request? If a batch
 job already completed, would Start request a new execution?
 
-## Delegated permissions
+## Permissions
 
-**Whose permissions does Nomad evaluate?** The [MVP](mvp.md#access-control)
+**Whose permissions does Nomad evaluate?** The [MVP](mvp.md#authorization)
 must respect Nomad ACLs. Should requests use the operator's own Nomad
 identity or an explicitly delegated identity? How can the chosen approach
 preserve [Loom's separation of permissions](job-model.md#delegated-permissions)?

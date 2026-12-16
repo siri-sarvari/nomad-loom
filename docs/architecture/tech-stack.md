@@ -17,7 +17,7 @@ release can implement one backend while preserving this boundary.
 | Consul KV | An installation with an existing Consul cluster | Do record sizes, atomic updates, and write volume fit the cluster's limits and workload? |
 | PostgreSQL | An installation with shared relational storage | Do concurrency and query needs justify operating a database service? |
 
-### Storage interfaces
+### Interfaces
 
 Define small Go interfaces around the operations each component needs as
 the domain model becomes clearer. Keep SQL, key layouts, client types, and
