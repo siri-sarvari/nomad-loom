@@ -44,13 +44,13 @@ indicates that the chat is being retired.
 
 ## Project Context
 
-Nomad Loom is an open-source application management layer for
-HashiCorp Nomad. It aims to coordinate workload lifecycles and
-dependencies while leaving scheduling, placement, and execution
-to Nomad.
+Loom stores versioned job definitions and coordinates explicit operator
+requests. Treat Nomad as authoritative for execution and runtime state.
+Refreshing status must never change workloads or overwrite registered
+definitions. Jobs can be operated independently.
 
-The application domain model remains an open design question.
-
+- Consult the [job model](docs/product/job-model.md) for job identity,
+  version selection, and dependency rules.
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
 - Read [the technology stack](docs/architecture/tech-stack.md) before choosing

@@ -18,7 +18,7 @@ Use a type, an optional scope in parentheses, and a short description of
 what the commit does.
 
 ```text
-feat(registry): add application registration
+feat(registry): add job registration
 fix(nomad): handle allocation query timeouts
 docs: describe storage options
 ```

@@ -1,31 +1,31 @@
 # Nomad Loom
 
-Nomad Loom is an open-source project that aims to help operators start,
-stop, and monitor interdependent jobs on HashiCorp Nomad. Developers define
-when each dependency is ready. Operators decide when to run the software.
-Nomad handles scheduling, placement, and execution.
+Nomad Loom is an open-source project that aims to let operators start and
+stop HashiCorp Nomad jobs without needing the jobspec or permission to edit
+it. Developers register job versions and declare their dependencies.
+Operators choose when to run them.
 
 **Project status** — Nomad Loom is in technical exploration. This repository
 contains design documents. There is no runnable release yet.
 
-## Motivation
+## Why Loom?
 
-Starting a system can mean working through a runbook, submitting jobs in
-order, and checking each service by hand. A database process can be running
-while the database is still recovering and unable to accept connections.
+An operator shuts down a test database on Friday. On Monday, they should
+be able to select the registered job and start it again without tracking
+down a `.nomad` file, asking for a new release, or making a Git commit.
 
-The goal is to capture those checks once and reuse them on every start.
-An operator should be able to shut down a test environment on Friday and
-start the same registered version on Monday without a new release or Git commit.
+Loom keeps the job definitions and coordinates operator requests. **Nomad
+runs the workloads and is the source of truth for runtime state.** If
+someone stops a job directly in Nomad, refreshing its status in Loom
+should show that it stopped and leave it stopped.
 
 ## Planned capabilities
 
-- Register versioned application definitions without starting any jobs.
-- Start independent jobs in parallel and wait for each dependency's
-  readiness check before starting the jobs that depend on it.
-- Stop dependent jobs before shutting down the services they need.
-- Use a web interface or API to start, stop, and restart applications,
-  inspect their health, and see why an operation is blocked.
+- Register a native Nomad jobspec without starting the job.
+- Delegate start and stop permissions separately from editing definitions.
+- Choose a default version and let authorized operators run other versions.
+- Coordinate startup and shutdown across dependent jobs.
+- Show job status and explain blocked operations through a web interface or API.
 
 Reusable jobspec components and searchable execution history are also
 under consideration.
@@ -43,7 +43,8 @@ flowchart LR
     Store[Image storage] -->|Ready| Worker
 ```
 
-Loom would start PostgreSQL and image storage in parallel. As soon as
+When an operator starts all four jobs, Loom can start PostgreSQL and
+image storage in parallel. As soon as
 PostgreSQL accepts connections, the catalog API can start. If the storage
 check times out, the API can still serve photo metadata while Loom shows
 the operator why the thumbnail worker is blocked.
@@ -51,6 +52,7 @@ the operator why the thumbnail worker is blocked.
 ## Documentation
 
 - [Product overview](docs/product/overview.md) covers use cases, scope, and design principles.
+- [Job model](docs/product/job-model.md) defines identity, versions, and dependencies.
 - [Technology stack](docs/architecture/tech-stack.md) explains provisional choices and open questions.
 - [Naming conventions](docs/architecture/naming-conventions.md) lists names for the CLI, configuration, and other public identifiers.
 

@@ -1,70 +1,60 @@
-# Nomad Loom
+# Product overview
 
-Nomad Loom is an open-source project that aims to let operators manage a
-collection of HashiCorp Nomad jobs as one application. Developers define
-which jobs belong together and when each is ready. Operators decide when to
-start, stop, or restart the application.
+Nomad Loom aims to separate defining a HashiCorp Nomad job from operating
+it. Operators can have permission to run a job without permission
+to change what runs. A single job is useful on its
+own. Teams can add dependencies without first defining an application.
 
 The project is in technical exploration. This document describes intended
-behavior. Jobspec reuse and persistent execution history are still under
-consideration.
+behavior. The [job model](job-model.md) records the current design rules
+and open questions.
 
-## Motivation
+## Operating a registered job
 
-When a team delivers software that runs on Nomad, the people who operate
-it may have little experience with Nomad or HCL. Starting the software may
-require them to submit several jobs, check that each dependency is ready,
-and decide what to do if a step fails.
+Imagine a team that uses a test database only during working hours.
 
-Loom's central idea is that **an application remains registered even when
-all its jobs are stopped**. An operator should be able to start the same
-version again without a new software release or Git commit.
+1. A developer registers a native `postgres.nomad` jobspec with Loom.
+   The first version becomes the default. Nothing starts.
+2. An operator selects the job in Loom and requests a start. Loom submits
+   the default version to Nomad. The operator needs no local copy of the
+   jobspec or knowledge of HCL.
+3. The operator stops the database on Friday. The definition remains
+   available in Loom even after Nomad removes its record of the stopped job.
+4. On Monday, the operator starts the job again. If the developer has
+   changed the default, the new default runs. Merely registering another
+   version leaves the default unchanged.
 
-## How an application would work
+Developers should be able to retrieve the original source and export a
+resolved `.nomad` file they can use independently of Loom. The exported
+jobspec describes one job. Loom coordinates dependencies across jobs.
 
-Consider two jobs in a photo library. The catalog API needs PostgreSQL
-to accept connections before the API starts.
+## Coordinating several jobs
 
-1. A developer registers `postgres.nomad` and `catalog-api.nomad` as one application,
-   declares the dependency, and defines how to check database readiness.
-   Registration leaves the application stopped.
-2. An operator starts the application. Loom submits the PostgreSQL job to
-   Nomad and waits for the readiness check to pass.
-3. Once PostgreSQL is ready, Loom submits the catalog API job. If the
-   check times out, Loom shows the operator why the API is blocked.
-4. When the operator stops the application, Loom stops the catalog API
-   before PostgreSQL. The application definition remains available for the
-   next start.
+In a photo library, the catalog API needs PostgreSQL to accept connections.
+A thumbnail worker also needs access to image storage. The developer
+registers the database and storage jobs first, then declares the exact
+versions each consumer requires when registering the API and worker.
 
-The same pattern applies to a QA environment used during a test cycle or
-a demonstration environment that stays stopped between sessions.
+Loom can start the database and storage in parallel when starting all four.
+The API can start as soon as the database is ready. If storage remains
+unavailable, the operator should see why the worker is blocked.
 
-## Core capabilities
+When stopping all four, the API and worker stop before the database.
+The worker also stops before storage. These ordering rules leave open
+which other jobs a request to stop one job should include.
 
-### Application registry and lifecycle
+## What operators should see
 
-Developers should be able to register versioned application definitions
-that include jobs, configuration, and dependencies. Registering a version
-and starting it are separate operations.
+Through a web interface or API, operators should be able to request
+starts, stops, and restarts, inspect job health, and see an operation's
+progress. After a partial failure, they should be able to tell what
+completed, what failed, and what remains blocked. Recovery behavior is
+still open.
 
-Operators should be able to use a web interface or API to start, stop,
-and restart an application, inspect its health, and see the progress and
-outcome of a lifecycle operation.
-
-### Dependency management
-
-Developers should be able to declare a dependency graph across jobs and
-specify the readiness conditions that allow dependent jobs to start.
-Independent jobs can start in parallel. Each job waits only for its own
-dependencies.
-
-For example, the catalog API can start as soon as PostgreSQL is ready,
-even if a thumbnail worker is still waiting for image storage.
-
-During shutdown, dependents should stop before the services they rely on.
-If an operation fails partway through, Loom should show what completed,
-what failed, and what remains blocked so operators can recover. The exact
-recovery behavior is an open design question.
+Nomad reports what is running. Loom should refresh its view without
+automatically undoing external changes or rewriting registered versions.
+For example, a job stopped directly in Nomad stays stopped when an
+operator checks its status in Loom.
 
 ## Capabilities under consideration
 
@@ -80,7 +70,7 @@ choosing a composition mechanism or configuration language.
 
 Operators troubleshooting an incident may need information after Nomad has
 garbage-collected the relevant records. A searchable timeline could connect
-application operations with job deployments, evaluations, allocations,
+operator requests with job deployments, evaluations, allocations,
 scheduling failures, task failures, and restarts.
 
 One approach to investigate is a read-only component that consumes Nomad's
@@ -89,13 +79,13 @@ event stream and stores records according to configurable retention policies.
 ## Scope and design principles
 
 - **Keep Nomad responsible for execution.** Nomad schedules and places
-  workloads, manages allocations, and runs tasks. Loom coordinates jobs
-  at the application level.
+  workloads, manages allocations, and runs tasks. Loom coordinates explicit
+  requests across registered jobs.
 - **Keep services resilient.** A dependency can fail after startup.
   Applications still need to handle runtime failures, and Nomad lifecycle
   hooks remain useful within a job.
 - **Keep runtime decisions separate from releases.** Definitions may live
-  in Git. Operators should be able to leave an application stopped without
+  in Git. Operators should be able to leave a job stopped without
   changing its definition. Continuous reconciliation from Git is outside
   the core scope.
 - **Leave business operations to the application.** Loom can start a
