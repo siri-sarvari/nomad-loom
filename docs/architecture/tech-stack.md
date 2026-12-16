@@ -19,6 +19,7 @@ built in [Go](decisions/0006-go-backend.md). Follow the
 - **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with
   text output and DEBUG, INFO, WARN and ERROR levels available. Include
   relevant component, job, namespace, version and operation identifiers.
+  Keep routine logs concise and reserve verbose diagnostics for DEBUG.
   Never log credentials, tokens, sensitive configuration or raw jobspecs.
   Leave collection and rotation to the deployment environment. Defer
   distributed tracing and audit logging.

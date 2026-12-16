@@ -15,18 +15,18 @@ exact versions registered by the developer.
 
 | Jobs | Prerequisites |
 | --- | --- |
-| Database, cache, storage, authentication | None |
+| Database, cache, Photo Store, authentication | None |
 | Catalog API | Database and cache |
 | Gateway | Catalog API and authentication |
 | Web | Gateway |
-| Worker | Database and storage |
+| Worker | Database and Photo Store |
 | Scheduler | Worker |
 | Reports | Scheduler |
 
 On Monday, an operator needs Web and Reports. Both depend on the same
 database. Loom coordinates startup so the operator does not have to issue
 ten commands or remember the order. The catalog API can start as soon as
-the database and cache are ready, even if storage is still starting.
+the database and cache are ready, even if Photo Store is still starting.
 
 On Friday, the operator shuts down the full environment. Both the worker
 and the catalog API must stop before the database. All ten registrations
@@ -146,11 +146,9 @@ jobs to include.
 
 Show operation progress for each job. Distinguish successful actions,
 failures, and jobs blocked by a failed prerequisite.
-For example, if storage fails and a worker depends on it, identify
-storage as the failure and explain why the worker could not start.
-
-Preserve successful independent branches. If storage fails after Web
-is ready, leave Web running and show why Reports is blocked.
+Preserve successful independent branches. For example, if Photo Store
+fails after Web is ready, leave Web running. Identify Photo Store as
+the failed job and explain why Worker, Scheduler and Reports are blocked.
 
 After a Loom restart, show which actions completed, which failed and
 which outcomes remain uncertain. Show current Nomad state separately
@@ -262,7 +260,7 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
 - **Conflicts.** Try a start with incompatible database requirements
   across branches, then one with a different database version running.
   In both cases verify Loom identifies the versions and changes no workloads.
-- **Failure reporting.** With Web ready, make storage unavailable
+- **Failure reporting.** With Web ready, make Photo Store unavailable
   during startup of the Reports branch. Verify Web stays available.
   Verify Loom identifies the failed operation and the blocked worker.
   Check the Nomad link targets the correct job, or that Loom reports a
