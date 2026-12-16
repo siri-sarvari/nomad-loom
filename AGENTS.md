@@ -44,9 +44,12 @@ indicates that the chat is being retired.
 
 ## Project Context
 
-Nomad Loom is an open-source application management layer for HashiCorp Nomad.
-It manages applications composed of Nomad jobs. Nomad handles scheduling,
-placement, and execution. A registered application can remain intentionally stopped.
+Nomad Loom is an open-source application management layer for
+HashiCorp Nomad. It aims to coordinate workload lifecycles and
+dependencies while leaving scheduling, placement, and execution
+to Nomad.
+
+The application domain model remains an open design question.
 
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
@@ -59,7 +62,15 @@ placement, and execution. A registered application can remain intentionally stop
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
+- Check the current branch and working tree before making changes.
+- Keep changes within the scope of the current branch. Suggest a separate
+  branch for work outside that scope.
 - Follow the project's branching, commit, and pull request conventions.
+- Verify each logical change and review its diff. Commit it as soon as it
+  is complete without waiting for a separate instruction to commit.
+  Include only changes made for the task.
+- Review the scratchpad for documentation worth preserving before
+  recommending a pull request for merge.
 - All changes must go through a pull request, including changes
   made by maintainers and coding agents.
 
