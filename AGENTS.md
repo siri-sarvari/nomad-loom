@@ -51,6 +51,8 @@ definitions. Jobs can be operated independently.
 
 - Consult the [job model](docs/product/job-model.md) for job identity,
   version selection, and dependency rules.
+- Follow the [architecture principles](docs/architecture/principles.md)
+  when implementing or modifying components.
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
 - Read [the technology stack](docs/architecture/tech-stack.md) before choosing
@@ -81,6 +83,8 @@ definitions. Jobs can be operated independently.
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
+- Resolve routine implementation details independently. Discuss changes
+  to accepted architectural decisions or product scope before proceeding.
 - For issue-based work, read the assigned issue, its parent if present,
   and relevant linked documentation. Follow the [issue workflow](CONTRIBUTING.md#issue-workflow)
   in `CONTRIBUTING.md`. Verify the acceptance criteria and keep lasting
