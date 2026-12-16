@@ -40,8 +40,10 @@ job already completed, would Start request a new execution?
 
 ## Delegated permissions
 
-**Deferred until ACL design.** How should [Loom's action permissions](job-model.md#delegated-permissions)
-interact with Nomad's own authorization system?
+**Whose permissions does Nomad evaluate?** The [MVP](mvp.md#access-control)
+must respect Nomad ACLs. Should requests use the operator's own Nomad
+identity or an explicitly delegated identity? How can the chosen approach
+preserve [Loom's separation of permissions](job-model.md#delegated-permissions)?
 
 **What can an operator do with a running version?** An operator can
 restart a job but cannot select version 1 for a fresh start. Can they
@@ -82,8 +84,9 @@ connections. A worker also needs a particular schema. Should readiness
 belong to the database or to each dependency declaration? When does
 successful completion of a batch job satisfy a prerequisite?
 
-**What should a retry do?** The database starts, the API fails, and a
-worker is still waiting for storage. Which jobs should keep running?
+**After the MVP, what should a dedicated retry do?** The database
+starts, the API fails, and a worker is still waiting for storage.
+Which jobs should keep running?
 What should an operator retry after a timeout or interrupted operation?
 
 **Which jobs should stop together?** The API and worker share a database.
