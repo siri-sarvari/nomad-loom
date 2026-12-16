@@ -83,6 +83,9 @@ definitions. Jobs can be operated independently.
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
+- Follow the [testing principles](CONTRIBUTING.md#testing-principles)
+  when writing or reviewing tests. Check whether existing tests
+  already cover the behavior at the appropriate component boundary.
 - Resolve routine implementation details independently. Discuss changes
   to accepted architectural decisions or product scope before proceeding.
 - For issue-based work, read the assigned issue, its parent if present,

@@ -17,7 +17,7 @@ func TestLoad(t *testing.T) {
 		{name: "empty conventional file", files: map[string]string{defaultPath: ""}},
 		{
 			name:    "invalid conventional file",
-			files:   map[string]string{defaultPath: "unknown = true"},
+			files:   map[string]string{defaultPath: `unknown = "synthetic-secret"`},
 			wantErr: []string{defaultPath + ":1,1", "Unsupported argument", "unknown"},
 		},
 		{
@@ -39,8 +39,8 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "malformed expression",
 			path:    "custom.hcl",
-			files:   map[string]string{"custom.hcl": "# comment\nkey = \n"},
-			wantErr: []string{"custom.hcl:2,", "Invalid expression"},
+			files:   map[string]string{"custom.hcl": "# comment\nkey = \"synthetic-secret"},
+			wantErr: []string{"custom.hcl:2,", "Unterminated template string"},
 		},
 		{
 			name:    "unknown block",
@@ -62,8 +62,14 @@ func TestLoad(t *testing.T) {
 				}
 				return
 			}
+			if err == nil {
+				t.Fatal("Load() succeeded with invalid configuration")
+			}
+			if strings.Contains(err.Error(), "synthetic-secret") {
+				t.Error("Load() error exposed a configuration value")
+			}
 			for _, part := range tt.wantErr {
-				if err == nil || !strings.Contains(err.Error(), part) {
+				if !strings.Contains(err.Error(), part) {
 					t.Errorf("Load() error = %v, want %q", err, part)
 				}
 			}
