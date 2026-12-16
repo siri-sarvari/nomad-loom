@@ -81,6 +81,10 @@ definitions. Jobs can be operated independently.
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
+- For issue-based work, read the assigned issue, its parent if present,
+  and relevant linked documentation. Follow the [issue workflow](CONTRIBUTING.md#issue-workflow)
+  in `CONTRIBUTING.md`. Verify the acceptance criteria and keep lasting
+  product and architecture decisions in the repository.
 - Check the current branch and working tree before making changes.
 - Keep changes within the scope of the current branch. Suggest a separate
   branch for work outside that scope.
