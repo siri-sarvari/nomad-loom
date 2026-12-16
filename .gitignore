@@ -2,6 +2,7 @@
 /.scratchpads/
 .DS_Store
 .idea/
+.obsidian/
 .vscode/
 *.swp
 

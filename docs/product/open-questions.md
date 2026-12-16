@@ -1,0 +1,101 @@
+# Open product questions
+
+The [job model](job-model.md) records agreed behavior. The scenarios below
+are unresolved. A **preference** records the direction favored in discussion.
+A **proposal** is an option to evaluate. Neither commits Loom to a feature
+or an MVP milestone.
+
+When a decision is made, update the job model or relevant feature
+specification and remove the resolved question here.
+
+## Job versions
+
+**What does a version label mean?** A developer corrects a dependency
+without changing the container image or jobspec. Loom requires a new
+registration. How should users distinguish the software release from the
+registered definition? Should Loom assign numbers or accept developer labels?
+
+**Can a version be retired?** An old version may still be running, be the
+default, or be required by another registered job. Should Loom allow
+blocking future starts while retaining the definition? When is it safe
+to unregister the whole job?
+
+**Proposal.** Prevent deletion of running, default, and referenced versions.
+Consider how a developer could withdraw a vulnerable version without
+silently changing another job's requirements.
+
+## Start and restart
+
+**Which version should Restart run?** Version 1 is running when the
+developer makes version 2 the default. A separate Stop and Start would
+select version 2.
+
+**Preference.** Restart would keep version 1 so that routine maintenance
+does not unexpectedly deploy a release. Should moving a running job to
+another version require an explicit upgrade operation?
+
+**What happens on repeated requests?** If the requested version is already
+running, should Start report success or reject the request? If a batch
+job already completed, would Start request a new execution?
+
+## Delegated permissions
+
+**Deferred until ACL design.** How should [Loom's action permissions](job-model.md#delegated-permissions)
+interact with Nomad's own authorization system?
+
+**What can an operator do with a running version?** An operator can
+restart a job but cannot select version 1 for a fresh start. Can they
+restart it while version 1 is running?
+
+**Proposal.** Allow Restart to preserve the running version without
+granting permission to select it again after Stop.
+
+**How far does permission extend?** An operator may start the catalog API
+but lacks permission to start its database. If the database is stopped,
+may Loom start it on the operator's behalf? If it is already ready, what
+details may the operator see?
+
+**Which inputs and definitions are accessible?** Should viewing source,
+exporting a resolved jobspec, scaling a job, and supplying runtime
+parameters each require separate permission?
+
+## Starting dependencies
+
+**Who starts a missing prerequisite?** A developer registers the API with
+an exact database version. If that version is stopped, should Start bring
+it up automatically or explain what must be started first? Should the
+operator be able to choose?
+
+**What if versions conflict?** The API requires database version 4, but
+version 3 is running. The MVP allows only one independently active version
+of that job.
+
+**Proposal.** Leave the database untouched, block the API start, and
+report the required and observed versions. A related case can be detected
+earlier. If two branches of one graph require different versions of the
+same job, should Loom reject registration or report the conflict at Start?
+
+## Readiness and recovery
+
+**Who defines readiness?** The API needs a database that accepts
+connections. A worker also needs a particular schema. Should readiness
+belong to the database or to each dependency declaration? When does
+successful completion of a batch job satisfy a prerequisite?
+
+**What should a retry do?** The database starts, the API fails, and a
+worker is still waiting for storage. Which jobs should keep running?
+What should an operator retry after a timeout or interrupted operation?
+
+**Which jobs should stop together?** The API and worker share a database.
+Should stopping the API leave the database running? Should stopping the
+database block or offer to stop both dependents first? If the worker
+fails to stop, should the database stay up?
+
+## Changes outside Loom
+
+**What can an operator do after an external edit?** A status refresh
+leaves both the workload and registered definitions untouched. If Loom
+cannot identify the running version, should the next Start be blocked,
+require confirmation, or allow an authorized user to register the
+external definition as a new version? Should a developer also be able to
+import a job that has never been registered in Loom?

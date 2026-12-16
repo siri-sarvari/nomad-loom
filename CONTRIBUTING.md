@@ -5,6 +5,19 @@ Nomad Loom is in technical exploration. Start with the
 [technology stack](docs/architecture/tech-stack.md) for provisional choices
 and open decisions.
 
+## Navigating the documentation
+
+We recommend [Obsidian](https://obsidian.md/) for exploring how the
+project documents connect. Open the repository root as a vault, then
+open the [job model](docs/product/job-model.md). Use **Local graph** to
+explore related architecture decisions or **Backlinks** to see which
+documents reference the job model.
+
+Obsidian is optional. You can also read the docs on GitHub or use any
+Markdown editor. If you edit in Obsidian, turn off **Use Wikilinks** and
+set **New link format** to **Relative path to file** so links work on
+GitHub too.
+
 ## Branching strategy
 
 Start each change on a short-lived branch from the latest `main`, the default
@@ -18,7 +31,7 @@ Use a type, an optional scope in parentheses, and a short description of
 what the commit does.
 
 ```text
-feat(registry): add application registration
+feat(registry): add job registration
 fix(nomad): handle allocation query timeouts
 docs: describe storage options
 ```

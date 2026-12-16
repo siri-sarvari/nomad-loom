@@ -2,8 +2,8 @@
 
 Nomad Loom is in technical exploration. **Support for multiple storage
 backends is a design requirement.** The technologies below are provisional
-choices for evaluation. The application model and deployment topology remain
-open.
+choices for evaluation. The [job model](../product/job-model.md) describes
+registry behavior. The Loom server topology remains open.
 
 ## Storage and deployment profiles
 
@@ -59,7 +59,7 @@ retention, query, and write requirements may warrant a different store.
 
 ## Open decisions
 
-- Define the application model and required storage operations before
+- Derive required storage operations from the job model before
   choosing the first backend, drivers, and migration tools.
 - Decide which deployment profiles to support initially and what recovery
   guarantees each must provide.

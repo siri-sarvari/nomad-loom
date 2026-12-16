@@ -20,4 +20,4 @@ other tools named `loom`.
 | Prometheus metric prefix | `nomad_loom_` |
 
 Replace `<owner>` with the GitHub account or organization that owns the
-repository. The naming convention for application definition files remains open.
+repository.

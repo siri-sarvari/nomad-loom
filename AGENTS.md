@@ -44,13 +44,13 @@ indicates that the chat is being retired.
 
 ## Project Context
 
-Nomad Loom is an open-source application management layer for
-HashiCorp Nomad. It aims to coordinate workload lifecycles and
-dependencies while leaving scheduling, placement, and execution
-to Nomad.
+Loom stores versioned job definitions and coordinates explicit operator
+requests. Treat Nomad as authoritative for execution and runtime state.
+Refreshing status must never change workloads or overwrite registered
+definitions. Jobs can be operated independently.
 
-The application domain model remains an open design question.
-
+- Consult the [job model](docs/product/job-model.md) for job identity,
+  version selection, and dependency rules.
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
 - Read [the technology stack](docs/architecture/tech-stack.md) before choosing
@@ -59,13 +59,33 @@ The application domain model remains an open design question.
 - Consult [naming conventions](docs/architecture/naming-conventions.md)
   when introducing externally visible names and identifiers.
 
+## Documentation and context
+
+- Keep project documentation portable and readable on GitHub and in
+  standard Markdown editors. Use relative Markdown links and avoid
+  editor-specific syntax or dependencies.
+- Read documentation relevant to the task. Avoid loading entire
+  documentation directories into context.
+- Treat accepted product requirements and architectural decisions
+  as authoritative. [Open questions](docs/product/open-questions.md)
+  and exploratory proposals do not establish requirements.
+- Consult relevant architecture decision records (ADRs) when
+  evaluating alternatives, investigating design rationale, or
+  proposing changes to an established decision.
+- Follow decision references from the relevant documentation.
+  Use the [ADR index](docs/architecture/decisions/README.md) when
+  the relevant decision is unclear.
+- When introducing or changing an architectural decision, keep
+  the corresponding documentation and decision references current.
+
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
 - Check the current branch and working tree before making changes.
 - Keep changes within the scope of the current branch. Suggest a separate
   branch for work outside that scope.
-- Follow the project's branching, commit, and pull request conventions.
+- Follow the project's branching, commit, and pull request conventions in
+  `CONTRIBUTING.md`. Avoid agent-specific branch prefixes.
 - Verify each logical change and review its diff. Commit it as soon as it
   is complete without waiting for a separate instruction to commit.
   Include only changes made for the task.
