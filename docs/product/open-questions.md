@@ -40,6 +40,9 @@ job already completed, would Start request a new execution?
 
 ## Delegated permissions
 
+**Deferred until ACL design.** How should [Loom's action permissions](job-model.md#delegated-permissions)
+interact with Nomad's own authorization system?
+
 **What can an operator do with a running version?** An operator can
 restart a job but cannot select version 1 for a fresh start. Can they
 restart it while version 1 is running?

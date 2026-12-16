@@ -44,10 +44,10 @@ flowchart LR
 ```
 
 When an operator starts all four jobs, Loom can start PostgreSQL and
-image storage in parallel. As soon as
-PostgreSQL accepts connections, the catalog API can start. If the storage
-check times out, the API can still serve photo metadata while Loom shows
-the operator why the thumbnail worker is blocked.
+image storage in parallel. The catalog API can start as soon as
+PostgreSQL accepts connections. If the storage check times out, the API
+can still serve photo metadata while Loom shows the operator why the
+thumbnail worker is blocked.
 
 ## Documentation
 

@@ -6,9 +6,8 @@ Accepted for the initial design on 2026-12-16.
 
 ## Context
 
-Developers define jobs and know which services they require. Operators
-need to run those jobs without deciding which prerequisites to start.
-Different versions of a job can have different requirements.
+Developers define which services each job version requires. Operators
+can run a job without having to define its prerequisites themselves.
 
 One option was to register jobs independently and connect them afterward.
 The first registered version automatically becomes the default. Until the

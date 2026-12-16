@@ -43,6 +43,13 @@ has edited the job directly in Nomad.
 
 [ADR-0001 — Nomad is authoritative for runtime state](../architecture/decisions/0001-nomad-runtime-authority.md)
 
+## Delegated permissions
+
+Loom uses access control lists (ACLs) to authorize individual actions.
+One user can register a job and declare its dependencies while another
+can start and stop it. Permission to start or stop a job alone grants
+no authority to register new versions or change the default.
+
 ## Version selection
 
 Every registered job has a default version.

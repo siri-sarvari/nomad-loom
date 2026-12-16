@@ -1,9 +1,9 @@
 # Product overview
 
 Nomad Loom aims to separate defining a HashiCorp Nomad job from operating
-it. Operators can have permission to run a job without permission
-to change what runs. A single job is useful on its
-own. Teams can add dependencies without first defining an application.
+it. Operators can run a job without permission to edit its definition.
+Teams can register a standalone job or declare dependencies without
+first defining an application.
 
 The project is in technical exploration. This document describes intended
 behavior. See the [job model](job-model.md) for agreed rules and

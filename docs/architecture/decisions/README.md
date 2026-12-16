@@ -1,6 +1,6 @@
 # Architecture decision records
 
-The [job model](../../product/job-model.md) describes current behavior.
+The [job model](../../product/job-model.md) describes intended behavior.
 Use this index to find the reasoning, alternatives, and trade-offs behind
 a specific decision.
 
