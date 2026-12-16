@@ -5,8 +5,24 @@ stop HashiCorp Nomad jobs without needing the jobspec or permission to edit
 it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
-**Project status** — Nomad Loom is in technical exploration. This repository
-contains design documents. There is no runnable release yet.
+**Project status** — Nomad Loom is in early development. The executable
+prints `Nomad Loom` and exits successfully. Server and job operations are
+still planned.
+
+## Run locally
+
+With [Go](https://go.dev/dl/) 1.27 or later, run these commands from the
+repository root. No Nomad cluster or other service is required.
+
+```sh
+go build -o nomad-loom .
+./nomad-loom
+go run .
+go test ./...
+```
+
+Both `./nomad-loom` and `go run .` run the same program. See the
+[development guide](CONTRIBUTING.md#development) for additional checks.
 
 ## Why Loom?
 
