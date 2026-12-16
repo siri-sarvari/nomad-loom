@@ -21,8 +21,15 @@ GitHub too.
 ## Development
 
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
-to build, run and test from a fresh checkout. The executable prints
+to build, run and test from a fresh checkout. The executable validates
+[server configuration](README.md#server-configuration), prints
 `Nomad Loom` and exits successfully without contacting external services.
+
+Use the comment-only example in the README to test file discovery as
+`nomad-loom.hcl` in the working directory or select it explicitly with
+`./nomad-loom -config ./local.hcl`. A missing explicit path must fail
+even when the working directory contains a valid configuration. Keep
+tests isolated from local files by using temporary directories.
 
 Run these additional checks from the repository root before opening a PR.
 The race detector requires cgo and a C compiler.
