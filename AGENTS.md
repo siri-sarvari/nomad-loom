@@ -84,10 +84,8 @@ definitions. Jobs can be operated independently.
 - Check the current branch and working tree before making changes.
 - Keep changes within the scope of the current branch. Suggest a separate
   branch for work outside that scope.
-- Follow the project's branching, commit, and pull request conventions.
-- Use the repository's branch naming conventions, including for agent-created
-  branches. Select the prefix according to the purpose of the change, such as
-  `feat/`, `fix/`, or `docs/`. Avoid agent-specific prefixes.
+- Follow the project's branching, commit, and pull request conventions in
+  `CONTRIBUTING.md`. Avoid agent-specific branch prefixes.
 - Verify each logical change and review its diff. Commit it as soon as it
   is complete without waiting for a separate instruction to commit.
   Include only changes made for the task.
