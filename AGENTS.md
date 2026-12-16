@@ -81,14 +81,18 @@ definitions. Jobs can be operated independently.
 ## Development Workflow
 
 - Read `CONTRIBUTING.md` before making repository changes.
+- For issue-based work, read the assigned issue, its parent if present,
+  and relevant linked documentation. Follow the [issue workflow](CONTRIBUTING.md#issue-workflow)
+  in `CONTRIBUTING.md`. Verify the acceptance criteria and keep lasting
+  product and architecture decisions in the repository.
 - Check the current branch and working tree before making changes.
 - Keep changes within the scope of the current branch. Suggest a separate
   branch for work outside that scope.
 - Follow the project's branching, commit, and pull request conventions in
   `CONTRIBUTING.md`. Avoid agent-specific branch prefixes.
-- Verify each logical change and review its diff. Commit it as soon as it
-  is complete without waiting for a separate instruction to commit.
-  Include only changes made for the task.
+- Verify each logical change and review its diff. Immediately commit and
+  push only task changes to the working branch, never directly to `main`.
+  Stop and report divergence. Force-push only with explicit approval.
 - Review the scratchpad for documentation worth preserving before
   recommending a pull request for merge.
 - All changes must go through a pull request, including changes

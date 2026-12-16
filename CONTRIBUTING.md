@@ -18,6 +18,30 @@ Markdown editor. If you edit in Obsidian, turn off **Use Wikilinks** and
 set **New link format** to **Relative path to file** so links work on
 GitHub too.
 
+## Issue workflow
+
+Use one GitHub milestone per release. The [MVP scope](docs/product/mvp.md)
+defines release criteria and suggests a delivery sequence. Track progress
+in GitHub. A phase may involve several features.
+
+1. Create a parent issue for each major deliverable. Describe the user
+   outcome, requirements, non-goals, and acceptance criteria in the issue
+   body. Link relevant product documents and architecture decisions.
+   Update the description when a discussion changes the agreed scope.
+2. Assign the parent issue to the release milestone. Split it into
+   sub-issues as work becomes clear. Give each sub-issue a bounded task
+   and verification steps. Leave sub-issues and related pull requests
+   off the milestone so each deliverable counts once. A small standalone
+   deliverable can use a single issue.
+3. Link each pull request to the issue it addresses. Use `Closes #123`
+   for work that completes the issue and `Refs #123` for partial work.
+   When completing a sub-issue, leave the parent open until its acceptance
+   criteria have been verified across the combined changes.
+
+Keep lasting behavior, architecture decisions, and usage instructions
+in the repository. Update affected documentation with the change so
+contributors can understand the project without searching closed issues.
+
 ## Branching strategy
 
 Start each change on a short-lived branch from the latest `main`, the default

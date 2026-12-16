@@ -17,8 +17,8 @@ registered definition? Should Loom assign numbers or accept developer labels?
 
 **Can a version be retired?** An old version may still be running, be the
 default, or be required by another registered job. Should Loom allow
-blocking future starts while retaining the definition? When is it safe
-to unregister the whole job?
+blocking future starts while retaining the definition? The MVP permits
+[whole-job removal](mvp.md#registry) only for stopped, unreferenced jobs.
 
 **Proposal.** Prevent deletion of running, default, and referenced versions.
 Consider how a developer could withdraw a vulnerable version without
@@ -38,10 +38,12 @@ another version require an explicit upgrade operation?
 running, should Start report success or reject the request? If a batch
 job already completed, would Start request a new execution?
 
-## Delegated permissions
+## Permissions
 
-**Deferred until ACL design.** How should [Loom's action permissions](job-model.md#delegated-permissions)
-interact with Nomad's own authorization system?
+**Whose permissions does Nomad evaluate?** The [MVP](mvp.md#authorization)
+must respect Nomad ACLs. Should requests use the operator's own Nomad
+identity or an explicitly delegated identity? How can the chosen approach
+preserve [Loom's separation of permissions](job-model.md#delegated-permissions)?
 
 **What can an operator do with a running version?** An operator can
 restart a job but cannot select version 1 for a fresh start. Can they
@@ -66,14 +68,10 @@ an exact database version. If that version is stopped, should Start bring
 it up automatically or explain what must be started first? Should the
 operator be able to choose?
 
-**What if versions conflict?** The API requires database version 4, but
-version 3 is running. The MVP allows only one independently active version
-of that job.
-
-**Proposal.** Leave the database untouched, block the API start, and
-report the required and observed versions. A related case can be detected
-earlier. If two branches of one graph require different versions of the
-same job, should Loom reject registration or report the conflict at Start?
+**When can registration catch conflicts?** The [MVP](mvp.md#orchestration)
+rejects conflicting starts before changing workloads. If two branches of
+a single job require different versions of the same prerequisite, should
+Loom also reject that definition at registration?
 
 ## Readiness and recovery
 
@@ -82,8 +80,9 @@ connections. A worker also needs a particular schema. Should readiness
 belong to the database or to each dependency declaration? When does
 successful completion of a batch job satisfy a prerequisite?
 
-**What should a retry do?** The database starts, the API fails, and a
-worker is still waiting for storage. Which jobs should keep running?
+**After the MVP, what should a dedicated retry do?** The database
+starts, the API fails, and a worker is still waiting for storage.
+Which jobs should keep running?
 What should an operator retry after a timeout or interrupted operation?
 
 **Which jobs should stop together?** The API and worker share a database.

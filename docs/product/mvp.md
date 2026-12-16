@@ -1,0 +1,247 @@
+# Minimum viable release
+
+The first release lets a team delegate the operation of interdependent
+Nomad service jobs. A **developer** registers versions and declares
+dependencies. An **operator** can bring the services up and down without
+editing jobspecs or following a startup runbook.
+
+Six [decisions](#decisions) remain open during MVP development.
+
+## Reference workflow
+
+A photo library has ten service jobs. Each row lists the prerequisites
+of the jobs in the first column. The example uses short names for the
+exact versions registered by the developer.
+
+| Jobs | Prerequisites |
+| --- | --- |
+| Database, cache, storage, authentication | None |
+| Catalog API | Database and cache |
+| Gateway | Catalog API and authentication |
+| Web | Gateway |
+| Worker | Database and storage |
+| Scheduler | Worker |
+| Reports | Scheduler |
+
+On Monday, an operator needs Web and Reports. Both depend on the same
+database. Loom coordinates startup so the operator does not have to issue
+ten commands or remember the order. The catalog API can start as soon as
+the database and cache are ready, even if storage is still starting.
+
+On Friday, the operator shuts down the full environment. Both the worker
+and the catalog API must stop before the database. All ten registrations
+remain available for the next start.
+
+## Release requirements
+
+- Support service jobs in one Nomad cluster and one configured region.
+  Use the namespace and job ID to identify each registered job.
+- Provide an HTTP API and a web interface. Developers can register native
+  jobspecs through either interface, declare exact dependency versions,
+  and designate a default version. Registration starts nothing.
+- Let operators inspect status and request starts and stops. Follow the
+  [job model](job-model.md) for version selection, dependency ordering,
+  and the limit of one independently active version per job.
+
+### Registry
+
+- List and inspect registered jobs and their versions.
+- Validate native jobspecs before registration. Reject malformed or
+  structurally invalid definitions. Passing validation does not guarantee
+  that Nomad can place or run the job.
+- For each registered version, let authorized users retrieve original
+  source and export a resolved jobspec usable independently of Loom.
+  See [jobspec portability](overview.md#portability).
+- Unregister jobs only when stopped and unreferenced. A reference from
+  any registered version of another job prevents removal, even when
+  that version is no longer the default.
+- Preserve immutable job versions. Validate that dependency references
+  identify previously registered versions and form an acyclic graph.
+  Version ranges cannot replace exact references.
+
+### Web interface
+
+Operators can search the job list and filter by namespace and runtime
+status. For each job, show its prerequisites and the jobs that depend
+on it. Operators can select several jobs for one Start or Stop request
+and see live progress updates for each job without refreshing the page.
+
+## Operational constraints
+
+- Run one active Loom server with structured logging and a health endpoint.
+- Keep definitions, dependency declarations, and defaults across Loom
+  restarts. A stopped job remains registered even after Nomad removes
+  its runtime record.
+- Treat Nomad as authoritative for runtime state. Refreshing status
+  must leave workloads and registered definitions untouched.
+- Preserve the [storage boundary](../architecture/tech-stack.md#interfaces)
+  so a future deployment can use highly available storage. One durable
+  backend is sufficient for the first release.
+
+## Authorization
+
+Authenticate users and authorize Loom actions through both interfaces.
+A developer can register a version while another user can start and stop
+it without permission to register a replacement or change the default.
+Selecting an explicit version requires permission beyond starting the
+default version.
+
+Loom must respect Nomad ACLs for every request it makes to Nomad.
+A permitted action in Loom can still be denied by Nomad. Loom must
+report that denial and must never retry with elevated privileges.
+
+Keep the initial Loom permission model limited to the actions needed for
+this workflow. See the [open decisions](#decisions) and the
+[permission scenarios](open-questions.md#permissions).
+
+## Orchestration
+
+Accept one or more jobs in a single Start or Stop request. Developers
+declare prerequisites at registration. For Start, resolve all direct and
+transitive prerequisites of the selected jobs. Include each shared
+prerequisite once. Reuse ready prerequisites at the exact required
+version without restarting them. Leave unrelated jobs untouched.
+
+Detect and explain version conflicts before changing any workloads.
+Reject the entire Start request if branches require different versions
+of one job or if a different version is already running. Identify the
+job, the conflicting requirements and the running version when relevant.
+
+Independent branches can start in parallel. Each job waits only for its
+own prerequisites to become ready. Stop dependents first within the set
+of jobs being stopped. The [open decisions](#decisions) cover which
+jobs to include.
+
+## Failure handling
+
+Show operation progress for each job. Distinguish successful actions,
+failures, and jobs blocked by a failed prerequisite.
+For example, if storage fails and a worker depends on it, identify
+storage as the failure and explain why the worker could not start.
+
+Preserve successful independent branches. If storage fails after Web
+is ready, leave Web running and show why Reports is blocked.
+
+After a Loom restart, show which actions completed, which failed and
+which outcomes remain uncertain. Show current Nomad state separately
+from the interrupted request's outcome. Do not automatically resume
+the operation, replay uncertain actions or undo completed work.
+
+Link to the affected job in the Nomad UI when it exists, preserving
+its namespace and region. If submission failed before Nomad created a
+job, show the error in Loom. Nomad controls access to the destination.
+An operator may need a Nomad administrator to resolve the issue.
+
+The MVP does not require in-app troubleshooting, dedicated retry
+workflows, configurable retry strategies, automatic rollback, or remediation.
+
+## Outside the release criteria
+
+A CLI may ship with the MVP but cannot block release. Evaluate other
+Nomad workload types after service jobs. Multiple storage implementations,
+high availability for Loom, and distributed coordination can wait.
+
+The workflow must work with native jobspecs and without a separate
+application entity. Jobspec modularization, a template language, a visual
+graph editor, searchable execution history, and continuous enforcement
+of workload state or dependency health are outside the release criteria.
+
+Defer the following capabilities.
+
+- **Registry.** Import existing Nomad jobs, delete individual versions
+  or configure retention policies.
+- **Operations.** Dedicated Restart, upgrade, rollback, scaling and
+  runtime parameter overrides.
+- **Dependencies.** Optional dependencies, custom readiness scripts and
+  automatic conflict resolution.
+- **Access control.** Multiple authentication providers, advanced policy
+  inheritance, enterprise identity integrations and graphical permission
+  administration.
+- **Interface and deployment.** Interactive dependency visualization,
+  advanced dashboards and advanced observability.
+- **Recovery.** Automatic resumption of interrupted operations.
+
+## Decisions
+
+Resolve these six questions during MVP development. Use the ten-job
+workflow to evaluate the first two with the working interface from phase 4.
+
+| Question | When to decide |
+| --- | --- |
+| Should Start automatically include stopped prerequisites or ask the operator to include them? | After trying the initial lifecycle controls |
+| When stopping Web, which prerequisites should also stop if Reports still needs the database? | During orchestration design |
+| Which Nomad health signals establish readiness? How should timeouts work, and should they be configurable? | During orchestration design |
+| Should Loom restrict actions to particular jobs? | During authorization design |
+| Whose identity and credentials should Nomad evaluate for Loom requests? | Before Nomad integration |
+| Which permissions are needed to start a prerequisite, reuse it or inspect it through a dependent job? | During authorization and orchestration design |
+
+## Delivery plan
+
+This sequence is provisional. Each phase has a demonstrable outcome.
+Resolve the Nomad credential model before connecting to Nomad and test
+each phase as it lands.
+
+| Phase | Outcome |
+| --- | --- |
+| 1. Project foundation and architecture | A contributor can run the service and verify its configuration and storage connection. |
+| 2. Job registry and version management | A developer can register and retrieve durable versions through the API. |
+| 3. Initial web interface | A developer can register a job in the browser and inspect its versions. |
+| 4. Nomad integration and lifecycle | An operator can start, stop, and inspect a single service from the browser and API. |
+| 5. Authentication and authorization | Two users can exercise distinct permissions through both interfaces. |
+| 6. Dependency orchestration | An operator can run the ten-job workflow and identify blocked work. |
+| 7. Hardening and release readiness | A fresh installation passes the release checks below. |
+
+Use the working interface from phase 4 to evaluate the open orchestration
+choices before phase 6. Earlier increments are for development. Delegated
+operation requires access controls to be in place.
+
+## Release acceptance criteria
+
+Verify these outcomes against a Nomad cluster using the reference workflow.
+
+- **Registration.** Register jobs through both interfaces. Confirm that
+  registration starts nothing. Restart Loom and verify that the versions,
+  defaults, and exact dependency references are intact. Verify that an
+  unknown prerequisite version cannot become a registered dependency.
+- **Validation.** Submit an invalid jobspec through each interface.
+  Verify that Loom explains the error and creates no registered version.
+- **Portability.** Retrieve the original source for an earlier version.
+  Compare it with the submitted file and verify that Nomad can validate
+  the resolved export without Loom.
+- **Unregistration.** Reject removal of a running job and of a stopped
+  database referenced by another registered job. Unregister a stopped,
+  unreferenced job and verify it disappears from the registry.
+- **Delegation.** A user with only start and stop permissions can operate
+  an approved job. Both interfaces reject attempts by that user to register
+  a replacement or change the default. A Nomad denial is visible in Loom.
+- **Version selection.** Register a new version while an earlier one runs.
+  Changing the default leaves the running version alone. After a stop,
+  a start without a version uses the new default. An authorized explicit
+  selection preserves that default. A user allowed to start only the
+  default cannot select another version.
+- **Discovery.** Search for a registered job, filter by namespace and
+  runtime status and inspect its versions. Verify that both Worker and
+  Catalog API list Database as a prerequisite and Database lists both
+  as dependents.
+- **Coordinated operation.** Select Web and Reports together. Bring up
+  all ten jobs without manual sequencing. Watch per-job progress update
+  live. Verify the database starts once and each dependent waits for
+  readiness. Select all ten for one Stop and check reverse dependency order.
+- **Reuse.** Repeat startup with the required database version already
+  ready. Verify neither branch restarts it.
+- **Conflicts.** Try a start with incompatible database requirements
+  across branches, then one with a different database version running.
+  In both cases verify Loom identifies the versions and changes no workloads.
+- **Failure reporting.** With Web ready, make storage unavailable
+  during startup of the Reports branch. Verify Web stays available.
+  Verify Loom identifies the failed operation and the blocked worker.
+  Check the Nomad link targets the correct job, or that Loom reports a
+  submission error if no job exists.
+- **Interruption.** Restart Loom mid-operation with completed, failed
+  and uncertain actions. Verify the operator can distinguish these
+  outcomes from current Nomad state. Check that Loom issues no automatic
+  retries, continuations or reversals.
+- **Deployment.** Start one server, check its health endpoint and verify
+  that it produces structured logs.
+- **Observation.** Stop a job directly in Nomad and refresh Loom. The job
+  stays stopped and its registered definition remains available.
