@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -165,4 +166,79 @@ func runUntilStarted(t *testing.T, args []string, stdout, stderr io.Writer) int 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	return run(ctx, args, bannerWriter{stdout, stop}, stderr)
+}
+
+type failingComponent struct {
+	startErr, closeErr error
+	started, closed    bool
+}
+
+func (c *failingComponent) Start(context.Context, context.Context) error {
+	c.started = true
+	return c.startErr
+}
+
+func (c *failingComponent) StopAccepting() {}
+func (c *failingComponent) Drained() <-chan struct{} {
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
+func (c *failingComponent) Close() error {
+	c.closed = true
+	return c.closeErr
+}
+
+type closeFunc func() error
+
+func (f closeFunc) Close() error { return f() }
+
+func TestComponentDiagnostics(t *testing.T) {
+	for _, phase := range []string{"startup", "shutdown"} {
+		t.Run(phase, func(t *testing.T) {
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			component := &failingComponent{}
+			cause := errors.New("synthetic-secret")
+			if phase == "startup" {
+				component.startErr = cause
+			} else {
+				component.closeErr = cause
+			}
+			storeClosed := false
+			store := closeFunc(func() error {
+				if component.closed != (phase == "shutdown") {
+					t.Error("unexpected component state when closing storage")
+				}
+				storeClosed = true
+				return nil
+			})
+			var stdout, stderr strings.Builder
+			code := serve(ctx, newLogger(&stderr, config.Config{}), bannerWriter{&stdout, stop}, store, component)
+			if code != 1 || !storeClosed {
+				t.Fatalf("exit %d, storage closed %v", code, storeClosed)
+			}
+			if (stdout.Len() > 0) != (phase == "shutdown") {
+				t.Errorf("unexpected stdout %q", stdout.String())
+			}
+			got := stderr.String()
+			if !strings.Contains(got, "failingComponent "+phase+" failed") || strings.Contains(got, "synthetic-secret") {
+				t.Errorf("unexpected diagnostics %q", got)
+			}
+		})
+	}
+}
+
+func TestStorageFailurePreventsComponentStartup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("nomad-loom.hcl", []byte(`storage_path = "missing/loom.db"`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	c := &failingComponent{startErr: errors.New("unexpected startup")}
+	code := run(t.Context(), nil, io.Discard, &stderr, c)
+	if code != 1 || !strings.Contains(stderr.String(), "storage initialization failed") || c.started {
+		t.Fatalf("exit %d, started %v, stderr %q", code, c.started, stderr.String())
+	}
 }

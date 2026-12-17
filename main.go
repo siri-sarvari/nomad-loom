@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
+	"github.com/siri-sarvari/nomad-loom/internal/server"
 	"github.com/siri-sarvari/nomad-loom/internal/storage"
 )
 
@@ -22,7 +23,7 @@ func main() {
 	os.Exit(code)
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, components ...component) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, components ...server.Component) int {
 	flags := flag.NewFlagSet("nomad-loom", flag.ContinueOnError)
 	// The flag package includes rejected arguments in its diagnostics.
 	flags.SetOutput(io.Discard)
@@ -65,7 +66,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
 		return 1
 	}
-	code := serve(ctx, logger, stdout, components...)
+	return serve(ctx, logger, stdout, store, components...)
+}
+
+// serve owns the open store until every component has finished cleanup.
+func serve(ctx context.Context, logger *slog.Logger, stdout io.Writer, store io.Closer, components ...server.Component) int {
+	hooks := server.Hooks{
+		Ready:        func() { fmt.Fprintln(stdout, "Nomad Loom") },
+		DrainTimeout: func() { logger.Warn("shutdown deadline reached, interrupting remaining work") },
+	}
+	code := 0
+	if err := server.Run(ctx, hooks, components...); err != nil {
+		logger.Error("server lifecycle failed", "reason", safeReason(err.Error()))
+		code = 1
+	}
 	if err := store.Close(); err != nil {
 		logger.Error("storage shutdown failed", "reason", safeReason(err.Error()))
 		return 1
@@ -84,7 +98,7 @@ func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
 	return slog.New(handler).With("component", "server")
 }
 
-// Storage and lifecycle components expose only static diagnostics.
+// Storage adapters and server.Run return operator-safe diagnostics.
 type safeReason string
 
 // Keep messages static and review each new field for sensitive data.
