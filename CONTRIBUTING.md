@@ -78,6 +78,9 @@ Uncovered statements appear in red. To save the report instead, run
 `go tool cover -html=coverage.out -o coverage.html` and open
 `coverage.html` locally. Git ignores both generated files.
 
+To print the same Markdown table as CI, run
+`bash scripts/coverage-summary.sh coverage.out` from the repository root.
+
 ### Verify the restore example
 
 When changing [backup and restore](README.md#backup-and-restore), run the
