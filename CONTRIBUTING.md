@@ -31,16 +31,22 @@ Use the comment-only example in the README to test file discovery as
 even when the working directory contains a valid configuration. Keep
 tests isolated from local files by using temporary directories.
 
-Run these additional checks from the repository root before opening a PR.
-The race detector requires cgo and a C compiler.
+[GitHub Actions](.github/workflows/ci.yml) runs these checks on every
+pull request. Require them to pass before merging. To reproduce them
+locally, run the following from the repository root with the Go version
+in `go.mod`. The race detector
+requires cgo and a C compiler.
 
 ```sh
-go test -race ./...
-go vet ./...
 gofmt -l .
+go build ./...
+go vet ./...
+go test ./...
+go test -race ./...
 ```
 
-All commands should succeed and `gofmt` should list no files.
+All commands should succeed. CI also fails if `gofmt -l .` lists any
+files. Run `gofmt -w` on those files and check again.
 
 ### Testing principles
 
@@ -68,8 +74,7 @@ behavior, including exit codes and diagnostic output.
 - Keep one module and use native Go tooling. Add a Makefile only if
   recurring tasks justify it. Keep local development independent of
   Nomad and other external services.
-- Before merging each PR, require GitHub Actions to check formatting
-  (`gofmt`), compilation, `go vet`, unit tests and `go test -race`.
+- Include integration tests in `go test ./...` as features land.
   Exercise invalid configuration, startup, health checks, graceful
   shutdown and restart using a temporary SQLite database.
 - Test the [storage guarantees](docs/architecture/decisions/0007-replaceable-storage.md)
