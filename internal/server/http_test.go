@@ -23,24 +23,14 @@ func TestHealthDuringShutdown(t *testing.T) {
 	}
 }
 
-func TestHTTPDrain(t *testing.T) {
+func startReadinessRequest(t *testing.T, timeout time.Duration, probe func(context.Context) bool) (context.CancelFunc, <-chan int, <-chan error) {
+	t.Helper()
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
-	defer stop()
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	probe := func(request context.Context) bool {
-		close(entered)
-		select {
-		case <-release:
-			return true
-		case <-request.Done():
-			return false
-		}
-	}
+	t.Cleanup(stop)
 	h := NewHTTP("127.0.0.1", 0, probe, stop, slog.New(slog.DiscardHandler))
 	started := make(chan struct{})
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, 2*time.Second, Hooks{Ready: func() { close(started) }}, h) }()
+	go func() { done <- Run(ctx, timeout, Hooks{Ready: func() { close(started) }}, h) }()
 	select {
 	case <-started:
 	case err := <-done:
@@ -60,9 +50,24 @@ func TestHTTPDrain(t *testing.T) {
 		res.Body.Close()
 		result <- res.StatusCode
 	}()
+	return stop, result, done
+}
+
+func TestHTTPDrain(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	stop, result, done := startReadinessRequest(t, 2*time.Second, func(request context.Context) bool {
+		close(entered)
+		select {
+		case <-release:
+			return true
+		case <-request.Done():
+			return false
+		}
+	})
 	select {
 	case <-entered:
-	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
 		t.Fatal("probe did not start")
 	}
 	stop()
@@ -72,5 +77,58 @@ func TestHTTPDrain(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHTTPDrainTimeout(t *testing.T) {
+	const grace = 100 * time.Millisecond
+	timeout := time.After(5 * time.Second)
+	entered := make(chan context.Context, 1)
+	release := make(chan struct{}, 1)
+	defer close(release)
+	stop, result, done := startReadinessRequest(t, grace, func(request context.Context) bool {
+		entered <- request
+		<-request.Done()
+		<-release // Simulate cleanup that still needs storage after cancellation.
+		return false
+	})
+	var request context.Context
+	select {
+	case request = <-entered:
+	case <-timeout:
+		t.Fatal("probe did not start")
+	}
+	start := time.Now()
+	stop()
+	select {
+	case <-request.Done():
+		if elapsed := time.Since(start); elapsed < grace || request.Err() != context.Canceled {
+			t.Fatalf("probe ended after %v with %v, want cancellation after drain timeout", elapsed, request.Err())
+		}
+	case <-timeout:
+		t.Fatal("probe was not canceled")
+	}
+	// The client must disconnect even though the handler is still cleaning up.
+	select {
+	case status := <-result:
+		if status != 0 {
+			t.Fatalf("unexpected HTTP status %d during forced close", status)
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Fatal("client still connected after interruption")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before handler cleanup: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	release <- struct{}{}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-timeout:
+		t.Fatal("Run did not return after handler cleanup")
 	}
 }
