@@ -31,6 +31,15 @@ Every backend must satisfy the [storage guarantees](decisions/0007-replaceable-s
 For example, if two workers advance the same operation from one revision,
 only one update can succeed. The adapter chooses how to enforce this.
 
+The [SQLite adapter](../../internal/storage/sqlite) uses `database/sql`
+with [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) to keep
+builds independent of cgo. It uses a single connection and an immediate
+transaction to check and migrate the database before startup completes.
+SQLite's [application_id and user_version pragmas](https://sqlite.org/pragma.html)
+identify Loom files and track the schema version without a separate
+migration dependency. See [storage configuration](../../README.md#sqlite-storage)
+and [backup and restore](../../README.md#backup-and-restore).
+
 ### Availability and coordination
 
 Treat distributed coordination as a separate capability. Replicated
@@ -58,6 +67,4 @@ retention, query, and write requirements may warrant a different store.
 
 ## Open decisions
 
-- Choose the SQLite driver and migration tooling as storage operations
-  emerge from the [job model](../product/job-model.md).
 - Decide whether operators need a supported migration path between backends.

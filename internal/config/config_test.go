@@ -58,7 +58,7 @@ func TestLoad(t *testing.T) {
 			}
 			got, err := Load(tt.path)
 			if tt.wantErr == nil {
-				if err != nil || got != (Config{LogFormat: "json", LogLevel: slog.LevelInfo}) {
+				if err != nil || got != (Config{LogFormat: "json", LogLevel: slog.LevelInfo, StorageBackend: "sqlite", StoragePath: "nomad-loom.db"}) {
 					t.Fatalf("Load() = (%+v, %v), want defaults and no error", got, err)
 				}
 				return
@@ -91,17 +91,22 @@ func TestUnreadableFile(t *testing.T) {
 	}
 }
 
-func TestLoggingSettings(t *testing.T) {
+func TestSettings(t *testing.T) {
 	for _, tt := range []struct {
 		input   string
 		want    Config
 		wantErr string
 	}{
-		{`log_format = "text"`, Config{"text", slog.LevelInfo}, ""},
-		{`log_level = "debug"`, Config{"json", slog.LevelDebug}, ""},
-		{`log_level = "INFO"`, Config{"json", slog.LevelInfo}, ""},
-		{`log_level = "WARN"`, Config{"json", slog.LevelWarn}, ""},
-		{`log_level = "ERROR"`, Config{"json", slog.LevelError}, ""},
+		{`log_format = "text"`, Config{"text", slog.LevelInfo, "sqlite", "nomad-loom.db"}, ""},
+		{`log_level = "debug"`, Config{"json", slog.LevelDebug, "sqlite", "nomad-loom.db"}, ""},
+		{`log_level = "INFO"`, Config{"json", slog.LevelInfo, "sqlite", "nomad-loom.db"}, ""},
+		{`log_level = "WARN"`, Config{"json", slog.LevelWarn, "sqlite", "nomad-loom.db"}, ""},
+		{`log_level = "ERROR"`, Config{"json", slog.LevelError, "sqlite", "nomad-loom.db"}, ""},
+		{`storage_path = "data/loom.db"`, Config{"json", slog.LevelInfo, "sqlite", "data/loom.db"}, ""},
+		{`storage_backend = "synthetic-secret"`, Config{}, "storage_backend"},
+		{`storage_path = ""`, Config{}, "storage_path"},
+		{`storage_path = ":memory:"`, Config{}, "storage_path"},
+		{`storage_path = "file:synthetic-secret?mode=memory"`, Config{}, "storage_path"},
 		{`log_level = "INFO+1"`, Config{}, "log_level"},
 		{`log_format = ""`, Config{}, "log_format"},
 		{`log_format = "synthetic-secret"`, Config{}, "log_format"},

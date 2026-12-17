@@ -1,0 +1,80 @@
+// Package sqlite owns Loom's SQLite connection and schema.
+package sqlite
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+// Open initializes a local file. Only static errors cross the adapter boundary.
+func Open(path string) (*Store, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil || path == "" {
+		return nil, errors.New("invalid storage path")
+	}
+	// Escape the filename so it cannot override connection settings.
+	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "_txlock=immediate&_pragma=synchronous(FULL)"}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, errors.New("cannot open SQLite database")
+	}
+	db.SetMaxOpenConns(1)
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db}, nil
+}
+
+func (s *Store) Close() error {
+	if err := s.db.Close(); err != nil {
+		return errors.New("cannot close SQLite database")
+	}
+	return nil
+}
+
+// SQLite reserves application_id and user_version for the file owner.
+const applicationID = 0x4c4f4f4d // LOOM
+
+func migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return errors.New("cannot open SQLite database for writing")
+	}
+	defer tx.Rollback()
+
+	var id, version int
+	if err := tx.QueryRow("PRAGMA application_id").Scan(&id); err != nil {
+		return errors.New("cannot read SQLite application ID")
+	}
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return errors.New("cannot read SQLite schema version")
+	}
+	switch {
+	case id == 0 && version == 0:
+		var empty bool
+		if err := tx.QueryRow("SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&empty); err != nil || !empty {
+			return errors.New("expected an empty SQLite database")
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = 1", applicationID)); err != nil {
+			return errors.New("cannot initialize SQLite schema")
+		}
+	case id != applicationID:
+		return errors.New("unexpected SQLite application ID")
+	case version != 1:
+		return errors.New("unsupported SQLite schema version")
+	}
+	if err := tx.Commit(); err != nil {
+		return errors.New("cannot commit SQLite migration")
+	}
+	return nil
+}

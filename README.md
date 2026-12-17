@@ -6,7 +6,8 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The executable
-validates server configuration, prints `Nomad Loom` and exits successfully.
+validates server configuration, initializes and closes SQLite storage,
+prints `Nomad Loom` and exits successfully.
 Server and job operations are still planned.
 
 ## Run locally
@@ -41,6 +42,9 @@ use this `local.hcl` example.
 ```hcl
 log_format = "text"
 log_level  = "DEBUG"
+
+storage_backend = "sqlite"
+storage_path    = "nomad-loom.db"
 ```
 
 Loom writes server diagnostics to stderr and the banner to stdout.
@@ -49,6 +53,8 @@ Loom writes server diagnostics to stderr and the banner to stdout.
 | --- | --- | --- |
 | `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
 | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
+| `storage_backend` | `sqlite` | `sqlite` |
+| `storage_path` | `nomad-loom.db` | Local database file path, absolute or relative to the working directory |
 
 The level is the minimum severity to emit. At `INFO`, Loom reports successful
 configuration validation. At `DEBUG`, it also reports the logging format and
@@ -61,6 +67,42 @@ setting causes Loom to emit a JSON error on stderr and exit with a nonzero
 status. Logging settings take effect only after validation succeeds.
 Restart Loom to apply changes. Loom does not merge files or read
 environment overrides.
+
+### SQLite storage
+
+Use a private, writable directory on durable local storage. For example,
+create `/var/lib/nomad-loom/` for the server account and set `storage_path`
+to `/var/lib/nomad-loom/nomad-loom.db`. The directory must already exist.
+Use one active server per database. SQLite URIs and `:memory:` are unsupported.
+
+Loom creates a missing database and applies migrations on startup.
+Check the path before restarting after storage loss, since a missing file
+starts an empty store. An inaccessible database, an unrelated schema or
+an unsupported schema version causes startup to fail with a nonzero exit.
+
+### Backup and restore
+
+Stop Loom cleanly and close other database clients. Keep them stopped
+during the copy. If a journal or WAL remains, allow SQLite to recover and
+close cleanly before copying. Keep the backup on separate, protected
+storage. With the default path and a mounted backup directory, run
+
+```sh
+cp nomad-loom.db /mnt/backup/nomad-loom.db
+```
+
+To restore, use an empty data directory so no previous database or
+sidecar files remain. From that directory, with the same Loom version
+on your PATH and the default settings, run
+
+```sh
+cp /mnt/backup/nomad-loom.db nomad-loom.db
+nomad-loom
+```
+
+For custom settings, copy to the configured path and pass `-config` on
+startup. Verify the file is readable and writable by the server account
+and startup succeeds. Changes after the backup may be lost.
 
 ## Why Loom?
 

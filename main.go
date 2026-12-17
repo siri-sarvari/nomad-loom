@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
+	"github.com/siri-sarvari/nomad-loom/internal/storage"
 )
 
 func main() {
@@ -53,6 +54,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	logger := newLogger(stderr, cfg)
 	logger.Debug("logging initialized", "format", cfg.LogFormat, "threshold", cfg.LogLevel.String())
 	logger.Info("server configuration validated")
+	store, err := storage.Open(cfg.StorageBackend, cfg.StoragePath)
+	if err != nil {
+		logger.Error("storage initialization failed", "reason", storageReason(err.Error()))
+		return 1
+	}
+	if err := store.Close(); err != nil {
+		logger.Error("storage shutdown failed", "reason", storageReason(err.Error()))
+		return 1
+	}
 	fmt.Fprintln(stdout, "Nomad Loom")
 	return 0
 }
@@ -68,13 +78,19 @@ func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
 	return slog.New(handler).With("component", "server")
 }
 
+// Storage adapters expose only static diagnostics.
+type storageReason string
+
 // Keep messages static and review each new field for sensitive data.
 // Format configuration errors before the handler serializes them.
 func logAttribute(groups []string, attr slog.Attr) slog.Attr {
 	if len(groups) == 0 {
 		switch attr.Key {
 		case "reason":
-			if err, ok := attr.Value.Any().(error); ok {
+			switch err := attr.Value.Any().(type) {
+			case storageReason:
+				return slog.String("reason", string(err))
+			case error:
 				return slog.String("reason", config.LogReason(err))
 			}
 		case slog.TimeKey, slog.LevelKey, slog.MessageKey, "component", "format", "threshold":
