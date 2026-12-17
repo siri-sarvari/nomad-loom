@@ -17,8 +17,21 @@ type Store struct {
 
 // Open initializes a local file. Only static errors cross the adapter boundary.
 func Open(path string) (*Store, error) {
+	// Resolve the existing directory before cleaning ".." components.
+	// The database itself may not exist yet.
+	dir, name := filepath.Split(path)
+	if name == "" || name == "." || name == ".." {
+		return nil, errors.New("invalid storage path")
+	}
+	if dir != "" {
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return nil, errors.New("cannot open SQLite database directory")
+		}
+		path = filepath.Join(resolved, name)
+	}
 	abs, err := filepath.Abs(path)
-	if err != nil || path == "" {
+	if err != nil {
 		return nil, errors.New("invalid storage path")
 	}
 	// Escape the filename so it cannot override connection settings.

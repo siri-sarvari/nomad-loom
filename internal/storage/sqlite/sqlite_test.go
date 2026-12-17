@@ -141,3 +141,41 @@ func TestRestartRequiresWritableStorage(t *testing.T) {
 		})
 	}
 }
+
+func TestStoragePathTraversal(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("volume/current", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("volume/current", "active"); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	s := openStore(t, "volume/loom.db")
+	if _, err := s.db.Exec("CREATE TABLE sample (value TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened := openStore(t, "active/../loom.db")
+	defer reopened.Close()
+	if _, err := reopened.db.Exec("INSERT INTO sample VALUES ('saved')"); err != nil {
+		t.Fatalf("expected the existing database: %v", err)
+	}
+}
+
+func TestInvalidStoragePaths(t *testing.T) {
+	for _, path := range []string{"missing/../loom.db", "loom.db/", "loom.db/."} {
+		t.Run(path, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if s, err := Open(path); err == nil {
+				s.Close()
+				t.Errorf("accepted invalid path %q", path)
+			}
+			if _, err := os.Stat("loom.db"); !os.IsNotExist(err) {
+				t.Errorf("expected no database, stat returned %v", err)
+			}
+		})
+	}
+}
