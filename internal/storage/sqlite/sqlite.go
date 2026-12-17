@@ -72,6 +72,16 @@ func migrate(db *sql.DB) error {
 		return errors.New("unexpected SQLite application ID")
 	case version != 1:
 		return errors.New("unsupported SQLite schema version")
+	default:
+		// BEGIN IMMEDIATE alone can succeed on read-only storage. Exercise
+		// the journal and roll back so a restart leaves the file unchanged.
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+			return errors.New("cannot write SQLite database or journal")
+		}
+		if err := tx.Rollback(); err != nil {
+			return errors.New("cannot roll back SQLite write check")
+		}
+		return nil
 	}
 	if err := tx.Commit(); err != nil {
 		return errors.New("cannot commit SQLite migration")

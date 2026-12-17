@@ -106,3 +106,38 @@ func TestInitializationFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestRestartRequiresWritableStorage(t *testing.T) {
+	for _, target := range []string{"database", "directory"} {
+		t.Run(target, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "loom.db")
+			if err := openStore(t, path).Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			name, mode := path, os.FileMode(0400)
+			if target == "directory" {
+				name, mode = dir, 0500
+			}
+			if err := os.Chmod(name, mode); err != nil {
+				t.Fatal(err)
+			}
+			defer os.Chmod(name, mode|0200)
+
+			// Privileged users and some filesystems can bypass mode bits.
+			probe := path
+			if target == "directory" {
+				probe = filepath.Join(dir, "probe")
+			}
+			if f, err := os.OpenFile(probe, os.O_CREATE|os.O_WRONLY, 0600); err == nil {
+				f.Close()
+				t.Skip("write permission restriction not enforced")
+			}
+			if s, err := Open(path); err == nil {
+				s.Close()
+				t.Fatalf("startup succeeded with a read-only %s", target)
+			}
+		})
+	}
+}
