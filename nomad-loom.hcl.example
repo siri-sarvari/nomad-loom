@@ -13,3 +13,7 @@ storage_backend = "sqlite"
 # Use an absolute path or a path relative to the working directory.
 # Loom creates a missing database. Its directory must exist and be writable.
 storage_path = "nomad-loom.db"
+
+# Shared time for in-flight work to finish before cancellation.
+# Use a positive duration and allow extra time for cleanup after this period.
+drain_timeout = "30s"

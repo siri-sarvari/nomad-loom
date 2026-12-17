@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclparse"
@@ -91,7 +92,7 @@ func TestLoad(t *testing.T) {
 			}
 			got, err := Load(tt.path)
 			if tt.wantErr == nil {
-				if err != nil || got != (Config{LogFormat: "json", LogLevel: slog.LevelInfo, StorageBackend: "sqlite", StoragePath: "nomad-loom.db"}) {
+				if err != nil || got != (Config{LogFormat: "json", LogLevel: slog.LevelInfo, StorageBackend: "sqlite", StoragePath: "nomad-loom.db", DrainTimeout: 30 * time.Second}) {
 					t.Fatalf("Load() = (%+v, %v), want defaults and no error", got, err)
 				}
 				return
@@ -130,12 +131,21 @@ func TestSettings(t *testing.T) {
 		want    Config
 		wantErr string
 	}{
-		{`log_format = "text"`, Config{"text", slog.LevelInfo, "sqlite", "nomad-loom.db"}, ""},
-		{`log_level = "debug"`, Config{"json", slog.LevelDebug, "sqlite", "nomad-loom.db"}, ""},
-		{`log_level = "INFO"`, Config{"json", slog.LevelInfo, "sqlite", "nomad-loom.db"}, ""},
-		{`log_level = "WARN"`, Config{"json", slog.LevelWarn, "sqlite", "nomad-loom.db"}, ""},
-		{`log_level = "ERROR"`, Config{"json", slog.LevelError, "sqlite", "nomad-loom.db"}, ""},
-		{`storage_path = "data/loom.db"`, Config{"json", slog.LevelInfo, "sqlite", "data/loom.db"}, ""},
+		{`log_format = "text"`, Config{"text", slog.LevelInfo, "sqlite", "nomad-loom.db", 30 * time.Second}, ""},
+		{`log_level = "debug"`, Config{"json", slog.LevelDebug, "sqlite", "nomad-loom.db", 30 * time.Second}, ""},
+		{`log_level = "INFO"`, Config{"json", slog.LevelInfo, "sqlite", "nomad-loom.db", 30 * time.Second}, ""},
+		{`log_level = "WARN"`, Config{"json", slog.LevelWarn, "sqlite", "nomad-loom.db", 30 * time.Second}, ""},
+		{`log_level = "ERROR"`, Config{"json", slog.LevelError, "sqlite", "nomad-loom.db", 30 * time.Second}, ""},
+		{`storage_path = "data/loom.db"`, Config{"json", slog.LevelInfo, "sqlite", "data/loom.db", 30 * time.Second}, ""},
+		{`drain_timeout = "500ms"`, Config{"json", slog.LevelInfo, "sqlite", "nomad-loom.db", 500 * time.Millisecond}, ""},
+		{`drain_timeout = "1m"`, Config{"json", slog.LevelInfo, "sqlite", "nomad-loom.db", time.Minute}, ""},
+		{`drain_timeout = "0s"`, Config{}, "drain_timeout"},
+		{`drain_timeout = "-1s"`, Config{}, "drain_timeout"},
+		{`drain_timeout = ""`, Config{}, "drain_timeout"},
+		{`drain_timeout = 30`, Config{}, "drain_timeout"},
+		{`drain_timeout = "unlimited"`, Config{}, "drain_timeout"},
+		{`drain_timeout = "999999999999h"`, Config{}, "drain_timeout"},
+		{`drain_timeout = "synthetic-secret"`, Config{}, "drain_timeout"},
 		{`storage_backend = "synthetic-secret"`, Config{}, "storage_backend"},
 		{`storage_path = ""`, Config{}, "storage_path"},
 		{`storage_path = ":memory:"`, Config{}, "storage_path"},
