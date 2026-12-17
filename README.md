@@ -83,24 +83,38 @@ file, pass its path explicitly. Only that file is read, and it must exist.
 ```
 
 Server configuration uses HCL v2 and is separate from Nomad job definitions.
-For more detail during local development, use this `local.hcl` example.
+Each of the three blocks (`http`, `logging`, `storage`) is optional and can
+appear once without labels. Omitted settings keep their defaults, even in
+empty blocks. For more detail during local development, use this `local.hcl`
+example.
 
 ```hcl
-log_format = "text"
-log_level  = "DEBUG"
+logging {
+  format = "text"
+  level  = "DEBUG"
+}
 ```
 
 Loom writes server diagnostics to stderr and the banner to stdout.
 
-| Optional setting | Default | Accepted values |
-| --- | --- | --- |
-| `http_address` | `127.0.0.1` | IPv4 or IPv6 address without brackets or zone |
-| `http_port` | `8080` | Integer from 0 to 65535. Use 0 for an OS-assigned port reported at INFO. |
-| `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
-| `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
-| `storage_backend` | `sqlite` | `sqlite` |
-| `storage_path` | `nomad-loom.db` | Local database file path, absolute or relative to the working directory |
-| `drain_timeout` | `30s` | Positive [Go duration](https://pkg.go.dev/time#ParseDuration) string such as `"500ms"`, `"20s"` or `"1m"` |
+**Migrate existing flat settings before restarting Loom.** Move each old
+attribute into the block shown below and remove its prefix. For example,
+`logging.level` means `level` inside the `logging` block, as shown above.
+Keep `drain_timeout` at the root. Loom rejects old attributes even when
+mixed with blocks. Preserve your database path to reopen the same store.
+
+Values must evaluate to strings except for `http.port`, which requires a
+whole number. Use `8080` instead of `"8080"`. Explicit `null` is invalid.
+
+| Optional setting | Old attribute | Default | Accepted values |
+| --- | --- | --- | --- |
+| `http.address` | `http_address` | `127.0.0.1` | IPv4 or IPv6 address without brackets or zone |
+| `http.port` | `http_port` | `8080` | Integer from 0 to 65535. Use 0 for an OS-assigned port reported at INFO. |
+| `logging.format` | `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
+| `logging.level` | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
+| `storage.backend` | `storage_backend` | `sqlite` | `sqlite` |
+| `storage.path` | `storage_path` | `nomad-loom.db` | Local database file path, absolute or relative to the working directory |
+| `drain_timeout` | Unchanged | `30s` | Positive [Go duration](https://pkg.go.dev/time#ParseDuration) string such as `"500ms"`, `"20s"` or `"1m"` |
 
 The level is the minimum severity to emit. At `INFO`, Loom reports successful
 configuration validation and the listening port. At `DEBUG`, it also reports the logging format and
@@ -139,7 +153,7 @@ drain_timeout = "20s"
 ### SQLite storage
 
 Use a private, writable directory on durable local storage. For example,
-create `/var/lib/nomad-loom/` for the server account and set `storage_path`
+create `/var/lib/nomad-loom/` for the server account and set `storage.path`
 to `/var/lib/nomad-loom/nomad-loom.db`. The directory must already exist.
 Use one active server per database. SQLite URIs and `:memory:` are unsupported.
 

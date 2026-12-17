@@ -32,9 +32,11 @@ When adding or changing server settings, update the
 [README settings table](README.md#server-configuration) together.
 Keep every setting uncommented at its default value in the example.
 Run `go test ./internal/config -run TestExampleConfig` to check that the
-example includes all settings and matches startup defaults.
+example explicitly includes each block and attribute and matches startup
+defaults. Test both omitted and invalid values, including `null` and values
+HCL could implicitly convert to the expected type.
 
-Use the DEBUG logging example in the README to test file discovery as
+Use the README’s DEBUG `logging` block to test file discovery as
 `nomad-loom.hcl` in the working directory or select it explicitly with
 `./nomad-loom -config ./local.hcl`. A missing explicit path must fail
 even when the working directory contains a valid configuration. Keep
