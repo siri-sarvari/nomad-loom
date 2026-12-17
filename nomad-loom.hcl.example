@@ -1,23 +1,29 @@
 # Copy to nomad-loom.hcl in the working directory. All settings are optional.
 # Restart Loom after editing the file.
 
-# Write diagnostics to stderr as one JSON record per line or as text.
-log_format = "json"
+http {
+  # Unauthenticated HTTP health checks. Keep the listener local by default.
+  address = "127.0.0.1"
+  port    = 8080
+}
 
-# Minimum severity to emit. Choose DEBUG, INFO, WARN or ERROR.
-log_level = "INFO"
+logging {
+  # Write diagnostics to stderr as one JSON record per line or as text.
+  format = "json"
 
-# SQLite is the only supported storage backend.
-storage_backend = "sqlite"
+  # Minimum severity to emit. Choose DEBUG, INFO, WARN or ERROR.
+  level = "INFO"
+}
 
-# Use an absolute path or a path relative to the working directory.
-# Loom creates a missing database. Its directory must exist and be writable.
-storage_path = "nomad-loom.db"
+storage {
+  # SQLite is the only supported storage backend.
+  backend = "sqlite"
+
+  # Use an absolute path or a path relative to the working directory.
+  # Loom creates a missing database. Its directory must exist and be writable.
+  path = "nomad-loom.db"
+}
 
 # Shared time for in-flight work to finish before cancellation.
 # Use a positive duration and allow extra time for cleanup after this period.
 drain_timeout = "30s"
-
-# Unauthenticated HTTP health checks. Keep the listener local by default.
-http_address = "127.0.0.1"
-http_port    = 8080

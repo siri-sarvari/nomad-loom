@@ -60,16 +60,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 		return 1
 	}
 	logger := newLogger(stderr, cfg)
-	logger.Debug("logging initialized", "format", cfg.LogFormat, "threshold", cfg.LogLevel.String())
+	logger.Debug("logging initialized", "format", cfg.Logging.Format, "threshold", cfg.Logging.Level.String())
 	logger.Info("server configuration validated")
-	store, err := storage.Open(cfg.StorageBackend, cfg.StoragePath)
+	store, err := storage.Open(cfg.Storage.Backend, cfg.Storage.Path)
 	if err != nil {
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
 		return 1
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	httpServer := server.NewHTTP(cfg.HTTPAddress, cfg.HTTPPort, store.Ready, cancel, logger)
+	httpServer := server.NewHTTP(cfg.HTTP.Address, cfg.HTTP.Port, store.Ready, cancel, logger)
 	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
 }
 
@@ -92,9 +92,9 @@ func serve(ctx context.Context, logger *slog.Logger, stdout io.Writer, store io.
 }
 
 func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
-	opts := &slog.HandlerOptions{Level: cfg.LogLevel, ReplaceAttr: logAttribute}
+	opts := &slog.HandlerOptions{Level: cfg.Logging.Level, ReplaceAttr: logAttribute}
 	var handler slog.Handler
-	if cfg.LogFormat == "text" {
+	if cfg.Logging.Format == "text" {
 		handler = slog.NewTextHandler(w, opts)
 	} else {
 		handler = slog.NewJSONHandler(w, opts)
