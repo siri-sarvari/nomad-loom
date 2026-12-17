@@ -74,6 +74,12 @@ let developers maintain a shared definition and supply job-specific values
 where needed. The project will evaluate existing tools and libraries before
 choosing a composition mechanism or configuration language.
 
+#### Reconsider alongside modularization
+
+If Loom introduces reusable components or custom templates, revisit
+[resolved jobspec export](#portability) so developers can run the
+resulting jobspec directly in Nomad without Loom.
+
 ### Persistent execution history
 
 Operators troubleshooting an incident may need information after Nomad has
