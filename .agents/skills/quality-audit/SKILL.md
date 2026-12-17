@@ -10,14 +10,32 @@ Keep the investigation and recommendations in chat. Do not schedule future runs.
 
 ## Stay read-only
 
-- Follow [AGENTS.md](../../../AGENTS.md). Write notes only in this chat’s own
-  ignored scratchpad. Never apply fixes, edit other files, change Git state,
+- Write notes only in this chat’s own ignored scratchpad.
+  Never apply fixes, edit other files, change Git state,
   alter workloads or run commands that rewrite the checkout. If asked to
   implement a fix, leave it for a separate implementation task.
 - The only external write permitted is creating explicitly requested GitHub
-  issues as described below. Keep suspected vulnerabilities private under
-  [SECURITY.md](../../../SECURITY.md). Never include them in public issues
-  or searches. Redact secrets and leave private reporting to the user.
+  issues as described below.
+- Discuss suspected vulnerabilities privately
+  with the user. The repository’s public security policy explains how to
+  report them. Never write findings into the policy itself.
+  Leave reporting to the user. Keep sensitive details out of public issues,
+  search queries and other external services. Redact secrets and use only
+  sanitized, general questions for external research.
+
+## Discover current guidance
+
+On every audit, start with [AGENTS.md](../../../AGENTS.md) and follow its
+references. Independently scan tracked paths and document headings for
+applicable guidance, including unlinked documents. Read relevant sections
+before assessing each area. Identify the scope and status of product
+requirements, architecture decisions, engineering standards and contributor
+workflows. Distinguish accepted rules from proposals and future work.
+
+Review the agent instructions and this skill against those sources and
+current practice. Report missing, hard-to-find, duplicated or outdated
+guidance when it could mislead contributors or reviewers. Explain the
+consequence and suggest a correction in chat without editing the guidance.
 
 ## Investigate the whole repository
 
@@ -27,31 +45,26 @@ and documentation. Use the scratchpad to track coverage across passes.
 Recheck earlier findings against current evidence and existing issues.
 Review unchanged areas too, even when starting from a previous audit.
 
-- **Decisions and documentation.** Follow the project context links in
-  AGENTS.md and the [ADR index](../../../docs/architecture/decisions/README.md).
+- **Decisions and documentation.**
   Trace accepted requirements through implementations and tests. Compare
   user-facing instructions and examples with actual defaults and behavior.
   Flag stale, contradictory or redundant guidance with both locations.
-  Distinguish actual violations from future MVP work, provisional technology
-  choices and open questions. Surface conflicts for discussion.
-- **Design and Go.** Trace responsibility across callers and packages.
+  Surface unresolved conflicts for discussion.
+- **Design and readability.** Trace responsibility across callers and packages.
   Look for duplicated rules that can diverge, avoidable indirection, hidden
   dependencies and hard-to-follow control flow. Try explaining what could
   be deleted and what guarantee would be lost. Check whether an interface
-  protects a [real boundary](../../../docs/architecture/principles.md)
-  before suggesting removal. Tie Go idiom and readability concerns to
-  concrete mistakes or maintenance costs.
-- **Correctness and reliability.** Follow failure, cancellation, shutdown
-  and restart paths. Examine goroutine ownership, resource cleanup, concurrent
-  writes and partial failures. Where implemented, check storage guarantees,
-  immutable versions and whether status refresh can change workloads.
-  Inspect trust boundaries, input handling and sensitive logging.
-- **Tests.** Apply the [testing principles](../../../CONTRIBUTING.md#testing-principles).
-  Identify observable failures that could escape existing tests, redundant
-  scenarios and brittle assertions. Check coverage at the owning boundary
-  before recommending more tests. Use safe, non-rewriting
-  [development checks](../../../CONTRIBUTING.md#development) when useful,
-  including race detection. Inspect side effects first. Skip unsafe checks
+  protects a meaningful boundary before suggesting removal. Tie Go
+  idioms and readability concerns to mistakes or maintenance costs.
+- **Correctness, reliability and security.** Trace failure, cancellation,
+  shutdown and recovery paths. Check resource ownership, concurrent access,
+  partial failures, trust boundaries, input handling and sensitive logging.
+  Verify the documented guarantees for state changes and external effects.
+- **Tests.** Apply the current testing guidance. Identify observable failures
+  that could escape existing tests, redundant scenarios and brittle assertions.
+  Check coverage at the owning boundary before recommending more tests.
+  Inspect the project’s verification commands for side effects before running
+  safe checks, including race detection where available. Skip unsafe checks
   and disclose the limits of verification.
 
 ## Prioritize and discuss
@@ -78,8 +91,7 @@ Agreement with a recommendation does not authorize filing. Wait for an
 explicit request to create issues for identified findings, individually
 or in a batch. Resolve ambiguous scope before posting.
 
-Check for existing issues and follow the
-[issue workflow](../../../CONTRIBUTING.md#issue-workflow). Link duplicates
+Follow the current issue workflow. Check for duplicates and link them
 in chat without modifying them. For each approved improvement, include the
 problem, evidence, impact, agreed scope, relevant documentation, acceptance
 criteria and verification steps. Do not assign or edit issues. Return created
