@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-const drainTimeout = 30 * time.Second
-
 // Component represents a service managed by Run.
 type Component interface {
 	// Start uses startup for initialization and work for admitted operations.
@@ -34,7 +32,8 @@ type Hooks struct {
 
 // Run starts components in dependency order and shuts them down in reverse
 // order. Cancellation requests a graceful shutdown, including during startup.
-func Run(ctx context.Context, hooks Hooks, components ...Component) error {
+// drainTimeout bounds the shared drain period before work cancellation.
+func Run(ctx context.Context, drainTimeout time.Duration, hooks Hooks, components ...Component) error {
 	work, interrupt := context.WithCancel(context.WithoutCancel(ctx))
 	defer interrupt()
 
@@ -49,7 +48,7 @@ func Run(ctx context.Context, hooks Hooks, components ...Component) error {
 	for _, c := range slices.Backward(started) {
 		c.StopAccepting()
 	}
-	drained := drain(started)
+	drained := drain(started, drainTimeout)
 	interrupt()
 	if !drained && hooks.DrainTimeout != nil {
 		hooks.DrainTimeout()
@@ -72,7 +71,7 @@ func startComponents(ctx, work context.Context, components []Component) ([]Compo
 	return components, nil
 }
 
-func drain(started []Component) bool {
+func drain(started []Component, drainTimeout time.Duration) bool {
 	// Share one grace period across all components, independent of the signal.
 	timer := time.NewTimer(drainTimeout)
 	defer timer.Stop()

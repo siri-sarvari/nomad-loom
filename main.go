@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/server"
@@ -66,17 +67,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
 		return 1
 	}
-	return serve(ctx, logger, stdout, store, components...)
+	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, components...)
 }
 
 // serve owns the open store until every component has finished cleanup.
-func serve(ctx context.Context, logger *slog.Logger, stdout io.Writer, store io.Closer, components ...server.Component) int {
+func serve(ctx context.Context, logger *slog.Logger, stdout io.Writer, store io.Closer, drainTimeout time.Duration, components ...server.Component) int {
 	hooks := server.Hooks{
 		Ready:        func() { fmt.Fprintln(stdout, "Nomad Loom") },
 		DrainTimeout: func() { logger.Warn("shutdown deadline reached, interrupting remaining work") },
 	}
 	code := 0
-	if err := server.Run(ctx, hooks, components...); err != nil {
+	if err := server.Run(ctx, drainTimeout, hooks, components...); err != nil {
 		logger.Error("server lifecycle failed", "reason", safeReason(err.Error()))
 		code = 1
 	}

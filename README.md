@@ -25,9 +25,10 @@ startup succeeds and stays in the foreground. Startup does not contact
 Nomad. If a required step fails, Loom reports the error on stderr, releases
 resources and exits with a nonzero status.
 
-Press Ctrl+C or send `SIGTERM` to shut down. Loom stops accepting work,
-allows up to 30 seconds total for in-flight work to finish, then interrupts
-remaining work and waits for cleanup before closing SQLite. With no work
+Press Ctrl+C or send `SIGTERM` to shut down. Loom stops accepting work
+and gives in-flight work a [shared drain period](#shutdown-timing) of
+30 seconds by default. It then interrupts remaining work and waits for
+cleanup before closing SQLite. With no work
 in progress, shutdown proceeds immediately. Stopping Loom never stops
 Nomad workloads.
 
@@ -68,6 +69,7 @@ Loom writes server diagnostics to stderr and the banner to stdout.
 | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
 | `storage_backend` | `sqlite` | `sqlite` |
 | `storage_path` | `nomad-loom.db` | Local database file path, absolute or relative to the working directory |
+| `drain_timeout` | `30s` | Positive [Go duration](https://pkg.go.dev/time#ParseDuration) string such as `"500ms"`, `"20s"` or `"1m"` |
 
 The level is the minimum severity to emit. At `INFO`, Loom reports successful
 configuration validation. At `DEBUG`, it also reports the logging format and
@@ -80,6 +82,28 @@ setting causes Loom to emit a JSON error on stderr and exit with a nonzero
 status. Logging settings take effect only after validation succeeds.
 Restart Loom to apply changes. Loom does not merge files or read
 environment overrides.
+
+### Shutdown timing
+
+All components share one `drain_timeout`. The timer starts once Loom stops
+accepting work. Cleanup can extend beyond this period, so give the process
+extra time to exit before sending a forced termination signal. Zero,
+negative, unitless and unlimited values are invalid.
+
+If you run Loom as a Nomad task, set the task's
+[`kill_timeout`](https://developer.hashicorp.com/nomad/docs/job-specification/task#kill_timeout)
+longer than Loom's drain period. Nomad defaults to 5 seconds and caps the
+task timeout at the client's
+[`max_kill_timeout`](https://developer.hashicorp.com/nomad/docs/configuration/client#max_kill_timeout),
+which defaults to 30 seconds. With both products' defaults, Nomad could
+force Loom to exit before draining finishes.
+
+For example, set `kill_timeout = "30s"` in the Nomad task block and use
+this setting in `nomad-loom.hcl` to leave roughly 10 seconds for cleanup.
+
+```hcl
+drain_timeout = "20s"
+```
 
 ### SQLite storage
 

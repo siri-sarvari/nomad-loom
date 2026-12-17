@@ -64,7 +64,7 @@ func TestPartialStartup(t *testing.T) {
 	b.closeErr = errors.New("synthetic-close-secret")
 	c.startErr = errors.New("synthetic-start-secret")
 	hooks := Hooks{Ready: func() { t.Fatal("announced readiness during failed startup") }}
-	err := Run(t.Context(), hooks, a, b, c, newService("d", &events))
+	err := Run(t.Context(), time.Second, hooks, a, b, c, newService("d", &events))
 	if !errors.Is(err, c.startErr) || !errors.Is(err, b.closeErr) {
 		t.Fatalf("missing startup or cleanup cause: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestCanceledBeforeStartup(t *testing.T) {
 	stop()
 	var events []string
 	hooks := Hooks{Ready: func() { t.Fatal("unexpected readiness") }}
-	if err := Run(ctx, hooks, newService("a", &events)); err != nil {
+	if err := Run(ctx, time.Second, hooks, newService("a", &events)); err != nil {
 		t.Fatal(err)
 	}
 	checkEvents(t, events)
@@ -100,7 +100,7 @@ func TestCanceledDuringStartup(t *testing.T) {
 		b.waitForCancel = true
 		hooks := Hooks{Ready: func() { events = append(events, "ready") }}
 		result := make(chan error, 1)
-		go func() { result <- Run(ctx, hooks, a, b, newService("c", &events)) }()
+		go func() { result <- Run(ctx, time.Second, hooks, a, b, newService("c", &events)) }()
 		synctest.Wait()
 		checkEvents(t, events, "start a", "start b")
 		stop()
@@ -112,6 +112,7 @@ func TestCanceledDuringStartup(t *testing.T) {
 }
 
 func TestGracefulDrain(t *testing.T) {
+	const drainTimeout = 2 * time.Second
 	synctest.Test(t, func(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
@@ -123,7 +124,7 @@ func TestGracefulDrain(t *testing.T) {
 			DrainTimeout: func() { events = append(events, "timeout") },
 		}
 		result := make(chan error, 1)
-		go func() { result <- Run(ctx, hooks, a, b) }()
+		go func() { result <- Run(ctx, drainTimeout, hooks, a, b) }()
 		synctest.Wait()
 		checkEvents(t, events, "start a", "start b", "ready")
 		stop()
@@ -147,6 +148,7 @@ func TestGracefulDrain(t *testing.T) {
 }
 
 func TestSharedDrainDeadline(t *testing.T) {
+	const drainTimeout = 500 * time.Millisecond
 	synctest.Test(t, func(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
@@ -159,7 +161,7 @@ func TestSharedDrainDeadline(t *testing.T) {
 			close(a.drained)
 		}()
 		start := time.Now()
-		if err := Run(ctx, hooks, a, b); err != nil {
+		if err := Run(ctx, drainTimeout, hooks, a, b); err != nil {
 			t.Fatal(err)
 		}
 		if elapsed := time.Since(start); elapsed != drainTimeout {

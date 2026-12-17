@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
 )
@@ -105,6 +107,7 @@ log_level = "DEBUG"
 # job "private-job" {}`, 0, 2, []string{"level=DEBUG", "component=server", "level=INFO"}},
 		{"storage failure", `log_format = "text"
 storage_path = "synthetic-secret/missing.db"`, 1, 2, []string{"level=ERROR", "storage initialization failed", "cannot open SQLite database"}},
+		{"invalid drain timeout", `drain_timeout = "synthetic-secret"`, 1, 1, []string{"drain_timeout", "positive duration"}},
 		{"invalid level", `log_level = "synthetic-secret"`, 1, 1, []string{`"level":"ERROR"`, "log_level"}},
 		{"credentials", "log_level = \"DEBUG\"\npassword = \"synthetic-secret\"", 1, 1, []string{"Unsupported argument"}},
 		{"jobspec", `job "private-job" { token = "synthetic-secret" }`, 1, 1, []string{"Unsupported block type"}},
@@ -215,7 +218,7 @@ func TestComponentDiagnostics(t *testing.T) {
 				return nil
 			})
 			var stdout, stderr strings.Builder
-			code := serve(ctx, newLogger(&stderr, config.Config{}), bannerWriter{&stdout, stop}, store, component)
+			code := serve(ctx, newLogger(&stderr, config.Config{}), bannerWriter{&stdout, stop}, store, time.Second, component)
 			if code != 1 || !storeClosed {
 				t.Fatalf("exit %d, storage closed %v", code, storeClosed)
 			}
@@ -241,4 +244,28 @@ func TestStorageFailurePreventsComponentStartup(t *testing.T) {
 	if code != 1 || !strings.Contains(stderr.String(), "storage initialization failed") || c.started {
 		t.Fatalf("exit %d, started %v, stderr %q", code, c.started, stderr.String())
 	}
+}
+
+type busyComponent struct{ failingComponent }
+
+func (*busyComponent) Drained() <-chan struct{} { return nil }
+
+func TestConfiguredDrainTimeout(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("nomad-loom.hcl", []byte(`drain_timeout = "750ms"`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		var stderr strings.Builder
+		start := time.Now()
+		code := run(ctx, nil, bannerWriter{io.Discard, stop}, &stderr, &busyComponent{})
+		if code != 0 || !strings.Contains(stderr.String(), "shutdown deadline reached") {
+			t.Fatalf("exit %d, stderr %q", code, stderr.String())
+		}
+		if elapsed := time.Since(start); elapsed != 750*time.Millisecond {
+			t.Errorf("elapsed %v, want 750ms", elapsed)
+		}
+	})
 }

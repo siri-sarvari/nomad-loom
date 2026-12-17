@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
@@ -22,18 +23,26 @@ type Config struct {
 	LogLevel       slog.Level
 	StorageBackend string
 	StoragePath    string
+	DrainTimeout   time.Duration
 }
 
 type rawConfig struct {
-	Format  string `hcl:"log_format,optional"`
-	Level   string `hcl:"log_level,optional"`
-	Backend string `hcl:"storage_backend,optional"`
-	Path    string `hcl:"storage_path,optional"`
+	Format       string `hcl:"log_format,optional"`
+	Level        string `hcl:"log_level,optional"`
+	Backend      string `hcl:"storage_backend,optional"`
+	Path         string `hcl:"storage_path,optional"`
+	DrainTimeout string `hcl:"drain_timeout,optional"`
 }
 
 // Load reads one file. An empty path selects the optional working-directory file.
 func Load(path string) (Config, error) {
-	cfg := Config{LogFormat: "json", LogLevel: slog.LevelInfo, StorageBackend: "sqlite", StoragePath: "nomad-loom.db"}
+	cfg := Config{
+		LogFormat:      "json",
+		LogLevel:       slog.LevelInfo,
+		StorageBackend: "sqlite",
+		StoragePath:    "nomad-loom.db",
+		DrainTimeout:   30 * time.Second,
+	}
 	if path == "" {
 		path = defaultPath
 		// A dangling symlink is a broken configuration, not an absent file.
@@ -54,7 +63,13 @@ func Load(path string) (Config, error) {
 		return Config{}, diagnosticError(diags)
 	}
 
-	raw := rawConfig{cfg.LogFormat, cfg.LogLevel.String(), cfg.StorageBackend, cfg.StoragePath}
+	raw := rawConfig{
+		Format:       cfg.LogFormat,
+		Level:        cfg.LogLevel.String(),
+		Backend:      cfg.StorageBackend,
+		Path:         cfg.StoragePath,
+		DrainTimeout: cfg.DrainTimeout.String(),
+	}
 	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
 		return Config{}, diagnosticError(diags)
 	}
@@ -66,6 +81,11 @@ func Load(path string) (Config, error) {
 		return Config{}, diagnostic{path, "storage_path must be a local database file path"}
 	}
 	cfg.StorageBackend, cfg.StoragePath = raw.Backend, raw.Path
+
+	cfg.DrainTimeout, err = time.ParseDuration(raw.DrainTimeout)
+	if err != nil || cfg.DrainTimeout <= 0 {
+		return Config{}, diagnostic{path, "drain_timeout must be a positive duration such as 30s"}
+	}
 
 	switch raw.Format {
 	case "json", "text":
