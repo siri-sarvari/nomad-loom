@@ -49,8 +49,8 @@ remain available for the next start.
 - Validate native jobspecs before registration. Reject malformed or
   structurally invalid definitions. Passing validation does not guarantee
   that Nomad can place or run the job.
-- For each registered version, let authorized users retrieve original
-  source and export a resolved jobspec usable independently of Loom.
+- Let authorized users retrieve the original jobspec for each registered
+  version exactly as submitted.
   See [jobspec portability](overview.md#portability).
 - Unregister jobs only when stopped and unreferenced. A reference from
   any registered version of another job prevents removal, even when
@@ -176,8 +176,8 @@ of workload state or dependency health are outside the release criteria.
 
 Defer the following capabilities.
 
-- **Registry.** Import existing Nomad jobs, delete individual versions
-  or configure retention policies.
+- **Registry.** Export fully resolved jobspecs, import existing Nomad
+  jobs, delete individual versions or configure retention policies.
 - **Operations.** Dedicated Restart, upgrade, rollback, scaling and
   runtime parameter overrides.
 - **Dependencies.** Optional dependencies, custom readiness scripts and
@@ -233,9 +233,8 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   unknown prerequisite version cannot become a registered dependency.
 - **Validation.** Submit an invalid jobspec through each interface.
   Verify that Loom explains the error and creates no registered version.
-- **Portability.** Retrieve the original source for an earlier version.
-  Compare it with the submitted file and verify that Nomad can validate
-  the resolved export without Loom.
+- **Source retrieval.** Retrieve the original jobspec for an earlier
+  version and verify that it matches the submitted file byte for byte.
 - **Unregistration.** Reject removal of a running job and of a stopped
   database referenced by another registered job. Unregister a stopped,
   unreferenced job and verify it disappears from the registry.
