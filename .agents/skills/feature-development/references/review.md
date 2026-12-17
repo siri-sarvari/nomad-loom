@@ -20,6 +20,13 @@ Go idioms, maintainability, scope creep and documentation accuracy. Follow
 error paths and edge cases, concurrency, reliability, security and data
 integrity. Identify meaningful missing tests and brittle assertions.
 
+Look for unnecessary complexity, duplicated logic, redundant test scenarios,
+excessive test setup and opportunities to simplify implementation and tests.
+Recommend simplifications only when they provide a concrete maintainability
+or readability benefit while preserving correctness, reliability, meaningful
+test coverage and architectural guarantees. Avoid introducing abstractions
+solely to eliminate duplication.
+
 For each finding give severity, title, precise file and line references,
 evidence, practical consequences, a suggested resolution and recommended
 verification. Distinguish confirmed defects from suggestions and unverified
