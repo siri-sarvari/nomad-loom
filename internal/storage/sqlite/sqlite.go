@@ -57,8 +57,7 @@ func Open(path string) (*Store, error) {
 	return &Store{db, abs, file}, nil
 }
 
-// Ready checks that SQLite can reserve a write transaction and read the
-// Loom database header without changing the database.
+// Ready verifies the original database and exercises the rollback journal.
 func (s *Store) Ready(ctx context.Context) bool {
 	// An open connection can keep reading an unlinked or replaced file.
 	file, err := os.Stat(s.path)
@@ -69,9 +68,12 @@ func (s *Store) Ready(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
+	defer tx.Rollback()
 	var id int
-	err = tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&id)
-	return tx.Rollback() == nil && err == nil && id == applicationID
+	if err := tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&id); err != nil || id != applicationID {
+		return false
+	}
+	return checkWrite(ctx, tx) == nil && ctx.Err() == nil
 }
 
 func (s *Store) Close() error {
@@ -112,18 +114,22 @@ func migrate(db *sql.DB) error {
 	case version != 1:
 		return errors.New("unsupported SQLite schema version")
 	default:
-		// BEGIN IMMEDIATE alone can succeed on read-only storage. Exercise
-		// the journal and roll back so a restart leaves the file unchanged.
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
-			return errors.New("cannot write SQLite database or journal")
-		}
-		if err := tx.Rollback(); err != nil {
-			return errors.New("cannot roll back SQLite write check")
-		}
-		return nil
+		return checkWrite(context.Background(), tx)
 	}
 	if err := tx.Commit(); err != nil {
 		return errors.New("cannot commit SQLite migration")
+	}
+	return nil
+}
+
+// BEGIN IMMEDIATE alone can succeed on read-only storage. Rewrite the
+// validated application ID to exercise the journal, then roll back.
+func checkWrite(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", applicationID)); err != nil {
+		return errors.New("cannot write SQLite database or journal")
+	}
+	if err := tx.Rollback(); err != nil {
+		return errors.New("cannot roll back SQLite write check")
 	}
 	return nil
 }

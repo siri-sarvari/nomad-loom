@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -194,5 +195,56 @@ func TestReadinessRequiresOriginalDatabase(t *testing.T) {
 	defer replacement.Close()
 	if store.Ready(t.Context()) {
 		t.Error("ready with replaced database")
+	}
+}
+
+func TestReadinessRequiresWritableJournal(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "loom.db")
+	store := openStore(t, path)
+	defer store.Close()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	if f, err := os.CreateTemp(dir, "probe"); err == nil {
+		f.Close()
+		t.Skip("write permission restriction not enforced")
+	}
+	if store.Ready(t.Context()) {
+		t.Error("ready without permission to create a rollback journal")
+	}
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if !store.Ready(t.Context()) {
+		t.Error("not ready after restoring directory permissions")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("readiness changed database contents")
+	}
+	if _, err := os.Stat(path + "-journal"); !os.IsNotExist(err) {
+		t.Errorf("expected no rollback journal, stat returned %v", err)
+	}
+}
+
+func TestReadinessAfterCancellation(t *testing.T) {
+	store := openStore(t, filepath.Join(t.TempDir(), "loom.db"))
+	defer store.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if store.Ready(ctx) {
+		t.Error("ready with canceled context")
+	}
+	if !store.Ready(t.Context()) {
+		t.Error("not ready after canceled probe")
 	}
 }

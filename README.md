@@ -51,11 +51,15 @@ Both GET endpoints return an empty body and work without Nomad.
 | Storage available | 200 | 200 |
 | Storage unavailable or shutting down | 200 | 503 |
 
-Readiness checks that the original database file is in place and SQLite
-can reserve a write transaction and read the Loom application ID. The
-probe has a one-second timeout. A competing writer can temporarily cause
-a 503. Each request checks again. During shutdown the listener closes,
-so new connections may fail before receiving a response.
+Each readiness request checks the original database file and Loom
+application ID. It briefly takes a SQLite write lock, writes the same ID
+and rolls back without committing changes. This exercises the rollback
+journal and adds disk I/O. It cannot guarantee that a future commit will
+succeed. A competing writer, an unwritable journal or a probe exceeding
+the one-second timeout can cause a 503. The next request checks again.
+
+During shutdown the listener closes, so new connections may fail before
+receiving a response.
 
 The listener uses plain HTTP without authentication. Keep the loopback
 default unless access is restricted by other means.
