@@ -1,0 +1,15 @@
+# Copy to nomad-loom.hcl in the working directory. All settings are optional.
+# Restart Loom after editing the file.
+
+# Write diagnostics to stderr as one JSON record per line or as text.
+log_format = "json"
+
+# Minimum severity to emit. Choose DEBUG, INFO, WARN or ERROR.
+log_level = "INFO"
+
+# SQLite is the only supported storage backend.
+storage_backend = "sqlite"
+
+# Use an absolute path or a path relative to the working directory.
+# Loom creates a missing database. Its directory must exist and be writable.
+storage_path = "nomad-loom.db"

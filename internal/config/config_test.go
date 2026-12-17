@@ -5,7 +5,40 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/hcl/v2/gohcl"
+	"github.com/hashicorp/hcl/v2/hclparse"
 )
+
+func TestExampleConfig(t *testing.T) {
+	const path = "../../nomad-loom.hcl.example"
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Loading fills omitted settings with defaults, so check presence separately.
+	file, diags := hclparse.NewParser().ParseHCLFile(path)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	schema, _ := gohcl.ImpliedBodySchema(rawConfig{})
+	for i := range schema.Attributes {
+		schema.Attributes[i].Required = true
+	}
+	if _, diags := file.Body.Content(schema); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	t.Chdir(t.TempDir())
+	defaults, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != defaults {
+		t.Errorf("example = %+v, want defaults %+v", got, defaults)
+	}
+}
 
 func TestLoad(t *testing.T) {
 	for _, tt := range []struct {

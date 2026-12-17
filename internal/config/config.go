@@ -24,6 +24,13 @@ type Config struct {
 	StoragePath    string
 }
 
+type rawConfig struct {
+	Format  string `hcl:"log_format,optional"`
+	Level   string `hcl:"log_level,optional"`
+	Backend string `hcl:"storage_backend,optional"`
+	Path    string `hcl:"storage_path,optional"`
+}
+
 // Load reads one file. An empty path selects the optional working-directory file.
 func Load(path string) (Config, error) {
 	cfg := Config{LogFormat: "json", LogLevel: slog.LevelInfo, StorageBackend: "sqlite", StoragePath: "nomad-loom.db"}
@@ -47,12 +54,7 @@ func Load(path string) (Config, error) {
 		return Config{}, diagnosticError(diags)
 	}
 
-	raw := struct {
-		Format  string `hcl:"log_format,optional"`
-		Level   string `hcl:"log_level,optional"`
-		Backend string `hcl:"storage_backend,optional"`
-		Path    string `hcl:"storage_path,optional"`
-	}{cfg.LogFormat, cfg.LogLevel.String(), cfg.StorageBackend, cfg.StoragePath}
+	raw := rawConfig{cfg.LogFormat, cfg.LogLevel.String(), cfg.StorageBackend, cfg.StoragePath}
 	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
 		return Config{}, diagnosticError(diags)
 	}

@@ -26,6 +26,13 @@ to build, run and test from a fresh checkout. The executable validates
 and closes [SQLite storage](README.md#sqlite-storage), prints `Nomad Loom` and exits
 successfully without contacting external services.
 
+When adding or changing server settings, update the
+[example configuration](nomad-loom.hcl.example) and the
+[README settings table](README.md#server-configuration) together.
+Keep every setting uncommented at its default value in the example.
+Run `go test ./internal/config -run TestExampleConfig` to check that the
+example includes all settings and matches startup defaults.
+
 Use the DEBUG logging example in the README to test file discovery as
 `nomad-loom.hcl` in the working directory or select it explicitly with
 `./nomad-loom -config ./local.hcl`. A missing explicit path must fail

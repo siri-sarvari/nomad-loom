@@ -28,23 +28,27 @@ Both `./nomad-loom` and `go run .` run the same program. See the
 ### Server configuration
 
 Nomad Loom reads `nomad-loom.hcl` from the working directory if present.
-If the file is absent, Loom uses defaults. To select a different file,
-pass its path explicitly. Only that file is read, and it must exist.
+If the file is absent or empty, Loom uses defaults. To customize them,
+copy the [annotated example](nomad-loom.hcl.example) from the repository
+root if you don't already have a local configuration.
+
+```sh
+cp nomad-loom.hcl.example nomad-loom.hcl
+```
+
+Git ignores the local copy at the repository root. To select a different
+file, pass its path explicitly. Only that file is read, and it must exist.
 
 ```sh
 ./nomad-loom -config ./local.hcl
 ```
 
 Server configuration uses HCL v2 and is separate from Nomad job definitions.
-An empty file uses the defaults. For more detail during local development,
-use this `local.hcl` example.
+For more detail during local development, use this `local.hcl` example.
 
 ```hcl
 log_format = "text"
 log_level  = "DEBUG"
-
-storage_backend = "sqlite"
-storage_path    = "nomad-loom.db"
 ```
 
 Loom writes server diagnostics to stderr and the banner to stdout.
