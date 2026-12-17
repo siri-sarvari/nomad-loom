@@ -18,13 +18,22 @@ const defaultPath = "nomad-loom.hcl"
 
 // Config holds validated server settings.
 type Config struct {
-	LogFormat string
-	LogLevel  slog.Level
+	LogFormat      string
+	LogLevel       slog.Level
+	StorageBackend string
+	StoragePath    string
+}
+
+type rawConfig struct {
+	Format  string `hcl:"log_format,optional"`
+	Level   string `hcl:"log_level,optional"`
+	Backend string `hcl:"storage_backend,optional"`
+	Path    string `hcl:"storage_path,optional"`
 }
 
 // Load reads one file. An empty path selects the optional working-directory file.
 func Load(path string) (Config, error) {
-	cfg := Config{LogFormat: "json", LogLevel: slog.LevelInfo}
+	cfg := Config{LogFormat: "json", LogLevel: slog.LevelInfo, StorageBackend: "sqlite", StoragePath: "nomad-loom.db"}
 	if path == "" {
 		path = defaultPath
 		// A dangling symlink is a broken configuration, not an absent file.
@@ -45,13 +54,18 @@ func Load(path string) (Config, error) {
 		return Config{}, diagnosticError(diags)
 	}
 
-	raw := struct {
-		Format string `hcl:"log_format,optional"`
-		Level  string `hcl:"log_level,optional"`
-	}{cfg.LogFormat, cfg.LogLevel.String()}
+	raw := rawConfig{cfg.LogFormat, cfg.LogLevel.String(), cfg.StorageBackend, cfg.StoragePath}
 	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
 		return Config{}, diagnosticError(diags)
 	}
+
+	if raw.Backend != "sqlite" {
+		return Config{}, diagnostic{path, "storage_backend must be sqlite"}
+	}
+	if strings.TrimSpace(raw.Path) == "" || strings.ContainsRune(raw.Path, 0) || raw.Path == ":memory:" || strings.HasPrefix(raw.Path, "file:") {
+		return Config{}, diagnostic{path, "storage_path must be a local database file path"}
+	}
+	cfg.StorageBackend, cfg.StoragePath = raw.Backend, raw.Path
 
 	switch raw.Format {
 	case "json", "text":

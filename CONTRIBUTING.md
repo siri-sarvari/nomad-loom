@@ -22,8 +22,16 @@ GitHub too.
 
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
 to build, run and test from a fresh checkout. The executable validates
-[server configuration](README.md#server-configuration), prints
-`Nomad Loom` and exits successfully without contacting external services.
+[server configuration](README.md#server-configuration), initializes
+and closes [SQLite storage](README.md#sqlite-storage), prints `Nomad Loom` and exits
+successfully without contacting external services.
+
+When adding or changing server settings, update the
+[example configuration](nomad-loom.hcl.example) and the
+[README settings table](README.md#server-configuration) together.
+Keep every setting uncommented at its default value in the example.
+Run `go test ./internal/config -run TestExampleConfig` to check that the
+example includes all settings and matches startup defaults.
 
 Use the DEBUG logging example in the README to test file discovery as
 `nomad-loom.hcl` in the working directory or select it explicitly with
@@ -47,6 +55,18 @@ go test -race ./...
 
 All commands should succeed. CI also fails if `gofmt -l .` lists any
 files. Run `gofmt -w` on those files and check again.
+
+### Verify the restore example
+
+When changing [backup and restore](README.md#backup-and-restore), run the
+documented commands with a temporary backup path and a fresh destination
+directory for each case. Use the built executable and the SQLite CLI.
+
+| Backup | Expected result |
+| --- | --- |
+| Missing file | Copy fails, no database appears and Loom never starts. |
+| Empty file, invalid bytes or unrelated SQLite database | The command sequence exits nonzero before Loom starts. |
+| Closed Loom database containing a synthetic test row | Loom starts successfully and the restored row matches the original. |
 
 ### Testing principles
 

@@ -23,3 +23,9 @@ coverage/
 node_modules/
 dist/
 *.tsbuildinfo
+
+# Local SQLite storage and sidecars
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

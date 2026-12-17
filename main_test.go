@@ -100,6 +100,8 @@ func TestStartupDiagnostics(t *testing.T) {
 log_level = "DEBUG"
 # token=synthetic-secret
 # job "private-job" {}`, 0, 2, []string{"level=DEBUG", "component=server", "level=INFO"}},
+		{"storage failure", `log_format = "text"
+storage_path = "synthetic-secret/missing.db"`, 1, 2, []string{"level=ERROR", "storage initialization failed", "cannot open SQLite database"}},
 		{"invalid level", `log_level = "synthetic-secret"`, 1, 1, []string{`"level":"ERROR"`, "log_level"}},
 		{"credentials", "log_level = \"DEBUG\"\npassword = \"synthetic-secret\"", 1, 1, []string{"Unsupported argument"}},
 		{"jobspec", `job "private-job" { token = "synthetic-secret" }`, 1, 1, []string{"Unsupported block type"}},

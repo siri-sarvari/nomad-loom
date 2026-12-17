@@ -6,7 +6,8 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The executable
-validates server configuration, prints `Nomad Loom` and exits successfully.
+validates server configuration, initializes and closes SQLite storage,
+prints `Nomad Loom` and exits successfully.
 Server and job operations are still planned.
 
 ## Run locally
@@ -27,16 +28,23 @@ Both `./nomad-loom` and `go run .` run the same program. See the
 ### Server configuration
 
 Nomad Loom reads `nomad-loom.hcl` from the working directory if present.
-If the file is absent, Loom uses defaults. To select a different file,
-pass its path explicitly. Only that file is read, and it must exist.
+If the file is absent or empty, Loom uses defaults. To customize them,
+copy the [annotated example](nomad-loom.hcl.example) from the repository
+root if you don't already have a local configuration.
+
+```sh
+cp nomad-loom.hcl.example nomad-loom.hcl
+```
+
+Git ignores the local copy at the repository root. To select a different
+file, pass its path explicitly. Only that file is read, and it must exist.
 
 ```sh
 ./nomad-loom -config ./local.hcl
 ```
 
 Server configuration uses HCL v2 and is separate from Nomad job definitions.
-An empty file uses the defaults. For more detail during local development,
-use this `local.hcl` example.
+For more detail during local development, use this `local.hcl` example.
 
 ```hcl
 log_format = "text"
@@ -49,6 +57,8 @@ Loom writes server diagnostics to stderr and the banner to stdout.
 | --- | --- | --- |
 | `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
 | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
+| `storage_backend` | `sqlite` | `sqlite` |
+| `storage_path` | `nomad-loom.db` | Local database file path, absolute or relative to the working directory |
 
 The level is the minimum severity to emit. At `INFO`, Loom reports successful
 configuration validation. At `DEBUG`, it also reports the logging format and
@@ -61,6 +71,51 @@ setting causes Loom to emit a JSON error on stderr and exit with a nonzero
 status. Logging settings take effect only after validation succeeds.
 Restart Loom to apply changes. Loom does not merge files or read
 environment overrides.
+
+### SQLite storage
+
+Use a private, writable directory on durable local storage. For example,
+create `/var/lib/nomad-loom/` for the server account and set `storage_path`
+to `/var/lib/nomad-loom/nomad-loom.db`. The directory must already exist.
+Use one active server per database. SQLite URIs and `:memory:` are unsupported.
+
+Loom creates a missing database and applies migrations on startup.
+Check the path before restarting after storage loss, since a missing file
+starts an empty store. An inaccessible database, an unrelated schema or
+an unsupported schema version causes startup to fail with a nonzero exit.
+
+### Backup and restore
+
+Stop Loom cleanly and close other database clients. Keep them stopped
+during the copy. If a journal or WAL remains, allow SQLite to recover and
+close cleanly before copying. Keep the backup on separate, protected
+storage. With the default path and a mounted backup directory, run
+
+```sh
+cp nomad-loom.db /mnt/backup/nomad-loom.db
+```
+
+Restore into an empty directory to avoid stale database or sidecar files.
+Run the following as the server account with the same Loom version and
+the `sqlite3` CLI on your PATH. This example uses the default settings.
+It checks that the copy is nonempty, has Loom's application ID and passes
+SQLite's integrity check before starting Loom.
+
+```sh
+cp /mnt/backup/nomad-loom.db nomad-loom.db &&
+  test -s nomad-loom.db &&
+  id=$(sqlite3 -readonly nomad-loom.db 'PRAGMA application_id') &&
+  test "$id" = 1280266061 &&
+  integrity=$(sqlite3 -readonly nomad-loom.db 'PRAGMA integrity_check') &&
+  test "$integrity" = ok &&
+  nomad-loom
+```
+
+If any step fails, stop and investigate before starting Loom. A separate
+startup with a missing database would create an empty store. For custom
+settings, use the configured path throughout and pass `-config` to the
+final command. Verify that startup succeeds and the expected data is
+present. Changes after the backup may be lost.
 
 ## Why Loom?
 
