@@ -62,6 +62,9 @@ definitions. Jobs can be operated independently.
   when implementing or modifying components.
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
+- Consult the [MVP scope](docs/product/mvp.md) for accepted release
+  requirements, exclusions, operational constraints and acceptance criteria.
+  Treat its delivery sequence as provisional.
 - Read [the technology stack](docs/architecture/tech-stack.md) before choosing
   technologies or introducing dependencies. Suggest specific updates whenever
   the document falls behind project decisions.
