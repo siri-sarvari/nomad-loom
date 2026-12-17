@@ -57,7 +57,7 @@ func Load(path string) (Config, error) {
 	case "json", "text":
 		cfg.LogFormat = raw.Format
 	default:
-		return Config{}, fmt.Errorf("%s: log_format must be json or text", path)
+		return Config{}, diagnostic{path, "log_format must be json or text"}
 	}
 	switch strings.ToUpper(raw.Level) {
 	case "DEBUG":
@@ -69,16 +69,47 @@ func Load(path string) (Config, error) {
 	case "ERROR":
 		cfg.LogLevel = slog.LevelError
 	default:
-		return Config{}, fmt.Errorf("%s: log_level must be DEBUG, INFO, WARN or ERROR", path)
+		return Config{}, diagnostic{path, "log_level must be DEBUG, INFO, WARN or ERROR"}
 	}
 	return cfg, nil
+}
+
+type diagnostic struct {
+	path, reason string
+}
+
+func (d diagnostic) Error() string {
+	return d.path + ": " + d.reason
+}
+
+// LogReason describes a load failure without copying the supplied path into logs.
+func LogReason(err error) string {
+	switch e := err.(type) {
+	case diagnostic:
+		return e.reason
+	case *fs.PathError:
+		switch {
+		case errors.Is(e, fs.ErrNotExist):
+			return "cannot read configuration file: file not found"
+		case errors.Is(e, fs.ErrPermission):
+			return "cannot read configuration file: permission denied"
+		default:
+			return "cannot read configuration file"
+		}
+	default:
+		return "cannot load configuration"
+	}
 }
 
 // HCL diagnostic details can quote values from the input.
 func diagnosticError(diags hcl.Diagnostics) error {
 	for _, diag := range diags {
 		if diag.Severity == hcl.DiagError {
-			return fmt.Errorf("%s: %s", diag.Subject, diag.Summary)
+			if diag.Subject == nil {
+				return diagnostic{"configuration", diag.Summary}
+			}
+			pos := diag.Subject.Start
+			return diagnostic{diag.Subject.Filename, fmt.Sprintf("line %d, column %d: %s", pos.Line, pos.Column, diag.Summary)}
 		}
 	}
 	return nil

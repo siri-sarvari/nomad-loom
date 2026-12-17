@@ -19,7 +19,7 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "invalid conventional file",
 			files:   map[string]string{defaultPath: `unknown = "synthetic-secret"`},
-			wantErr: []string{defaultPath + ":1,1", "Unsupported argument"},
+			wantErr: []string{defaultPath, "line 1, column 1", "Unsupported argument"},
 		},
 		{
 			name:  "explicit file overrides invalid conventional file",
@@ -41,12 +41,12 @@ func TestLoad(t *testing.T) {
 			name:    "malformed expression",
 			path:    "custom.hcl",
 			files:   map[string]string{"custom.hcl": "# comment\nkey = \"synthetic-secret"},
-			wantErr: []string{"custom.hcl:2,", "Unterminated template string"},
+			wantErr: []string{"custom.hcl", "line 2,", "Unterminated template string"},
 		},
 		{
 			name:    "unknown block",
 			files:   map[string]string{defaultPath: "unknown {}"},
-			wantErr: []string{defaultPath + ":1,1", "Unsupported block type"},
+			wantErr: []string{defaultPath, "line 1, column 1", "Unsupported block type"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

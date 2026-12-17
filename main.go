@@ -47,7 +47,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	cfg, err := config.Load(path)
 	if err != nil {
-		newLogger(stderr, config.Config{}).Error("invalid server configuration", "reason", err.Error())
+		newLogger(stderr, config.Config{}).Error("invalid server configuration", "reason", err)
 		return 1
 	}
 	logger := newLogger(stderr, cfg)
@@ -69,11 +69,15 @@ func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
 }
 
 // Keep messages static and review each new field for sensitive data.
-// Only the configuration loader supplies the sanitized failure reason.
+// Format configuration errors before the handler serializes them.
 func logAttribute(groups []string, attr slog.Attr) slog.Attr {
 	if len(groups) == 0 {
 		switch attr.Key {
-		case slog.TimeKey, slog.LevelKey, slog.MessageKey, "component", "format", "threshold", "reason":
+		case "reason":
+			if err, ok := attr.Value.Any().(error); ok {
+				return slog.String("reason", config.LogReason(err))
+			}
+		case slog.TimeKey, slog.LevelKey, slog.MessageKey, "component", "format", "threshold":
 			return attr
 		}
 	}
