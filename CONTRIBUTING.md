@@ -23,8 +23,9 @@ GitHub too.
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
 to build, run and test from a fresh checkout. The executable validates
 [server configuration](README.md#server-configuration), initializes
-and closes [SQLite storage](README.md#sqlite-storage), prints `Nomad Loom` and exits
-successfully without contacting external services.
+[SQLite storage](README.md#sqlite-storage) and stays running without
+contacting external services. After the `Nomad Loom` banner appears,
+press Ctrl+C to shut down before restarting with the same database.
 
 When adding or changing server settings, update the
 [example configuration](nomad-loom.hcl.example) and the

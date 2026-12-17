@@ -5,10 +5,8 @@ stop HashiCorp Nomad jobs without needing the jobspec or permission to edit
 it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
-**Project status** — Nomad Loom is in early development. The executable
-validates server configuration, initializes and closes SQLite storage,
-prints `Nomad Loom` and exits successfully.
-Server and job operations are still planned.
+**Project status** — Nomad Loom is in early development. The server runs
+locally with SQLite. HTTP endpoints and job operations are still planned.
 
 ## Run locally
 
@@ -16,14 +14,25 @@ With [Go](https://go.dev/dl/) 1.27 or later, run these commands from the
 repository root. No Nomad cluster or other service is required.
 
 ```sh
+go test ./...
 go build -o nomad-loom .
 ./nomad-loom
-go run .
-go test ./...
 ```
 
-Both `./nomad-loom` and `go run .` run the same program. See the
-[development guide](CONTRIBUTING.md#development) for additional checks.
+Loom validates configuration, initializes logging, opens SQLite and applies
+migrations before starting server components. It prints `Nomad Loom` when
+startup succeeds and stays in the foreground. Startup does not contact
+Nomad. If a required step fails, Loom reports the error on stderr, releases
+resources and exits with a nonzero status.
+
+Press Ctrl+C or send `SIGTERM` to shut down. Loom stops accepting work,
+allows up to 30 seconds total for in-flight work to finish, then interrupts
+remaining work and waits for cleanup before closing SQLite. With no work
+in progress, shutdown proceeds immediately. Stopping Loom never stops
+Nomad workloads.
+
+Run `./nomad-loom` again from the same directory to reopen the database.
+See the [development guide](CONTRIBUTING.md#development) for additional checks.
 
 ### Server configuration
 

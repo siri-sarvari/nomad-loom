@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -44,7 +46,7 @@ func TestRun(t *testing.T) {
 			}
 
 			var stdout, stderr strings.Builder
-			code := run(tt.args, &stdout, &stderr)
+			code := runUntilStarted(t, tt.args, &stdout, &stderr)
 			if code != tt.code || stdout.String() != tt.wantOut {
 				t.Errorf("exit %d, stdout %q, want %d, %q", code, stdout.String(), tt.code, tt.wantOut)
 			}
@@ -113,7 +115,7 @@ storage_path = "synthetic-secret/missing.db"`, 1, 2, []string{"level=ERROR", "st
 				t.Fatal(err)
 			}
 			var stdout, stderr strings.Builder
-			if code := run([]string{"-config", path}, &stdout, &stderr); code != tt.code {
+			if code := runUntilStarted(t, []string{"-config", path}, &stdout, &stderr); code != tt.code {
 				t.Fatalf("exit %d, stderr %q", code, stderr.String())
 			}
 			got := stderr.String()
@@ -146,4 +148,21 @@ func TestDebugAttributes(t *testing.T) {
 			}
 		})
 	}
+}
+
+type bannerWriter struct {
+	io.Writer
+	stop context.CancelFunc
+}
+
+func (w bannerWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	w.stop()
+	return n, err
+}
+
+func runUntilStarted(t *testing.T, args []string, stdout, stderr io.Writer) int {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	return run(ctx, args, bannerWriter{stdout, stop}, stderr)
 }

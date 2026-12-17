@@ -1,22 +1,28 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/storage"
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, components ...component) int {
 	flags := flag.NewFlagSet("nomad-loom", flag.ContinueOnError)
 	// The flag package includes rejected arguments in its diagnostics.
 	flags.SetOutput(io.Discard)
@@ -56,15 +62,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	logger.Info("server configuration validated")
 	store, err := storage.Open(cfg.StorageBackend, cfg.StoragePath)
 	if err != nil {
-		logger.Error("storage initialization failed", "reason", storageReason(err.Error()))
+		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
 		return 1
 	}
+	code := serve(ctx, logger, stdout, components...)
 	if err := store.Close(); err != nil {
-		logger.Error("storage shutdown failed", "reason", storageReason(err.Error()))
+		logger.Error("storage shutdown failed", "reason", safeReason(err.Error()))
 		return 1
 	}
-	fmt.Fprintln(stdout, "Nomad Loom")
-	return 0
+	return code
 }
 
 func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
@@ -78,8 +84,8 @@ func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
 	return slog.New(handler).With("component", "server")
 }
 
-// Storage adapters expose only static diagnostics.
-type storageReason string
+// Storage and lifecycle components expose only static diagnostics.
+type safeReason string
 
 // Keep messages static and review each new field for sensitive data.
 // Format configuration errors before the handler serializes them.
@@ -88,7 +94,7 @@ func logAttribute(groups []string, attr slog.Attr) slog.Attr {
 		switch attr.Key {
 		case "reason":
 			switch err := attr.Value.Any().(type) {
-			case storageReason:
+			case safeReason:
 				return slog.String("reason", string(err))
 			case error:
 				return slog.String("reason", config.LogReason(err))
