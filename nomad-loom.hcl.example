@@ -1,23 +1,43 @@
-# Copy to nomad-loom.hcl in the working directory. All settings are optional.
-# Restart Loom after editing the file.
+# Copy to nomad-loom.hcl in the working directory. Restart Loom after editing.
+# All blocks and attributes are optional. Omitted settings use the defaults
+# shown here. Each block can appear once, without labels. Loom rejects
+# unknown or duplicate settings. Values must evaluate to strings except
+# for the numeric HTTP port. Explicit null values are invalid.
 
-# Write diagnostics to stderr as one JSON record per line or as text.
-log_format = "json"
+http {
+  # Use an IPv4 or IPv6 address without brackets or a zone. Keep the listener
+  # local unless access is restricted. Health checks use unauthenticated HTTP.
+  address = "127.0.0.1"
 
-# Minimum severity to emit. Choose DEBUG, INFO, WARN or ERROR.
-log_level = "INFO"
+  # Whole number from 0 to 65535. Use 0 for an OS-assigned port.
+  port = 8080
+}
 
-# SQLite is the only supported storage backend.
-storage_backend = "sqlite"
+# Loom writes the banner to stdout and diagnostics to stderr. Logging settings
+# take effect after validation. Invalid configuration produces a JSON error
+# on stderr and a nonzero exit status.
+logging {
+  # Choose "json" for one JSON record per line or "text" for key-value pairs.
+  format = "json"
 
-# Use an absolute path or a path relative to the working directory.
-# Loom creates a missing database. Its directory must exist and be writable.
-storage_path = "nomad-loom.db"
+  # Minimum severity. Choose DEBUG, INFO, WARN or ERROR (case-insensitive).
+  # INFO reports successful validation and the listening port. DEBUG also
+  # reports the logging format and threshold.
+  level = "INFO"
+}
 
-# Shared time for in-flight work to finish before cancellation.
-# Use a positive duration and allow extra time for cleanup after this period.
+storage {
+  # "sqlite" is the only supported backend.
+  backend = "sqlite"
+
+  # Use a local file path, absolute or relative to the working directory.
+  # SQLite URIs and ":memory:" are unsupported. The directory must exist
+  # and be writable. Check the path before restarting because Loom creates
+  # an empty database if the file is missing.
+  path = "nomad-loom.db"
+}
+
+# All components share this time to finish in-flight work before cancellation.
+# Use a positive Go duration such as "500ms", "20s" or "1m". Allow extra
+# time for cleanup after this period.
 drain_timeout = "30s"
-
-# Unauthenticated HTTP health checks. Keep the listener local by default.
-http_address = "127.0.0.1"
-http_port    = 8080

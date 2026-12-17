@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math/big"
 	"net/netip"
 	"os"
 	"strings"
@@ -14,41 +15,62 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/zclconf/go-cty/cty"
 )
 
 const defaultPath = "nomad-loom.hcl"
 
 // Config holds validated server settings.
 type Config struct {
-	LogFormat      string
-	LogLevel       slog.Level
-	StorageBackend string
-	StoragePath    string
-	DrainTimeout   time.Duration
-	HTTPAddress    string
-	HTTPPort       int
+	HTTP         HTTP
+	Logging      Logging
+	Storage      Storage
+	DrainTimeout time.Duration
 }
 
+// HTTP configures the listener.
+type HTTP struct {
+	Address string
+	Port    int
+}
+
+// Logging configures server diagnostics.
+type Logging struct {
+	Format string
+	Level  slog.Level
+}
+
+// Storage selects the database.
+type Storage struct {
+	Backend string
+	Path    string
+}
+
+// Capture attributes before gohcl can coerce their values. Only omitted
+// attributes are nil, so an explicit null cannot select a default.
 type rawConfig struct {
-	Format       string `hcl:"log_format,optional"`
-	Level        string `hcl:"log_level,optional"`
-	Backend      string `hcl:"storage_backend,optional"`
-	Path         string `hcl:"storage_path,optional"`
-	DrainTimeout string `hcl:"drain_timeout,optional"`
-	HTTPAddress  string `hcl:"http_address,optional"`
-	HTTPPort     int    `hcl:"http_port,optional"`
+	HTTP *struct {
+		Address *hcl.Attribute `hcl:"address,optional"`
+		Port    *hcl.Attribute `hcl:"port,optional"`
+	} `hcl:"http,block"`
+	Logging *struct {
+		Format *hcl.Attribute `hcl:"format,optional"`
+		Level  *hcl.Attribute `hcl:"level,optional"`
+	} `hcl:"logging,block"`
+	Storage *struct {
+		Backend *hcl.Attribute `hcl:"backend,optional"`
+		Path    *hcl.Attribute `hcl:"path,optional"`
+	} `hcl:"storage,block"`
+	DrainTimeout *hcl.Attribute `hcl:"drain_timeout,optional"`
 }
 
 // Load reads one file. An empty path selects the optional working-directory file.
 func Load(path string) (Config, error) {
 	cfg := Config{
-		LogFormat:      "json",
-		LogLevel:       slog.LevelInfo,
-		StorageBackend: "sqlite",
-		StoragePath:    "nomad-loom.db",
-		DrainTimeout:   30 * time.Second,
-		HTTPAddress:    "127.0.0.1",
-		HTTPPort:       8080,
+		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080},
+		Logging:      Logging{Format: "json", Level: slog.LevelInfo},
+		Storage:      Storage{Backend: "sqlite", Path: "nomad-loom.db"},
+		DrainTimeout: 30 * time.Second,
 	}
 	if path == "" {
 		path = defaultPath
@@ -70,59 +92,108 @@ func Load(path string) (Config, error) {
 		return Config{}, diagnosticError(diags)
 	}
 
-	raw := rawConfig{
-		Format:       cfg.LogFormat,
-		Level:        cfg.LogLevel.String(),
-		Backend:      cfg.StorageBackend,
-		Path:         cfg.StoragePath,
-		DrainTimeout: cfg.DrainTimeout.String(),
-		HTTPAddress:  cfg.HTTPAddress,
-		HTTPPort:     cfg.HTTPPort,
-	}
+	var raw rawConfig
 	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
 		return Config{}, diagnosticError(diags)
 	}
 
-	if raw.Backend != "sqlite" {
-		return Config{}, diagnostic{path, "storage_backend must be sqlite"}
+	if raw.HTTP != nil {
+		if attr := raw.HTTP.Address; attr != nil {
+			address, err := stringValue(attr, "http.address")
+			if err != nil {
+				return Config{}, err
+			}
+			if ip, err := netip.ParseAddr(address); err != nil || ip.Zone() != "" {
+				return Config{}, at(attr.Range, "http.address must be an IPv4 or IPv6 address without a zone")
+			}
+			cfg.HTTP.Address = address
+		}
+		if attr := raw.HTTP.Port; attr != nil {
+			const reason = "http.port must be a whole number between 0 and 65535"
+			value, diags := attr.Expr.Value(nil)
+			if diags.HasErrors() || value.IsNull() || !value.IsKnown() || value.Type() != cty.Number {
+				return Config{}, at(attr.Range, reason)
+			}
+			port, accuracy := value.AsBigFloat().Int64()
+			if accuracy != big.Exact || port < 0 || port > 65535 {
+				return Config{}, at(attr.Range, reason)
+			}
+			cfg.HTTP.Port = int(port)
+		}
 	}
-	if strings.TrimSpace(raw.Path) == "" || strings.ContainsRune(raw.Path, 0) || raw.Path == ":memory:" || strings.HasPrefix(raw.Path, "file:") {
-		return Config{}, diagnostic{path, "storage_path must be a local database file path"}
-	}
-	cfg.StorageBackend, cfg.StoragePath = raw.Backend, raw.Path
 
-	cfg.DrainTimeout, err = time.ParseDuration(raw.DrainTimeout)
-	if err != nil || cfg.DrainTimeout <= 0 {
-		return Config{}, diagnostic{path, "drain_timeout must be a positive duration such as 30s"}
+	if raw.Logging != nil {
+		if attr := raw.Logging.Format; attr != nil {
+			format, err := stringValue(attr, "logging.format")
+			if err != nil {
+				return Config{}, err
+			}
+			if format != "json" && format != "text" {
+				return Config{}, at(attr.Range, "logging.format must be json or text")
+			}
+			cfg.Logging.Format = format
+		}
+		if attr := raw.Logging.Level; attr != nil {
+			level, err := stringValue(attr, "logging.level")
+			if err != nil {
+				return Config{}, err
+			}
+			switch strings.ToUpper(level) {
+			case "DEBUG":
+				cfg.Logging.Level = slog.LevelDebug
+			case "INFO":
+				cfg.Logging.Level = slog.LevelInfo
+			case "WARN":
+				cfg.Logging.Level = slog.LevelWarn
+			case "ERROR":
+				cfg.Logging.Level = slog.LevelError
+			default:
+				return Config{}, at(attr.Range, "logging.level must be DEBUG, INFO, WARN or ERROR")
+			}
+		}
 	}
 
-	if ip, err := netip.ParseAddr(raw.HTTPAddress); err != nil || ip.Zone() != "" {
-		return Config{}, diagnostic{path, "http_address must be an IPv4 or IPv6 address without a zone"}
+	if raw.Storage != nil {
+		if attr := raw.Storage.Backend; attr != nil {
+			backend, err := stringValue(attr, "storage.backend")
+			if err != nil {
+				return Config{}, err
+			}
+			if backend != "sqlite" {
+				return Config{}, at(attr.Range, "storage.backend must be sqlite")
+			}
+			cfg.Storage.Backend = backend
+		}
+		if attr := raw.Storage.Path; attr != nil {
+			path, err := stringValue(attr, "storage.path")
+			if err != nil {
+				return Config{}, err
+			}
+			if strings.TrimSpace(path) == "" || strings.ContainsRune(path, 0) || path == ":memory:" || strings.HasPrefix(path, "file:") {
+				return Config{}, at(attr.Range, "storage.path must be a local database file path")
+			}
+			cfg.Storage.Path = path
+		}
 	}
-	if raw.HTTPPort < 0 || raw.HTTPPort > 65535 {
-		return Config{}, diagnostic{path, "http_port must be between 0 and 65535"}
-	}
-	cfg.HTTPAddress, cfg.HTTPPort = raw.HTTPAddress, raw.HTTPPort
-
-	switch raw.Format {
-	case "json", "text":
-		cfg.LogFormat = raw.Format
-	default:
-		return Config{}, diagnostic{path, "log_format must be json or text"}
-	}
-	switch strings.ToUpper(raw.Level) {
-	case "DEBUG":
-		cfg.LogLevel = slog.LevelDebug
-	case "INFO":
-		cfg.LogLevel = slog.LevelInfo
-	case "WARN":
-		cfg.LogLevel = slog.LevelWarn
-	case "ERROR":
-		cfg.LogLevel = slog.LevelError
-	default:
-		return Config{}, diagnostic{path, "log_level must be DEBUG, INFO, WARN or ERROR"}
+	if attr := raw.DrainTimeout; attr != nil {
+		timeout, err := stringValue(attr, "drain_timeout")
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.DrainTimeout, err = time.ParseDuration(timeout)
+		if err != nil || cfg.DrainTimeout <= 0 {
+			return Config{}, at(attr.Range, "drain_timeout must be a positive duration such as 30s")
+		}
 	}
 	return cfg, nil
+}
+
+func stringValue(attr *hcl.Attribute, name string) (string, error) {
+	value, diags := attr.Expr.Value(nil)
+	if diags.HasErrors() || value.IsNull() || !value.IsKnown() || value.Type() != cty.String {
+		return "", at(attr.Range, name+" must be a string")
+	}
+	return value.AsString(), nil
 }
 
 type diagnostic struct {
@@ -152,16 +223,27 @@ func LogReason(err error) string {
 	}
 }
 
-// HCL diagnostic details can quote values from the input.
+func at(r hcl.Range, reason string) error {
+	return diagnostic{r.Filename, fmt.Sprintf("line %d, column %d: %s", r.Start.Line, r.Start.Column, reason)}
+}
+
+// Only forward known static messages. HCL diagnostics can quote input.
 func diagnosticError(diags hcl.Diagnostics) error {
 	for _, diag := range diags {
-		if diag.Severity == hcl.DiagError {
-			if diag.Subject == nil {
-				return diagnostic{"configuration", diag.Summary}
-			}
-			pos := diag.Subject.Start
-			return diagnostic{diag.Subject.Filename, fmt.Sprintf("line %d, column %d: %s", pos.Line, pos.Column, diag.Summary)}
+		if diag.Severity != hcl.DiagError {
+			continue
 		}
+		reason := "Invalid HCL syntax"
+		switch diag.Summary {
+		case "Unsupported argument", "Unsupported block type", "Attribute redefined", "Unterminated template string",
+			"Duplicate http block", "Duplicate logging block", "Duplicate storage block",
+			"Extraneous label for http", "Extraneous label for logging", "Extraneous label for storage":
+			reason = diag.Summary
+		}
+		if diag.Subject == nil {
+			return diagnostic{"configuration", reason}
+		}
+		return at(*diag.Subject, reason)
 	}
 	return nil
 }

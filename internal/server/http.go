@@ -36,7 +36,7 @@ func (h *HTTP) Start(startup, work context.Context) error {
 	var lc net.ListenConfig
 	ln, err := lc.Listen(startup, "tcp", h.srv.Addr)
 	if err != nil {
-		h.logger.Error("cannot bind HTTP listener, check that http_address and http_port are available")
+		h.logger.Error("cannot bind HTTP listener, check that http.address and http.port are available")
 		return err
 	}
 	h.srv.Addr = ln.Addr().String()

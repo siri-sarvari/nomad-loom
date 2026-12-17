@@ -82,37 +82,7 @@ file, pass its path explicitly. Only that file is read, and it must exist.
 ./nomad-loom -config ./local.hcl
 ```
 
-Server configuration uses HCL v2 and is separate from Nomad job definitions.
-For more detail during local development, use this `local.hcl` example.
-
-```hcl
-log_format = "text"
-log_level  = "DEBUG"
-```
-
-Loom writes server diagnostics to stderr and the banner to stdout.
-
-| Optional setting | Default | Accepted values |
-| --- | --- | --- |
-| `http_address` | `127.0.0.1` | IPv4 or IPv6 address without brackets or zone |
-| `http_port` | `8080` | Integer from 0 to 65535. Use 0 for an OS-assigned port reported at INFO. |
-| `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
-| `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
-| `storage_backend` | `sqlite` | `sqlite` |
-| `storage_path` | `nomad-loom.db` | Local database file path, absolute or relative to the working directory |
-| `drain_timeout` | `30s` | Positive [Go duration](https://pkg.go.dev/time#ParseDuration) string such as `"500ms"`, `"20s"` or `"1m"` |
-
-The level is the minimum severity to emit. At `INFO`, Loom reports successful
-configuration validation and the listening port. At `DEBUG`, it also reports the logging format and
-threshold. Keep credentials, tokens, sensitive configuration and raw jobspecs
-out of logs at every level. The deployment environment handles collection
-and rotation.
-
-An unreadable file, malformed HCL, unknown argument or block, or invalid
-setting causes Loom to emit a JSON error on stderr and exit with a nonzero
-status. Logging settings take effect only after validation succeeds.
-Restart Loom to apply changes. Loom does not merge files or read
-environment overrides.
+Restart Loom to apply changes.
 
 ### Shutdown timing
 
@@ -139,7 +109,7 @@ drain_timeout = "20s"
 ### SQLite storage
 
 Use a private, writable directory on durable local storage. For example,
-create `/var/lib/nomad-loom/` for the server account and set `storage_path`
+create `/var/lib/nomad-loom/` for the server account and set `storage.path`
 to `/var/lib/nomad-loom/nomad-loom.db`. The directory must already exist.
 Use one active server per database. SQLite URIs and `:memory:` are unsupported.
 

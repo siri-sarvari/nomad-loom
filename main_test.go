@@ -28,11 +28,11 @@ func TestRun(t *testing.T) {
 		wantOut string
 		wantErr string
 	}{
-		{name: "conventional", config: "http_port = 0", wantOut: "Nomad Loom\n", wantErr: "server configuration validated"},
+		{name: "conventional", config: "http { port = 0 }", wantOut: "Nomad Loom\n", wantErr: "server configuration validated"},
 		{
 			name: "explicit", args: []string{"-config", "local.hcl"},
-			config: `log_level = "WARN"
-http_port = 0`, wantOut: "Nomad Loom\n",
+			config: `logging { level = "WARN" }
+http { port = 0 }`, wantOut: "Nomad Loom\n",
 		},
 		{
 			name: "invalid configuration", args: []string{"-config=local.hcl"},
@@ -73,12 +73,38 @@ http_port = 0`, wantOut: "Nomad Loom\n",
 	}
 }
 
+func TestInvalidStoragePathPreventsStartup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "synthetic-secret.hcl"
+	const input = `logging { level = "DEBUG" }
+http { port = 0 }
+storage { path = 123456789 }`
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	code := runUntilStarted(t, []string{"-config", path}, &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 {
+		t.Fatalf("exit %d, stdout %q", code, stdout.String())
+	}
+	if got := stderr.String(); !strings.Contains(got, "storage.path must be a string") || strings.Contains(got, "synthetic-secret") || strings.Contains(got, "123456789") {
+		t.Errorf("expected safe storage.path diagnostic, got %q", got)
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != path {
+		t.Errorf("expected only configuration file, got %v", entries)
+	}
+}
+
 func TestLogFiltering(t *testing.T) {
 	levels := []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError}
 	for _, level := range levels {
 		t.Run(level.String(), func(t *testing.T) {
 			var out strings.Builder
-			logger := newLogger(&out, config.Config{LogFormat: "json", LogLevel: level})
+			logger := newLogger(&out, config.Config{Logging: config.Logging{Format: "json", Level: level}})
 			logger.Debug("details")
 			logger.Info("ready")
 			logger.Warn("retrying")
@@ -109,17 +135,19 @@ func TestStartupDiagnostics(t *testing.T) {
 		code, records int
 		want          []string
 	}{
-		{"defaults", "http_port = 0", 0, 2, []string{`"level":"INFO"`, `"component":"server"`}},
-		{"text debug", `log_format = "text"
-log_level = "DEBUG"
+		{"defaults", "http { port = 0 }", 0, 2, []string{`"level":"INFO"`, `"component":"server"`}},
+		{"text debug", `logging {
+  format = "text"
+  level = "DEBUG"
+}
 # token=synthetic-secret
 # job "private-job" {}
-http_port = 0`, 0, 3, []string{"level=DEBUG", "component=server", "level=INFO"}},
-		{"storage failure", `log_format = "text"
-storage_path = "synthetic-secret/missing.db"`, 1, 2, []string{"level=ERROR", "storage initialization failed", "cannot open SQLite database"}},
+http { port = 0 }`, 0, 3, []string{"level=DEBUG", "component=server", "level=INFO"}},
+		{"storage failure", `logging { format = "text" }
+storage { path = "synthetic-secret/missing.db" }`, 1, 2, []string{"level=ERROR", "storage initialization failed", "cannot open SQLite database"}},
 		{"invalid drain timeout", `drain_timeout = "synthetic-secret"`, 1, 1, []string{"drain_timeout", "positive duration"}},
-		{"invalid level", `log_level = "synthetic-secret"`, 1, 1, []string{`"level":"ERROR"`, "log_level"}},
-		{"credentials", "log_level = \"DEBUG\"\npassword = \"synthetic-secret\"", 1, 1, []string{"Unsupported argument"}},
+		{"invalid level", `logging { level = "synthetic-secret" }`, 1, 1, []string{`"level":"ERROR"`, "logging.level"}},
+		{"credentials", "logging { level = \"DEBUG\" }\npassword = \"synthetic-secret\"", 1, 1, []string{"Unsupported argument"}},
 		{"jobspec", `job "private-job" { token = "synthetic-secret" }`, 1, 1, []string{"Unsupported block type"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -152,7 +180,7 @@ func TestDebugAttributes(t *testing.T) {
 	for _, format := range []string{"json", "text"} {
 		t.Run(format, func(t *testing.T) {
 			var out strings.Builder
-			logger := newLogger(&out, config.Config{LogFormat: format, LogLevel: slog.LevelDebug})
+			logger := newLogger(&out, config.Config{Logging: config.Logging{Format: format, Level: slog.LevelDebug}})
 			logger.With("token", "synthetic-token").Debug("details",
 				"reason", "synthetic-reason", "password", "synthetic-password", "jobspec", `job "synthetic-job" {}`,
 				"config", map[string]string{"key": "synthetic-key"},
@@ -245,7 +273,7 @@ func TestComponentDiagnostics(t *testing.T) {
 
 func TestStorageFailurePreventsComponentStartup(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("nomad-loom.hcl", []byte(`storage_path = "missing/loom.db"`), 0600); err != nil {
+	if err := os.WriteFile("nomad-loom.hcl", []byte(`storage { path = "missing/loom.db" }`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var stderr strings.Builder
@@ -263,7 +291,7 @@ func (*busyComponent) Drained() <-chan struct{} { return nil }
 func TestConfiguredDrainTimeout(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("nomad-loom.hcl", []byte(`drain_timeout = "750ms"
-http_port = 0`), 0600); err != nil {
+http { port = 0 }`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Test(t, func(t *testing.T) {
@@ -283,7 +311,7 @@ http_port = 0`), 0600); err != nil {
 
 func TestHTTPRestart(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("nomad-loom.hcl", []byte("http_port = 0"), 0600); err != nil {
+	if err := os.WriteFile("nomad-loom.hcl", []byte("http { port = 0 }"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 2 {
@@ -363,7 +391,7 @@ func TestHTTPBindFailure(t *testing.T) {
 	}
 	defer ln.Close()
 	t.Chdir(t.TempDir())
-	cfg := fmt.Sprintf("http_port = %d", ln.Addr().(*net.TCPAddr).Port)
+	cfg := fmt.Sprintf("http { port = %d }", ln.Addr().(*net.TCPAddr).Port)
 	if err := os.WriteFile("nomad-loom.hcl", []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +399,7 @@ func TestHTTPBindFailure(t *testing.T) {
 	if code := runUntilStarted(t, nil, &out, &logs); code != 1 || out.Len() != 0 || !strings.Contains(logs.String(), "HTTP startup failed") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), logs.String())
 	}
-	if !strings.Contains(logs.String(), "http_address and http_port") || strings.Contains(logs.String(), ln.Addr().String()) {
+	if !strings.Contains(logs.String(), "http.address and http.port") || strings.Contains(logs.String(), ln.Addr().String()) {
 		t.Fatalf("expected safe listener guidance, got %q", logs.String())
 	}
 }
