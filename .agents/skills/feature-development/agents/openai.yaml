@@ -1,0 +1,6 @@
+interface:
+  display_name: "Feature Development"
+  short_description: "Lead a Nomad Loom issue through implementation and review"
+
+policy:
+  allow_implicit_invocation: false
