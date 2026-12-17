@@ -25,11 +25,7 @@ Each chat owns one directory under `.scratchpads/` at the repository root.
 - Never commit scratchpad contents or store credentials there. Do not edit
   or delete another chat's scratchpad without explicit user authorization.
 
-### Retiring a chat
-
-When the work is complete or a feature merges, remind the user to retire
-the chat if it is no longer needed. Keep the scratchpad until the user
-indicates that the chat is being retired.
+### Preserving knowledge
 
 1. Review the entire scratchpad for findings worth preserving. Propose
    specific additions to tracked documentation, naming the destination and
@@ -37,10 +33,21 @@ indicates that the chat is being retired.
    benchmark with its setup, results, and limitations.
 2. Keep the scratchpad while proposals are pending. Write and verify approved
    documentation, omitting private context and machine-specific identifiers.
-3. Once all proposals are resolved, or if there is nothing to preserve,
-   verify that the directory belongs to this chat. Delete that entire
-   directory only, verify its removal, and report what was preserved.
-   If ownership is unclear, ask before deleting anything.
+3. For a pull request, resolve every proposal before merging. Include approved
+   additions in the same pull request. Record anything the user declines or
+   explicitly defers. Recheck affected work and review any new changes.
+
+### Retiring a chat
+
+When the work is complete or a feature merges, remind the user to retire
+the chat if it is no longer needed. Keep the scratchpad until the user
+explicitly retires the chat. A merge request alone does not retire it.
+
+At retirement, repeat the [preservation review](#preserving-knowledge).
+Once all proposals are resolved, or if there is nothing to preserve,
+verify that the directory belongs to this chat. Delete that entire
+directory only, verify its removal, and report what was preserved.
+If ownership is unclear, ask before deleting anything.
 
 ## Project Context
 
@@ -103,8 +110,10 @@ definitions. Jobs can be operated independently.
 - Verify each logical change and review its diff. Immediately commit and
   push only task changes to the working branch, never directly to `main`.
   Stop and report divergence. Force-push only with explicit approval.
-- Review the scratchpad for documentation worth preserving before
-  recommending a pull request for merge.
+- Follow the [preservation procedure](#preserving-knowledge) before
+  recommending a pull request for merge. Repeat it immediately before
+  merging, including findings from subsequent discussions, reviews and
+  corrections.
 - All changes must go through a pull request, including changes
   made by maintainers and coding agents.
 
