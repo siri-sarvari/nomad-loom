@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "invalid conventional file",
 			files:   map[string]string{defaultPath: `unknown = "synthetic-secret"`},
-			wantErr: []string{defaultPath + ":1,1", "Unsupported argument", "unknown"},
+			wantErr: []string{defaultPath + ":1,1", "Unsupported argument"},
 		},
 		{
 			name:  "explicit file overrides invalid conventional file",
@@ -45,7 +46,7 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "unknown block",
 			files:   map[string]string{defaultPath: "unknown {}"},
-			wantErr: []string{defaultPath + ":1,1", "Unsupported block type", "unknown"},
+			wantErr: []string{defaultPath + ":1,1", "Unsupported block type"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,7 +58,7 @@ func TestLoad(t *testing.T) {
 			}
 			got, err := Load(tt.path)
 			if tt.wantErr == nil {
-				if err != nil || got != (Config{}) {
+				if err != nil || got != (Config{LogFormat: "json", LogLevel: slog.LevelInfo}) {
 					t.Fatalf("Load() = (%+v, %v), want defaults and no error", got, err)
 				}
 				return
@@ -87,5 +88,39 @@ func TestUnreadableFile(t *testing.T) {
 		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), defaultPath) {
 			t.Errorf("Load(%q) error = %v, want read error naming %s", path, err, defaultPath)
 		}
+	}
+}
+
+func TestLoggingSettings(t *testing.T) {
+	for _, tt := range []struct {
+		input   string
+		want    Config
+		wantErr string
+	}{
+		{`log_format = "text"`, Config{"text", slog.LevelInfo}, ""},
+		{`log_level = "debug"`, Config{"json", slog.LevelDebug}, ""},
+		{`log_level = "INFO"`, Config{"json", slog.LevelInfo}, ""},
+		{`log_level = "WARN"`, Config{"json", slog.LevelWarn}, ""},
+		{`log_level = "ERROR"`, Config{"json", slog.LevelError}, ""},
+		{`log_level = "INFO+1"`, Config{}, "log_level"},
+		{`log_format = ""`, Config{}, "log_format"},
+		{`log_format = "synthetic-secret"`, Config{}, "log_format"},
+		{`log_level = "synthetic-secret"`, Config{}, "log_level"},
+		{`log_level = ["synthetic-secret"]`, Config{}, defaultPath},
+	} {
+		t.Run(tt.input, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.WriteFile(defaultPath, []byte(tt.input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Load("")
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || strings.Contains(err.Error(), "synthetic-secret") {
+					t.Fatalf("want safe error containing %q, got %v", tt.wantErr, err)
+				}
+			} else if err != nil || got != tt.want {
+				t.Fatalf("Load() = (%+v, %v), want %+v", got, err, tt.want)
+			}
+		})
 	}
 }

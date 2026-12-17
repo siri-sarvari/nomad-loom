@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
@@ -16,7 +17,14 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("nomad-loom", flag.ContinueOnError)
-	flags.SetOutput(stderr)
+	// The flag package includes rejected arguments in its diagnostics.
+	flags.SetOutput(io.Discard)
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: nomad-loom [-config path]")
+		flags.SetOutput(stderr)
+		flags.PrintDefaults()
+		flags.SetOutput(io.Discard)
+	}
 	var path string
 	flags.Func("config", "server configuration file (default ./nomad-loom.hcl if present)", func(value string) error {
 		if value == "" || path != "" {
@@ -29,6 +37,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		fmt.Fprintln(stderr, "invalid arguments: provide at most one non-empty path with -config")
 		return 2
 	}
 	if flags.NArg() != 0 {
@@ -36,10 +45,37 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	if _, err := config.Load(path); err != nil {
-		fmt.Fprintln(stderr, "server configuration:", err)
+	cfg, err := config.Load(path)
+	if err != nil {
+		newLogger(stderr, config.Config{}).Error("invalid server configuration", "reason", err.Error())
 		return 1
 	}
+	logger := newLogger(stderr, cfg)
+	logger.Debug("logging initialized", "format", cfg.LogFormat, "threshold", cfg.LogLevel.String())
+	logger.Info("server configuration validated")
 	fmt.Fprintln(stdout, "Nomad Loom")
 	return 0
+}
+
+func newLogger(w io.Writer, cfg config.Config) *slog.Logger {
+	opts := &slog.HandlerOptions{Level: cfg.LogLevel, ReplaceAttr: logAttribute}
+	var handler slog.Handler
+	if cfg.LogFormat == "text" {
+		handler = slog.NewTextHandler(w, opts)
+	} else {
+		handler = slog.NewJSONHandler(w, opts)
+	}
+	return slog.New(handler).With("component", "server")
+}
+
+// Keep messages static and review each new field for sensitive data.
+// Only the configuration loader supplies the sanitized failure reason.
+func logAttribute(groups []string, attr slog.Attr) slog.Attr {
+	if len(groups) == 0 {
+		switch attr.Key {
+		case slog.TimeKey, slog.LevelKey, slog.MessageKey, "component", "format", "threshold", "reason":
+			return attr
+		}
+	}
+	return slog.Attr{}
 }
