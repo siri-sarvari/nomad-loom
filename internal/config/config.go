@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
@@ -14,16 +16,20 @@ import (
 
 const defaultPath = "nomad-loom.hcl"
 
-// Config gains settings as the corresponding server features are added.
-type Config struct{}
+// Config holds validated server settings.
+type Config struct {
+	LogFormat string
+	LogLevel  slog.Level
+}
 
 // Load reads one file. An empty path selects the optional working-directory file.
 func Load(path string) (Config, error) {
+	cfg := Config{LogFormat: "json", LogLevel: slog.LevelInfo}
 	if path == "" {
 		path = defaultPath
 		// A dangling symlink is a broken configuration, not an absent file.
 		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-			return Config{}, nil
+			return cfg, nil
 		} else if err != nil {
 			return Config{}, err
 		}
@@ -35,16 +41,76 @@ func Load(path string) (Config, error) {
 	}
 
 	file, diags := hclsyntax.ParseConfig(src, path, hcl.InitialPos)
-	for _, diag := range diags {
-		if diag.Severity == hcl.DiagError {
-			// Parser details can quote input. Only show the location and summary.
-			return Config{}, fmt.Errorf("%s: %s", diag.Subject, diag.Summary)
-		}
+	if diags.HasErrors() {
+		return Config{}, diagnosticError(diags)
 	}
 
-	var cfg Config
-	if diags := gohcl.DecodeBody(file.Body, nil, &cfg); diags.HasErrors() {
-		return Config{}, diags
+	raw := struct {
+		Format string `hcl:"log_format,optional"`
+		Level  string `hcl:"log_level,optional"`
+	}{cfg.LogFormat, cfg.LogLevel.String()}
+	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
+		return Config{}, diagnosticError(diags)
+	}
+
+	switch raw.Format {
+	case "json", "text":
+		cfg.LogFormat = raw.Format
+	default:
+		return Config{}, diagnostic{path, "log_format must be json or text"}
+	}
+	switch strings.ToUpper(raw.Level) {
+	case "DEBUG":
+		cfg.LogLevel = slog.LevelDebug
+	case "INFO":
+		cfg.LogLevel = slog.LevelInfo
+	case "WARN":
+		cfg.LogLevel = slog.LevelWarn
+	case "ERROR":
+		cfg.LogLevel = slog.LevelError
+	default:
+		return Config{}, diagnostic{path, "log_level must be DEBUG, INFO, WARN or ERROR"}
 	}
 	return cfg, nil
+}
+
+type diagnostic struct {
+	path, reason string
+}
+
+func (d diagnostic) Error() string {
+	return d.path + ": " + d.reason
+}
+
+// LogReason describes a load failure without copying the supplied path into logs.
+func LogReason(err error) string {
+	switch e := err.(type) {
+	case diagnostic:
+		return e.reason
+	case *fs.PathError:
+		switch {
+		case errors.Is(e, fs.ErrNotExist):
+			return "cannot read configuration file: file not found"
+		case errors.Is(e, fs.ErrPermission):
+			return "cannot read configuration file: permission denied"
+		default:
+			return "cannot read configuration file"
+		}
+	default:
+		return "cannot load configuration"
+	}
+}
+
+// HCL diagnostic details can quote values from the input.
+func diagnosticError(diags hcl.Diagnostics) error {
+	for _, diag := range diags {
+		if diag.Severity == hcl.DiagError {
+			if diag.Subject == nil {
+				return diagnostic{"configuration", diag.Summary}
+			}
+			pos := diag.Subject.Start
+			return diagnostic{diag.Subject.Filename, fmt.Sprintf("line %d, column %d: %s", pos.Line, pos.Column, diag.Summary)}
+		}
+	}
+	return nil
 }

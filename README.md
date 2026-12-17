@@ -35,15 +35,30 @@ pass its path explicitly. Only that file is read, and it must exist.
 ```
 
 Server configuration uses HCL v2 and is separate from Nomad job definitions.
-There are no configurable settings yet. An empty file is valid, as is
-this minimal `local.hcl` example.
+An empty file uses the defaults. For more detail during local development,
+use this `local.hcl` example.
 
 ```hcl
-# Use the server defaults.
+log_format = "text"
+log_level  = "DEBUG"
 ```
 
-An unreadable file, malformed HCL or an unknown argument or block causes
-Loom to report an error on stderr and exit with a nonzero status.
+Loom writes server diagnostics to stderr and the banner to stdout.
+
+| Optional setting | Default | Accepted values |
+| --- | --- | --- |
+| `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
+| `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
+
+The level is the minimum severity to emit. At `INFO`, Loom reports successful
+configuration validation. At `DEBUG`, it also reports the logging format and
+threshold. Keep credentials, tokens, sensitive configuration and raw jobspecs
+out of logs at every level. The deployment environment handles collection
+and rotation.
+
+An unreadable file, malformed HCL, unknown argument or block, or invalid
+setting causes Loom to emit a JSON error on stderr and exit with a nonzero
+status. Logging settings take effect only after validation succeeds.
 Restart Loom to apply changes. Loom does not merge files or read
 environment overrides.
 
