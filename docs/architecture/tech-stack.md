@@ -11,13 +11,10 @@ built in [Go](decisions/0006-go-backend.md). Follow the
 [development workflow](../../CONTRIBUTING.md#development).
 
 - **Configuration.** Use one HCL v2 file, conventionally `nomad-loom.hcl`,
-  separate from job definitions. Accept an explicit path. Group
-  [server settings](../../README.md#server-configuration) in optional,
-  unlabeled `http`, `logging` and `storage` blocks. Keep the shared
-  `drain_timeout` at the root. Apply defaults for omitted settings.
-  Validate evaluated types before conversion and reject nulls, unknown
-  fields and duplicate attributes or blocks. Restart to apply changes.
-  Defer environment overrides, file merging and live reload.
+  separate from job definitions. Group related settings in blocks. Accept
+  an explicit path, apply defaults and validate settings before startup.
+  Restart to apply changes. Defer environment overrides, file merging and
+  live reload.
 - **HTTP.** Use `net/http` with a configurable address and port. Bind to
   `127.0.0.1` by default to limit exposure. Native TLS is deferred.
 - **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with

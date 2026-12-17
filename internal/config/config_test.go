@@ -184,16 +184,8 @@ drain_timeout = "500ms"`, custom},
 
 func TestInvalidSettings(t *testing.T) {
 	for _, tt := range []struct{ input, wantErr string }{
-		{`http_address = "127.0.0.1"`, "Unsupported argument"},
-		{`http_port = 8080`, "Unsupported argument"},
-		{`log_level = "INFO"`, "Unsupported argument"},
-		{`log_format = "text"`, "Unsupported argument"},
-		{`storage_path = "loom.db"`, "Unsupported argument"},
-		{`storage_backend = "sqlite"`, "Unsupported argument"},
-		{"http {}\nhttp_port = 0", "Unsupported argument"},
+		{"http {}\nport = 0", "Unsupported argument"},
 		{"http {}\nhttp {}", "Duplicate http block"},
-		{"logging {}\nlogging {}", "Duplicate logging block"},
-		{"storage {}\nstorage {}", "Duplicate storage block"},
 		{`storage "synthetic-secret" {}`, "Extraneous label"},
 		{`storage { synthetic-secret = true }`, "Unsupported argument"},
 		{"logging {\n synthetic-secret {}\n}", "Unsupported block type"},

@@ -27,20 +27,15 @@ to build, run and test from a fresh checkout. The executable validates
 contacting external services. After the `Nomad Loom` banner appears,
 press Ctrl+C to shut down before restarting with the same database.
 
-When adding or changing server settings, update the
-[example configuration](nomad-loom.hcl.example) and the
-[README settings table](README.md#server-configuration) together.
-Keep every setting uncommented at its default value in the example.
-Run `go test ./internal/config -run TestExampleConfig` to check that the
-example explicitly includes each block and attribute and matches startup
-defaults. Test both omitted and invalid values, including `null` and values
-HCL could implicitly convert to the expected type.
+Document server settings and accepted values in the
+[annotated example](nomad-loom.hcl.example). Keep every setting uncommented
+at its default value. Update the [README](README.md#server-configuration)
+when startup or operating instructions change. Run
+`go test ./internal/config -run TestExampleConfig` to verify the example.
 
-Use the README’s DEBUG `logging` block to test file discovery as
-`nomad-loom.hcl` in the working directory or select it explicitly with
-`./nomad-loom -config ./local.hcl`. A missing explicit path must fail
-even when the working directory contains a valid configuration. Keep
-tests isolated from local files by using temporary directories.
+Test file discovery and explicit selection in temporary directories.
+A missing explicit path must fail even when the working directory contains
+a valid configuration.
 
 [GitHub Actions](.github/workflows/ci.yml) runs these checks on every
 pull request. Require them to pass before merging. To reproduce them
