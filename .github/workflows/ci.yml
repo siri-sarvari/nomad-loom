@@ -26,5 +26,28 @@ jobs:
           fi
       - run: go build ./...
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -coverpkg=./... -coverprofile=coverage.out ./...
       - run: go test -race ./...
+
+      - name: Summarize statement coverage
+        shell: bash
+        run: |
+          coverage_row() {
+            go tool cover -func="$2" | awk -v label="$1" '$1 == "total:" { print "| " label " | " $NF " |" }'
+          }
+
+          {
+            echo '| Go package | Statement coverage |'
+            echo '| --- | ---: |'
+            profile="$RUNNER_TEMP/package.out"
+            go list ./... | while read -r pkg; do
+              # Keep all test runs for this exact package. Go merges repeated blocks.
+              awk -v pkg="$pkg" '
+                NR == 1 { print; next }
+                { dir = $0; sub("/[^/]+$", "", dir) }
+                dir == pkg
+              ' coverage.out > "$profile"
+              coverage_row "\`$pkg\`" "$profile"
+            done
+            coverage_row '**Total**' coverage.out
+          } >> "$GITHUB_STEP_SUMMARY"

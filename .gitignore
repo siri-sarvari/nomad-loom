@@ -19,6 +19,7 @@
 /nomad-loom.exe
 *.test
 coverage.out
+coverage.html
 coverage/
 node_modules/
 dist/

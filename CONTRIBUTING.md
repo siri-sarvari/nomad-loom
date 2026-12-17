@@ -50,12 +50,33 @@ requires cgo and a C compiler.
 gofmt -l .
 go build ./...
 go vet ./...
-go test ./...
+go test -coverpkg=./... -coverprofile=coverage.out ./...
 go test -race ./...
 ```
 
 All commands should succeed. CI also fails if `gofmt -l .` lists any
 files. Run `gofmt -w` on those files and check again.
+
+### Inspect test coverage
+
+The GitHub Actions job summary reports statement coverage by package
+and a statement-weighted total. Coverage is informational. The summary
+credits each package for statements exercised by any package's tests,
+including when it has no tests of its own. The percentages printed by
+`go test` describe individual test runs across the instrumented packages.
+
+From the repository root, generate the combined profile, print coverage
+by function and open the annotated source in a browser.
+
+```sh
+go test -coverpkg=./... -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
+go tool cover -html=coverage.out
+```
+
+Uncovered statements appear in red. To save the report instead, run
+`go tool cover -html=coverage.out -o coverage.html` and open
+`coverage.html` locally. Git ignores both generated files.
 
 ### Verify the restore example
 
