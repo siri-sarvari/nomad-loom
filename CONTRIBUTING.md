@@ -23,7 +23,7 @@ GitHub too.
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
 to build, run and test from a fresh checkout. The executable validates
 [server configuration](README.md#server-configuration), initializes
-[SQLite storage](README.md#sqlite-storage) and stays running without
+[SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks) without
 contacting external services. After the `Nomad Loom` banner appears,
 press Ctrl+C to shut down before restarting with the same database.
 
@@ -96,7 +96,8 @@ behavior, including exit codes and diagnostic output.
   recurring tasks justify it. Keep local development independent of
   Nomad and other external services.
 - Include integration tests in `go test ./...` as features land.
-  Exercise invalid configuration, startup, health checks, graceful
+  Use ephemeral ports for listeners. Exercise invalid configuration,
+  startup, health checks, graceful
   shutdown and restart using a temporary SQLite database.
 - Test the [storage guarantees](docs/architecture/decisions/0007-replaceable-storage.md)
   against each adapter as operations are introduced.

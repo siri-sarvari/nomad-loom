@@ -2,17 +2,21 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
 )
 
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
+	file os.FileInfo
 }
 
 // Open initializes a local file. Only static errors cross the adapter boundary.
@@ -45,7 +49,29 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	file, err := os.Stat(abs)
+	if err != nil {
+		db.Close()
+		return nil, errors.New("cannot inspect SQLite database")
+	}
+	return &Store{db, abs, file}, nil
+}
+
+// Ready checks that SQLite can reserve a write transaction and read the
+// Loom database header without changing the database.
+func (s *Store) Ready(ctx context.Context) bool {
+	// An open connection can keep reading an unlinked or replaced file.
+	file, err := os.Stat(s.path)
+	if err != nil || !os.SameFile(s.file, file) {
+		return false
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false
+	}
+	var id int
+	err = tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&id)
+	return tx.Rollback() == nil && err == nil && id == applicationID
 }
 
 func (s *Store) Close() error {

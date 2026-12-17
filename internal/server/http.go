@@ -1,0 +1,103 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+)
+
+// HTTP serves health checks during the server lifecycle.
+type HTTP struct {
+	srv                   http.Server
+	cancel                context.CancelFunc
+	logger                *slog.Logger
+	ready                 func(context.Context) bool
+	served                chan error
+	drained               chan struct{}
+	connections           sync.WaitGroup
+	shutdownErr, serveErr error
+}
+
+// NewHTTP requests process shutdown via cancel if serving fails.
+func NewHTTP(address string, port int, ready func(context.Context) bool, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
+	h := &HTTP{ready: ready, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
+	h.srv.Addr = net.JoinHostPort(address, strconv.Itoa(port))
+	return h
+}
+
+func (h *HTTP) Start(startup, work context.Context) error {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(startup, "tcp", h.srv.Addr)
+	if err != nil {
+		return err
+	}
+	h.srv.Addr = ln.Addr().String()
+	h.srv.Handler = healthHandler(startup, h.ready)
+	h.srv.BaseContext = func(net.Listener) context.Context { return work }
+	h.srv.ReadHeaderTimeout = 5 * time.Second
+	h.srv.WriteTimeout = 5 * time.Second
+	h.srv.IdleTimeout = 30 * time.Second
+	// net/http diagnostics can include raw client data.
+	h.srv.ErrorLog = log.New(io.Discard, "", 0)
+	// Server.Close closes sockets but does not wait for handlers to return.
+	h.srv.ConnState = func(_ net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			h.connections.Add(1)
+		case http.StateClosed:
+			h.connections.Done()
+		}
+	}
+	h.logger.Info("HTTP listening", "http_port", ln.Addr().(*net.TCPAddr).Port)
+	go func() {
+		err := h.srv.Serve(ln)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		} else {
+			h.cancel()
+		}
+		h.served <- err
+	}()
+	return nil
+}
+
+func (h *HTTP) StopAccepting() {
+	go func() {
+		h.shutdownErr = h.srv.Shutdown(context.Background())
+		close(h.drained)
+	}()
+	h.serveErr = <-h.served
+}
+
+func (h *HTTP) Drained() <-chan struct{} { return h.drained }
+
+func (h *HTTP) Close() error {
+	err := h.srv.Close()
+	<-h.drained
+	h.connections.Wait()
+	return errors.Join(h.serveErr, h.shutdownErr, err)
+}
+
+func healthHandler(lifetime context.Context, ready func(context.Context) bool) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		// Shutdown may begin while the storage check is in flight.
+		available := lifetime.Err() == nil && ready(ctx)
+		if !available || ctx.Err() != nil || lifetime.Err() != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	return mux
+}

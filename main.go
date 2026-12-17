@@ -67,7 +67,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
 		return 1
 	}
-	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, components...)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	httpServer := server.NewHTTP(cfg.HTTPAddress, cfg.HTTPPort, store.Ready, cancel, logger)
+	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
 }
 
 // serve owns the open store until every component has finished cleanup.
@@ -114,7 +117,7 @@ func logAttribute(groups []string, attr slog.Attr) slog.Attr {
 			case error:
 				return slog.String("reason", config.LogReason(err))
 			}
-		case slog.TimeKey, slog.LevelKey, slog.MessageKey, "component", "format", "threshold":
+		case slog.TimeKey, slog.LevelKey, slog.MessageKey, "component", "format", "threshold", "http_port":
 			return attr
 		}
 	}

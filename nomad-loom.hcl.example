@@ -17,3 +17,7 @@ storage_path = "nomad-loom.db"
 # Shared time for in-flight work to finish before cancellation.
 # Use a positive duration and allow extra time for cleanup after this period.
 drain_timeout = "30s"
+
+# Unauthenticated HTTP health checks. Keep the listener local by default.
+http_address = "127.0.0.1"
+http_port    = 8080

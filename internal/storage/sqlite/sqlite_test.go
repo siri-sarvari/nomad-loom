@@ -179,3 +179,20 @@ func TestInvalidStoragePaths(t *testing.T) {
 		})
 	}
 }
+
+func TestReadinessRequiresOriginalDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "loom.db")
+	store := openStore(t, path)
+	defer store.Close()
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if store.Ready(t.Context()) {
+		t.Error("ready with missing database")
+	}
+	replacement := openStore(t, path)
+	defer replacement.Close()
+	if store.Ready(t.Context()) {
+		t.Error("ready with replaced database")
+	}
+}

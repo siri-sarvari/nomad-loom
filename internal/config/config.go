@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"os"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ type Config struct {
 	StorageBackend string
 	StoragePath    string
 	DrainTimeout   time.Duration
+	HTTPAddress    string
+	HTTPPort       int
 }
 
 type rawConfig struct {
@@ -32,6 +35,8 @@ type rawConfig struct {
 	Backend      string `hcl:"storage_backend,optional"`
 	Path         string `hcl:"storage_path,optional"`
 	DrainTimeout string `hcl:"drain_timeout,optional"`
+	HTTPAddress  string `hcl:"http_address,optional"`
+	HTTPPort     int    `hcl:"http_port,optional"`
 }
 
 // Load reads one file. An empty path selects the optional working-directory file.
@@ -42,6 +47,8 @@ func Load(path string) (Config, error) {
 		StorageBackend: "sqlite",
 		StoragePath:    "nomad-loom.db",
 		DrainTimeout:   30 * time.Second,
+		HTTPAddress:    "127.0.0.1",
+		HTTPPort:       8080,
 	}
 	if path == "" {
 		path = defaultPath
@@ -69,6 +76,8 @@ func Load(path string) (Config, error) {
 		Backend:      cfg.StorageBackend,
 		Path:         cfg.StoragePath,
 		DrainTimeout: cfg.DrainTimeout.String(),
+		HTTPAddress:  cfg.HTTPAddress,
+		HTTPPort:     cfg.HTTPPort,
 	}
 	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
 		return Config{}, diagnosticError(diags)
@@ -86,6 +95,14 @@ func Load(path string) (Config, error) {
 	if err != nil || cfg.DrainTimeout <= 0 {
 		return Config{}, diagnostic{path, "drain_timeout must be a positive duration such as 30s"}
 	}
+
+	if ip, err := netip.ParseAddr(raw.HTTPAddress); err != nil || ip.Zone() != "" {
+		return Config{}, diagnostic{path, "http_address must be an IPv4 or IPv6 address without a zone"}
+	}
+	if raw.HTTPPort < 0 || raw.HTTPPort > 65535 {
+		return Config{}, diagnostic{path, "http_port must be between 0 and 65535"}
+	}
+	cfg.HTTPAddress, cfg.HTTPPort = raw.HTTPAddress, raw.HTTPPort
 
 	switch raw.Format {
 	case "json", "text":
