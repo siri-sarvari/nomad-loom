@@ -36,12 +36,13 @@ func (h *HTTP) Start(startup, work context.Context) error {
 	var lc net.ListenConfig
 	ln, err := lc.Listen(startup, "tcp", h.srv.Addr)
 	if err != nil {
+		h.logger.Error("cannot bind HTTP listener, check that http_address and http_port are available")
 		return err
 	}
 	h.srv.Addr = ln.Addr().String()
 	h.srv.Handler = healthHandler(startup, h.ready)
 	h.srv.BaseContext = func(net.Listener) context.Context { return work }
-	h.srv.ReadHeaderTimeout = 5 * time.Second
+	h.srv.ReadTimeout = 5 * time.Second
 	h.srv.WriteTimeout = 5 * time.Second
 	h.srv.IdleTimeout = 30 * time.Second
 	// net/http diagnostics can include raw client data.

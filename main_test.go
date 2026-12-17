@@ -371,4 +371,7 @@ func TestHTTPBindFailure(t *testing.T) {
 	if code := runUntilStarted(t, nil, &out, &logs); code != 1 || out.Len() != 0 || !strings.Contains(logs.String(), "HTTP startup failed") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), logs.String())
 	}
+	if !strings.Contains(logs.String(), "http_address and http_port") || strings.Contains(logs.String(), ln.Addr().String()) {
+		t.Fatalf("expected safe listener guidance, got %q", logs.String())
+	}
 }
