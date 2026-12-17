@@ -91,18 +91,27 @@ storage. With the default path and a mounted backup directory, run
 cp nomad-loom.db /mnt/backup/nomad-loom.db
 ```
 
-To restore, use an empty data directory so no previous database or
-sidecar files remain. From that directory, with the same Loom version
-on your PATH and the default settings, run
+Restore into an empty directory to avoid stale database or sidecar files.
+Run the following as the server account with the same Loom version and
+the `sqlite3` CLI on your PATH. This example uses the default settings.
+It checks that the copy is nonempty, has Loom's application ID and passes
+SQLite's integrity check before starting Loom.
 
 ```sh
-cp /mnt/backup/nomad-loom.db nomad-loom.db
-nomad-loom
+cp /mnt/backup/nomad-loom.db nomad-loom.db &&
+  test -s nomad-loom.db &&
+  id=$(sqlite3 -readonly nomad-loom.db 'PRAGMA application_id') &&
+  test "$id" = 1280266061 &&
+  integrity=$(sqlite3 -readonly nomad-loom.db 'PRAGMA integrity_check') &&
+  test "$integrity" = ok &&
+  nomad-loom
 ```
 
-For custom settings, copy to the configured path and pass `-config` on
-startup. Verify the file is readable and writable by the server account
-and startup succeeds. Changes after the backup may be lost.
+If any step fails, stop and investigate before starting Loom. A separate
+startup with a missing database would create an empty store. For custom
+settings, use the configured path throughout and pass `-config` to the
+final command. Verify that startup succeeds and the expected data is
+present. Changes after the backup may be lost.
 
 ## Why Loom?
 

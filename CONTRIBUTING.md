@@ -49,6 +49,18 @@ go test -race ./...
 All commands should succeed. CI also fails if `gofmt -l .` lists any
 files. Run `gofmt -w` on those files and check again.
 
+### Verify the restore example
+
+When changing [backup and restore](README.md#backup-and-restore), run the
+documented commands with a temporary backup path and a fresh destination
+directory for each case. Use the built executable and the SQLite CLI.
+
+| Backup | Expected result |
+| --- | --- |
+| Missing file | Copy fails, no database appears and Loom never starts. |
+| Empty file, invalid bytes or unrelated SQLite database | The command sequence exits nonzero before Loom starts. |
+| Closed Loom database containing a synthetic test row | Loom starts successfully and the restored row matches the original. |
+
 ### Testing principles
 
 - Test each behavior thoroughly in the package that owns it.
