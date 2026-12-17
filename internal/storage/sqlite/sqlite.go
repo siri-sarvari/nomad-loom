@@ -2,17 +2,21 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
 )
 
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
+	file os.FileInfo
 }
 
 // Open initializes a local file. Only static errors cross the adapter boundary.
@@ -45,7 +49,31 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	file, err := os.Stat(abs)
+	if err != nil {
+		db.Close()
+		return nil, errors.New("cannot inspect SQLite database")
+	}
+	return &Store{db, abs, file}, nil
+}
+
+// Ready verifies the original database and exercises the rollback journal.
+func (s *Store) Ready(ctx context.Context) bool {
+	// An open connection can keep reading an unlinked or replaced file.
+	file, err := os.Stat(s.path)
+	if err != nil || !os.SameFile(s.file, file) {
+		return false
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false
+	}
+	defer tx.Rollback()
+	var id int
+	if err := tx.QueryRowContext(ctx, "PRAGMA application_id").Scan(&id); err != nil || id != applicationID {
+		return false
+	}
+	return checkWrite(ctx, tx) == nil && ctx.Err() == nil
 }
 
 func (s *Store) Close() error {
@@ -86,18 +114,22 @@ func migrate(db *sql.DB) error {
 	case version != 1:
 		return errors.New("unsupported SQLite schema version")
 	default:
-		// BEGIN IMMEDIATE alone can succeed on read-only storage. Exercise
-		// the journal and roll back so a restart leaves the file unchanged.
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
-			return errors.New("cannot write SQLite database or journal")
-		}
-		if err := tx.Rollback(); err != nil {
-			return errors.New("cannot roll back SQLite write check")
-		}
-		return nil
+		return checkWrite(context.Background(), tx)
 	}
 	if err := tx.Commit(); err != nil {
 		return errors.New("cannot commit SQLite migration")
+	}
+	return nil
+}
+
+// BEGIN IMMEDIATE alone can succeed on read-only storage. Rewrite the
+// validated application ID to exercise the journal, then roll back.
+func checkWrite(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", applicationID)); err != nil {
+		return errors.New("cannot write SQLite database or journal")
+	}
+	if err := tx.Rollback(); err != nil {
+		return errors.New("cannot roll back SQLite write check")
 	}
 	return nil
 }

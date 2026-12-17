@@ -98,3 +98,15 @@ cannot identify the running version, should the next Start be blocked,
 require confirmation, or allow an authorized user to register the
 external definition as a new version? Should a developer also be able to
 import a job that has never been registered in Loom?
+
+## Loom server
+
+**Which HTTP and health-check timeouts should operators control?** During
+API design and hardening, consider how request sizes, response durations,
+streaming, proxies and storage latency affect timeout choices.
+
+**How should Loom establish storage readiness under load?** When building
+the registry and job operations, compare active write probes, cached
+health observations and the outcomes of recent application transactions.
+How should Loom balance check frequency and storage contention against
+the time it takes to detect failures and recognize recovery?

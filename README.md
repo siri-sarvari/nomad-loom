@@ -6,7 +6,7 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The server runs
-locally with SQLite. HTTP endpoints and job operations are still planned.
+locally with SQLite and HTTP health checks. Job operations are still planned.
 
 ## Run locally
 
@@ -34,6 +34,35 @@ Nomad workloads.
 
 Run `./nomad-loom` again from the same directory to reopen the database.
 See the [development guide](CONTRIBUTING.md#development) for additional checks.
+
+### Health checks
+
+After the startup banner appears, check both endpoints from another terminal.
+
+```sh
+curl -i http://127.0.0.1:8080/health/live
+curl -i http://127.0.0.1:8080/health/ready
+```
+
+Both GET endpoints return an empty body and work without Nomad.
+
+| While reachable | `/health/live` | `/health/ready` |
+| --- | --- | --- |
+| Storage available | 200 | 200 |
+| Storage unavailable or shutting down | 200 | 503 |
+
+Each readiness request checks the original database file and Loom
+application ID. It briefly takes a SQLite write lock, writes the same ID
+and rolls back without committing changes. This exercises the rollback
+journal and adds disk I/O. It cannot guarantee that a future commit will
+succeed. A competing writer, an unwritable journal or a probe exceeding
+the one-second timeout can cause a 503. The next request checks again.
+
+During shutdown the listener closes, so new connections may fail before
+receiving a response.
+
+The listener uses plain HTTP without authentication. Keep the loopback
+default unless access is restricted by other means.
 
 ### Server configuration
 
@@ -65,6 +94,8 @@ Loom writes server diagnostics to stderr and the banner to stdout.
 
 | Optional setting | Default | Accepted values |
 | --- | --- | --- |
+| `http_address` | `127.0.0.1` | IPv4 or IPv6 address without brackets or zone |
+| `http_port` | `8080` | Integer from 0 to 65535. Use 0 for an OS-assigned port reported at INFO. |
 | `log_format` | `json` | `json` (one record per line) or `text` (key-value pairs) |
 | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARN` or `ERROR` (case-insensitive) |
 | `storage_backend` | `sqlite` | `sqlite` |
@@ -72,7 +103,7 @@ Loom writes server diagnostics to stderr and the banner to stdout.
 | `drain_timeout` | `30s` | Positive [Go duration](https://pkg.go.dev/time#ParseDuration) string such as `"500ms"`, `"20s"` or `"1m"` |
 
 The level is the minimum severity to emit. At `INFO`, Loom reports successful
-configuration validation. At `DEBUG`, it also reports the logging format and
+configuration validation and the listening port. At `DEBUG`, it also reports the logging format and
 threshold. Keep credentials, tokens, sensitive configuration and raw jobspecs
 out of logs at every level. The deployment environment handles collection
 and rotation.

@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -24,10 +28,11 @@ func TestRun(t *testing.T) {
 		wantOut string
 		wantErr string
 	}{
-		{name: "defaults", wantOut: "Nomad Loom\n", wantErr: "server configuration validated"},
+		{name: "conventional", config: "http_port = 0", wantOut: "Nomad Loom\n", wantErr: "server configuration validated"},
 		{
 			name: "explicit", args: []string{"-config", "local.hcl"},
-			config: `log_level = "WARN"`, wantOut: "Nomad Loom\n",
+			config: `log_level = "WARN"
+http_port = 0`, wantOut: "Nomad Loom\n",
 		},
 		{
 			name: "invalid configuration", args: []string{"-config=local.hcl"},
@@ -43,7 +48,11 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			if tt.config != "" {
-				if err := os.WriteFile("local.hcl", []byte(tt.config), 0600); err != nil {
+				path := "local.hcl"
+				if len(tt.args) == 0 {
+					path = "nomad-loom.hcl"
+				}
+				if err := os.WriteFile(path, []byte(tt.config), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -100,11 +109,12 @@ func TestStartupDiagnostics(t *testing.T) {
 		code, records int
 		want          []string
 	}{
-		{"defaults", "", 0, 1, []string{`"level":"INFO"`, `"component":"server"`}},
+		{"defaults", "http_port = 0", 0, 2, []string{`"level":"INFO"`, `"component":"server"`}},
 		{"text debug", `log_format = "text"
 log_level = "DEBUG"
 # token=synthetic-secret
-# job "private-job" {}`, 0, 2, []string{"level=DEBUG", "component=server", "level=INFO"}},
+# job "private-job" {}
+http_port = 0`, 0, 3, []string{"level=DEBUG", "component=server", "level=INFO"}},
 		{"storage failure", `log_format = "text"
 storage_path = "synthetic-secret/missing.db"`, 1, 2, []string{"level=ERROR", "storage initialization failed", "cannot open SQLite database"}},
 		{"invalid drain timeout", `drain_timeout = "synthetic-secret"`, 1, 1, []string{"drain_timeout", "positive duration"}},
@@ -252,7 +262,8 @@ func (*busyComponent) Drained() <-chan struct{} { return nil }
 
 func TestConfiguredDrainTimeout(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("nomad-loom.hcl", []byte(`drain_timeout = "750ms"`), 0600); err != nil {
+	if err := os.WriteFile("nomad-loom.hcl", []byte(`drain_timeout = "750ms"
+http_port = 0`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Test(t, func(t *testing.T) {
@@ -268,4 +279,99 @@ func TestConfiguredDrainTimeout(t *testing.T) {
 			t.Errorf("elapsed %v, want 750ms", elapsed)
 		}
 	})
+}
+
+func TestHTTPRestart(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("nomad-loom.hcl", []byte("http_port = 0"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		t.Run(fmt.Sprintf("start-%d", i), func(t *testing.T) {
+			ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+			defer stop()
+			started := make(chan struct{})
+			done := make(chan int, 1)
+			var logs strings.Builder
+			go func() {
+				done <- run(ctx, nil, bannerWriter{io.Discard, func() { close(started) }}, &logs)
+			}()
+			select {
+			case <-started:
+			case code := <-done:
+				t.Fatalf("exit %d before startup: %s", code, logs.String())
+			case <-ctx.Done():
+				t.Fatal("startup timeout")
+			}
+			defer func() {
+				stop()
+				if code := <-done; code != 0 {
+					t.Errorf("shutdown exit %d: %s", code, logs.String())
+				}
+			}()
+			var record struct {
+				Port int `json:"http_port"`
+			}
+			dec := json.NewDecoder(strings.NewReader(logs.String()))
+			for dec.More() {
+				if err := dec.Decode(&record); err != nil {
+					t.Fatal(err)
+				}
+			}
+			base := fmt.Sprintf("http://127.0.0.1:%d/health/", record.Port)
+			client := http.Client{Timeout: 2 * time.Second}
+			check := func(path string, want int) {
+				t.Helper()
+				res, err := client.Get(base + path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer res.Body.Close()
+				body, err := io.ReadAll(res.Body)
+				if err != nil || len(body) != 0 || res.StatusCode != want {
+					t.Fatalf("%s: status %d, body %q, err %v", path, res.StatusCode, body, err)
+				}
+			}
+			check("live", 200)
+			check("ready", 200)
+			if i == 0 {
+				db, err := sql.Open("sqlite", "nomad-loom.db?_txlock=immediate")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.Close()
+				tx, err := db.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback()
+				check("ready", 503)
+				check("live", 200)
+				if err := tx.Rollback(); err != nil {
+					t.Fatal(err)
+				}
+				check("ready", 200)
+			}
+		})
+	}
+}
+
+func TestHTTPBindFailure(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	t.Chdir(t.TempDir())
+	cfg := fmt.Sprintf("http_port = %d", ln.Addr().(*net.TCPAddr).Port)
+	if err := os.WriteFile("nomad-loom.hcl", []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, logs strings.Builder
+	if code := runUntilStarted(t, nil, &out, &logs); code != 1 || out.Len() != 0 || !strings.Contains(logs.String(), "HTTP startup failed") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), logs.String())
+	}
+	if !strings.Contains(logs.String(), "http_address and http_port") || strings.Contains(logs.String(), ln.Addr().String()) {
+		t.Fatalf("expected safe listener guidance, got %q", logs.String())
+	}
 }

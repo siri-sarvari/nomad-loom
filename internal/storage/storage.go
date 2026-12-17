@@ -2,13 +2,20 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"io"
 
 	"github.com/siri-sarvari/nomad-loom/internal/storage/sqlite"
 )
 
-func Open(backend, path string) (io.Closer, error) {
+// Store exposes the storage operations required by the server.
+type Store interface {
+	io.Closer
+	Ready(context.Context) bool
+}
+
+func Open(backend, path string) (Store, error) {
 	switch backend {
 	case "sqlite":
 		store, err := sqlite.Open(path)
