@@ -4,8 +4,9 @@ Give the reviewer the original issue and acceptance criteria, applicable
 requirements and architecture references, approved design constraints,
 working directory, worktree and branch, exact base and head revisions or
 the exact diff, current quality standards and verification commands.
-Use a neutral extract of the approved plan. Withhold implementation reports,
-prior conclusions and scratchpad history during the initial review.
+Use a neutral extract of the approved plan. Withhold the parent’s
+implementation reasoning, self-assessment, prior conclusions and scratchpad
+history during the initial review.
 
 ## Instructions for the reviewer
 
