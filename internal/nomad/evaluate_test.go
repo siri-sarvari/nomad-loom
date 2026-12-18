@@ -45,6 +45,7 @@ job "label" {
 	}{
 		{"defaults", job(group), "", "catalog", "default"},
 		{"top level task", job(task), "{}", "catalog", "default"},
+		{"same task name in distinct groups", job(group + "group \"worker\" {\n" + task + "}"), "", "catalog", "default"},
 		{"variable default", withDefault, "", "public", "default"},
 		{"supplied literal", withDefault, `{"target":"${literal}"}`, "${literal}", "default"},
 		{"typed values", withObject, "\n\t" + `{"target":{"name":"api","regions":["west"],"size":0}}`, "api", "default"},
@@ -98,24 +99,47 @@ job "catalog" {
 }
 
 func TestEvaluateGatewayWithoutExplicitTasks(t *testing.T) {
-	const gateway = `group "edge" {
-  network { mode = "bridge" }
+	const network = `network {
+    mode = "bridge"
+    port "gateway" { static = 8080 }
+  }`
+	gateway := func(network, block string) string {
+		return `group "edge" {
+  ` + network + `
   service {
     name = "catalog-gateway"
+    port = "gateway"
     connect {
       gateway {
-        terminating {
-          service { name = "catalog" }
-        }
+        ` + block + `
       }
     }
   }
 }`
-	e := nomad.NewEvaluator("west")
-	if _, err := e.Evaluate([]byte(job(gateway)), nil); err != nil {
-		t.Fatal(err)
 	}
-	withoutNetwork := strings.Replace(gateway, `network { mode = "bridge" }`, "", 1)
+	e := nomad.NewEvaluator("west")
+	const terminating = `terminating {
+          service { name = "catalog" }
+        }`
+	for _, tt := range []struct{ name, block string }{
+		{"terminating", terminating},
+		{"mesh", "mesh {}"},
+		{"ingress", `ingress {
+          listener {
+            port = 8080
+            protocol = "tcp"
+            service { name = "catalog" }
+          }
+        }`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			group := gateway(network, tt.block)
+			if _, err := e.Evaluate([]byte(job(group)), nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	withoutNetwork := gateway("", terminating)
 	if _, err := e.Evaluate([]byte(job(withoutNetwork)), nil); err == nil || !strings.Contains(err.Error(), "network") {
 		t.Fatalf("gateway without a network: got %v, want network error", err)
 	}
@@ -169,6 +193,10 @@ func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 		{"duplicate groups", job(group + group), "", "unique"},
 		{"negative count", job("group \"web\" {\ncount = -1\n" + task + "}"), "", "count"},
 		{"empty group", job("group \"web\" {}"), "", "task"},
+		{"ordinary service without tasks", job(`group "web" {
+  network { mode = "bridge" }
+  service { name = "catalog" }
+}`), "", "task"},
 		{"empty gateway", job(`group "edge" {
   network { mode = "bridge" }
   service {
