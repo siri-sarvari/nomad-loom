@@ -17,6 +17,7 @@ built in [Go](decisions/0006-go-backend.md). Follow the
   live reload.
 - **HTTP.** Use `net/http` with a configurable address and port. Bind to
   `127.0.0.1` by default to limit exposure. Native TLS is deferred.
+  Follow the [HTTP API conventions](api-conventions.md) for versioning.
 - **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with
   text output and DEBUG, INFO, WARN and ERROR levels available. Include
   relevant component, job, namespace, version and operation identifiers.

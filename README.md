@@ -199,6 +199,7 @@ thumbnail worker is blocked.
 - [Job model](docs/product/job-model.md) defines identity, versions, and dependencies.
 - [Open product questions](docs/product/open-questions.md) lists unresolved scenarios.
 - [Architecture principles](docs/architecture/principles.md) describe component boundaries.
+- [HTTP API conventions](docs/architecture/api-conventions.md) cover versioning and health endpoints.
 - [Technology stack](docs/architecture/tech-stack.md) distinguishes accepted choices from candidates.
 - [Architecture decisions](docs/architecture/decisions/README.md) explain the reasoning behind key design choices.
 - [Naming conventions](docs/architecture/naming-conventions.md) lists names for the CLI, configuration, and other public identifiers.
