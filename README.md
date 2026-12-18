@@ -120,6 +120,12 @@ to `/var/lib/nomad-loom/nomad-loom.db`. The directory must already exist.
 Use one active server per database. SQLite URIs and `:memory:` are unsupported.
 
 Loom creates a missing database and applies migrations on startup.
+Before upgrading a Phase 1 database, [back it up](#backup-and-restore).
+Startup upgrades schema version 1 to version 2 in one transaction. Older
+binaries that require version 1 cannot open the upgraded file. Protect the
+database and backups because registered jobspecs and variable values are
+stored unmasked.
+
 Check the path before restarting after storage loss, since a missing file
 starts an empty store. An inaccessible database, an unrelated schema or
 an unsupported schema version causes startup to fail with a nonzero exit.

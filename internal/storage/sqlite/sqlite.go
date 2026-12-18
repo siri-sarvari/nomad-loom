@@ -39,7 +39,7 @@ func Open(path string) (*Store, error) {
 		return nil, errors.New("invalid storage path")
 	}
 	// Escape the filename so it cannot override connection settings.
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "_txlock=immediate&_pragma=synchronous(FULL)"}
+	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "_txlock=immediate&_pragma=foreign_keys(ON)&_pragma=synchronous(FULL)"}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, errors.New("cannot open SQLite database")
@@ -106,15 +106,18 @@ func migrate(db *sql.DB) error {
 		if err := tx.QueryRow("SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&empty); err != nil || !empty {
 			return errors.New("expected an empty SQLite database")
 		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = 1", applicationID)); err != nil {
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d", applicationID)); err != nil {
 			return errors.New("cannot initialize SQLite schema")
 		}
 	case id != applicationID:
 		return errors.New("unexpected SQLite application ID")
+	case version == 2:
+		return checkWrite(context.Background(), tx)
 	case version != 1:
 		return errors.New("unsupported SQLite schema version")
-	default:
-		return checkWrite(context.Background(), tx)
+	}
+	if _, err := tx.Exec(registrySchema); err != nil {
+		return errors.New("cannot migrate SQLite registry")
 	}
 	if err := tx.Commit(); err != nil {
 		return errors.New("cannot commit SQLite migration")

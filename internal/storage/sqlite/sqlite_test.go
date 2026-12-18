@@ -42,7 +42,7 @@ func TestRestartAndOfflineRestore(t *testing.T) {
 			t.Fatalf("value = %q, err = %v", value, err)
 		}
 		var version int
-		if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+		if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 			t.Fatalf("schema version = %d, err = %v", version, err)
 		}
 		if err := s.Close(); err != nil {
@@ -66,7 +66,8 @@ func TestRestartAndOfflineRestore(t *testing.T) {
 func TestInitializationFailure(t *testing.T) {
 	for _, tt := range []struct{ name, setup, want string }{
 		{"unrelated database", "CREATE TABLE unrelated (id INTEGER)", "empty SQLite database"},
-		{"future version", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 2", "unsupported SQLite schema version"},
+		{"future version", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 3", "unsupported SQLite schema version"},
+		{"migration collision", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 1; CREATE TABLE versions (id INTEGER)", "cannot migrate"},
 		{"foreign ID", "PRAGMA application_id = 42", "unexpected SQLite application ID"},
 		{"invalid file", "", "cannot"},
 	} {
