@@ -28,6 +28,7 @@ func TestRegistration(t *testing.T) {
 			}
 			t.Run("evaluation", func(t *testing.T) { checkEvaluation(t, open(t)) })
 			t.Run("versions", func(t *testing.T) { checkVersions(t, open(t)) })
+			t.Run("reopen", func(t *testing.T) { checkReopen(t, backend) })
 			t.Run("graph", func(t *testing.T) { checkGraph(t, open(t)) })
 			t.Run("concurrent", func(t *testing.T) { checkConcurrent(t, open(t)) })
 		})
@@ -82,6 +83,41 @@ func checkVersions(t *testing.T, s storage.Store) {
 	check(new(int64(1)), false, registry.JobState{}, registry.ErrModifyIndexConflict)
 	check(new(int64(2)), true, registry.JobState{LastVersion: 3, ModifyIndex: 3, DefaultVersion: 3}, nil)
 	check(new(int64(3)), false, registry.JobState{LastVersion: 4, ModifyIndex: 4, DefaultVersion: 3}, nil)
+}
+
+func checkReopen(t *testing.T, backend string) {
+	path := filepath.Join(t.TempDir(), "loom.db")
+	s, err := storage.Open(backend, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := registry.JobKey{Namespace: "default", JobID: "db"}
+	first, err := s.SaveRegistration(t.Context(), db, registration("db"))
+	if closeErr := s.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = storage.Open(backend, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	api := registry.JobKey{Namespace: db.Namespace, JobID: "api"}
+	pin := registry.Dependency{JobID: db.JobID, Version: first.LastVersion}
+	if _, err := s.SaveRegistration(t.Context(), api, registration("api", pin)); err != nil {
+		t.Fatalf("pin original version after reopen: %v", err)
+	}
+
+	next := registration("db")
+	next.SetDefault, next.ModifyIndex = true, &first.ModifyIndex
+	got, err := s.SaveRegistration(t.Context(), db, next)
+	want := registry.JobState{LastVersion: 2, ModifyIndex: 2, DefaultVersion: 2}
+	if err != nil || got != want {
+		t.Fatalf("append after reopen: got %+v, %v, want %+v", got, err, want)
+	}
 }
 
 func checkGraph(t *testing.T, s storage.Store) {
