@@ -67,6 +67,25 @@ job "label" {
 	}
 }
 
+func TestEvaluateNullObjectInDriverConfig(t *testing.T) {
+	src := []byte(`variable "items" { type = list(object({ name = string })) }
+job "catalog" {
+  task "app" {
+    driver = "exec"
+    config { items = var.items }
+  }
+}`)
+	e := nomad.NewEvaluator("west")
+	got, err := e.Evaluate(src, []byte(`{"items":[null]}`))
+	if got != (nomad.Identity{}) || err == nil || err.Error() != "job evaluation failed: check HCL blocks, arguments and expressions" {
+		t.Fatalf("Evaluate() = (%+v, %v), want no identity and a safe evaluation error", got, err)
+	}
+	got, err = e.Evaluate(src, []byte(`{"items":[{"name":"app"}]}`))
+	if err != nil || got.JobID != "catalog" {
+		t.Fatalf("subsequent Evaluate() = (%+v, %v), want catalog and no error", got, err)
+	}
+}
+
 func TestEvaluateGatewayWithoutExplicitTasks(t *testing.T) {
 	const gateway = `group "edge" {
   network { mode = "bridge" }

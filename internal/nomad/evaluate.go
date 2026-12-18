@@ -53,7 +53,7 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 			return nil, errors.New("variables must be a JSON object")
 		}
 	}
-	job, err := jobspec2.ParseWithConfig(&jobspec2.ParseConfig{
+	job, err := parseJob(&jobspec2.ParseConfig{
 		Path:       "job.nomad",
 		Body:       jobspec,
 		VarContent: string(variables),
@@ -82,6 +82,17 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 		return nil, err
 	}
 	return job, nil
+}
+
+// A parser panic can contain input data. Discard it and let evaluationError
+// report the same safe diagnostic as other unclassified parser failures.
+func parseJob(cfg *jobspec2.ParseConfig) (job *api.Job, err error) {
+	defer func() {
+		if recover() != nil {
+			job, err = nil, errors.New("job parsing failed")
+		}
+	}()
+	return jobspec2.ParseWithConfig(cfg)
 }
 
 // jobspec2 flattens some diagnostics to strings. Never forward or wrap them:
