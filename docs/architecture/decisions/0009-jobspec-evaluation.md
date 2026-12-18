@@ -15,6 +15,7 @@ environment. Reading that path on the Loom server could expose its files.
 Store the original HCL and separate variable values as immutable inputs.
 Use Nomad's `jobspec2` with `AllowFS: false` for local validation and
 identity at registration. Repeat that evaluation for each submission.
+Never use the Loom server’s environment to supply jobspec variables.
 Check the resulting namespace, job ID and region against the intended
 target, then submit that same checked job. Reject a mismatch.
 

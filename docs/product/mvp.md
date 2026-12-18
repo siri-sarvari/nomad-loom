@@ -54,7 +54,8 @@ remain available for the next start.
   such as `file()` during HCL evaluation. Explain failures to the developer.
   Nomad still handles runtime templates and artifacts.
 - Require source access to retrieve the exact original jobspec and all
-  supplied variable values. Keep both out of listings and metadata.
+  supplied variable values. Loom returns even sensitive values unmasked.
+  Keep source and values out of listings, metadata and validation errors.
   See [jobspec portability](overview.md#portability).
 - Unregister jobs only when stopped and unreferenced. A reference from
   any registered version of another job prevents removal, even when

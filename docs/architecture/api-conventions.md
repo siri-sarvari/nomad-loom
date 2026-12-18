@@ -27,7 +27,9 @@ List jobs alphabetically by ID. Job metadata includes `job_id`, `namespace`,
 List versions newest first by number. Each summary contains `version`,
 `label`, `registered_at` and `is_default`. Version detail adds the job ID,
 namespace and direct dependencies. Only the separately authorized
-`/source` endpoint returns the original `jobspec` and `variables`.
+`/source` endpoint returns the original `jobspec` and all supplied
+`variables` without masking. Validation errors may name the affected
+field but must never echo jobspec content or supplied values.
 
 ## Namespaces
 

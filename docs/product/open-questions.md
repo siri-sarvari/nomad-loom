@@ -63,9 +63,9 @@ but lacks permission to start its database. If the database is stopped,
 may Loom start it on the operator's behalf? If it is already ready, what
 details may the operator see?
 
-**Which inputs and definitions are accessible?** Should viewing source,
-exporting a resolved jobspec, scaling a job, and supplying runtime
-parameters each require separate permission?
+**Which future actions need separate permissions?** After the MVP,
+should Loom authorize resolved jobspec export, scaling and runtime
+parameter overrides independently?
 
 ## Starting dependencies
 
