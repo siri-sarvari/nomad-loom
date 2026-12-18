@@ -46,18 +46,23 @@ remain available for the next start.
 ### Registry
 
 - List and inspect registered jobs and their versions.
-- Validate native jobspecs before registration. Reject malformed or
-  structurally invalid definitions. Passing validation does not guarantee
-  that Nomad can place or run the job.
-- For each registered version, let authorized users retrieve original
-  source and export a resolved jobspec usable independently of Loom.
+- Accept native Nomad HCL jobspecs and optional variable values in a
+  separate JSON object. Reject JSON jobspecs. Validate locally without
+  requiring a running cluster. Reject malformed or structurally invalid
+  definitions without partial writes. Validation cannot guarantee placement.
+- Disable [filesystem functions](../architecture/decisions/0009-jobspec-evaluation.md)
+  such as `file()` during HCL evaluation. Explain failures to the developer.
+  Nomad still handles runtime templates and artifacts.
+- Require source access to retrieve the exact original jobspec and all
+  supplied variable values. Loom returns even sensitive values unmasked.
+  Keep source and values out of listings, metadata and validation errors.
   See [jobspec portability](overview.md#portability).
 - Unregister jobs only when stopped and unreferenced. A reference from
   any registered version of another job prevents removal, even when
   that version is no longer the default.
 - Preserve immutable job versions. Validate that dependency references
-  identify previously registered versions and form an acyclic graph.
-  Version ranges cannot replace exact references.
+  satisfy the [job model](job-model.md#reproducible-definitions-and-dependencies),
+  including exact versions, namespace boundaries and conflict checks.
 
 ### Web interface
 
@@ -176,8 +181,8 @@ of workload state or dependency health are outside the release criteria.
 
 Defer the following capabilities.
 
-- **Registry.** Import existing Nomad jobs, delete individual versions
-  or configure retention policies.
+- **Registry.** Export fully resolved jobspecs, import existing Nomad
+  jobs, delete individual versions or configure retention policies.
 - **Operations.** Dedicated Restart, upgrade, rollback, scaling and
   runtime parameter overrides.
 - **Dependencies.** Optional dependencies, custom readiness scripts and
@@ -233,9 +238,9 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   unknown prerequisite version cannot become a registered dependency.
 - **Validation.** Submit an invalid jobspec through each interface.
   Verify that Loom explains the error and creates no registered version.
-- **Portability.** Retrieve the original source for an earlier version.
-  Compare it with the submitted file and verify that Nomad can validate
-  the resolved export without Loom.
+- **Source retrieval.** Retrieve the original jobspec for an earlier
+  version and verify that it matches the submitted file byte for byte.
+  Verify the supplied variables separately.
 - **Unregistration.** Reject removal of a running job and of a stopped
   database referenced by another registered job. Unregister a stopped,
   unreferenced job and verify it disappears from the registry.

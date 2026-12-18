@@ -12,9 +12,9 @@ against its latest contents could silently change the approved workload.
 
 ## Decision
 
-Preserve the jobspec and dependency declarations of each registered
-version. Changes require a new version. A default is a selection among
-versions and can change independently. Registration alone leaves running
+Preserve the original jobspec, supplied variable values and dependency
+declarations of each registered version. Changes require a new version.
+The default can change independently. Registration leaves running
 workloads untouched.
 
 ## Alternatives considered
@@ -26,10 +26,10 @@ workloads untouched.
 
 ## Consequences
 
-If a shared task changes, a previous version must still yield its original
-resolved definition. Storing a snapshot and retaining reproducible inputs
-remain possible approaches. This does not freeze external services or
-runtime secrets. The version label scheme and retention policy remain open.
+If Loom supports shared tasks, changes to a task must leave earlier
+versions bound to their original inputs. [Native evaluation](0009-jobspec-evaluation.md)
+can produce different results on each submission. Display labels may
+change independently of the definition.
 
 ## Conditions for reconsideration
 

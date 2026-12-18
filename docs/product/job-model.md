@@ -15,8 +15,13 @@ a registered job**. An omitted namespace resolves to `default`.
 | production | catalog-api | 1, 2 | 1 | None |
 
 These are two independent jobs. Every version of a job targets the same
-namespace and ID. Changing either identifies a different job. The version
-labels here are illustrative.
+namespace and ID. Changing either identifies a different job.
+Loom records the effective identity at registration. An omitted region
+uses the configured region. Loom rejects other regions.
+
+Before submission, Loom checks the evaluated job against the registered
+namespace and ID and the configured region. A mismatch fails the operation
+before Loom submits anything to Nomad for that job.
 
 [ADR-0002 — Use Nomad namespace and job ID](../architecture/decisions/0002-job-identity.md)
 
@@ -52,6 +57,12 @@ no authority to register new versions or change the default.
 
 ## Version selection
 
+Every successful registration gets the next integer version number for
+that job, even for identical inputs. Numbers continue after unregistration
+so old references cannot select new definitions. Optional labels are for
+display only. Editing or clearing a label leaves the version number,
+default and dependencies unchanged.
+
 Every registered job has a default version.
 
 - The first registration establishes the default. Later registrations
@@ -72,19 +83,22 @@ transitions during deployments.
 
 ## Reproducible definitions and dependencies
 
-Each version preserves its jobspec and dependency declarations. A change
-requires a new version. If Loom later supports reusable components,
-changing a component must leave existing versions reproducible. This
-guarantee covers the definition Loom produces. External services and
-runtime inputs can still change.
+Each version preserves the original HCL, supplied variable values and exact
+dependencies. Changing any of them requires a new version. Loom
+[re-evaluates the saved inputs](../architecture/decisions/0009-jobspec-evaluation.md)
+for each submission. Expressions such as `uuidv4()` can yield fresh values.
 
 [ADR-0003 — Preserve registered job versions](../architecture/decisions/0003-immutable-job-versions.md)
 
 A developer declares prerequisites alongside the native jobspec when
 registering a version. Each prerequisite identifies an exact, previously
-registered job version. A job can have no prerequisites. These references
-form a directed acyclic graph without requiring a separate application
-definition or Loom-specific syntax inside the jobspec.
+registered version of another job in the same namespace. A job may stand
+alone. These references form a directed acyclic graph.
+
+Loom rejects any path back to the registering job, even through an older
+version. Multiple paths may require the same prerequisite version. If
+they require different versions of one job, registration fails and
+identifies the conflict.
 
 For example, in the same namespace, a developer registers version 4 of
 `postgres`, then version 2 of `catalog-api` requiring `postgres` version 4.

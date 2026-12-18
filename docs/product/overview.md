@@ -26,9 +26,9 @@ Imagine a team that uses a test database only during working hours.
 
 ### Portability
 
-Developers should be able to retrieve the original source and export a
-resolved `.nomad` file they can use independently of Loom. The exported
-jobspec describes one job. Loom coordinates dependencies across jobs.
+Developers can retrieve the original jobspec for any registered version,
+including its variable declarations and references. Exporting a fully
+resolved `.nomad` file is outside the [MVP scope](mvp.md).
 
 ## Coordinating several jobs
 
@@ -73,6 +73,12 @@ or service definition across jobs. Reusable, parameterized components could
 let developers maintain a shared definition and supply job-specific values
 where needed. The project will evaluate existing tools and libraries before
 choosing a composition mechanism or configuration language.
+
+#### Reconsider alongside modularization
+
+If Loom introduces reusable components or custom templates, revisit
+[resolved jobspec export](#portability) so developers can run the
+resulting jobspec directly in Nomad without Loom.
 
 ### Persistent execution history
 
