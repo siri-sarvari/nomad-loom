@@ -40,7 +40,10 @@ func (c contract) check(t *testing.T, r *http.Request, valid bool, status int) *
 		// Applying defaults can rewrite the body, masking explicit nulls and changing its size.
 		Options: &openapi3filter.Options{SkipSettingDefaults: true},
 	}
+	// The validator restores the body with a known length even for streamed requests.
+	length := r.ContentLength
 	err = openapi3filter.ValidateRequest(t.Context(), input)
+	r.ContentLength = length
 	if (err == nil) != valid {
 		t.Fatalf("want schema validity %t, validation error: %v", valid, err)
 	}

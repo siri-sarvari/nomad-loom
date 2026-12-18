@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
@@ -38,8 +39,8 @@ func (e limitedEvaluator) Evaluate(source, variables []byte) (nomad.Identity, er
 }
 
 type dependency struct {
-	JobID   string `json:"job_id"`
-	Version int64  `json:"version"`
+	JobID   string         `json:"job_id"`
+	Version jsontext.Value `json:"version"`
 }
 
 type registrationRequest struct {
@@ -63,19 +64,48 @@ func decodeRegistration(body []byte) (registry.Registration, bool) {
 	}
 	r := registry.Registration{Jobspec: []byte(req.Jobspec), Variables: req.Variables, Label: req.Label, SetDefault: *req.SetDefault}
 	if req.ModifyIndex != nil {
-		var index int64
-		if json.Unmarshal(req.ModifyIndex, &index) != nil || index < 1 || index > registry.MaxCounter {
+		index, ok := counter(req.ModifyIndex)
+		if !ok {
 			return registry.Registration{}, false
 		}
 		r.ModifyIndex = &index
 	}
 	for _, d := range req.Dependencies {
-		if d.JobID == "" || d.Version < 1 || d.Version > registry.MaxCounter {
+		version, ok := counter(d.Version)
+		if d.JobID == "" || !ok {
 			return registry.Registration{}, false
 		}
-		r.Dependencies = append(r.Dependencies, registry.Dependency{JobID: d.JobID, Version: d.Version})
+		r.Dependencies = append(r.Dependencies, registry.Dependency{JobID: d.JobID, Version: version})
 	}
 	return r, true
+}
+
+// OpenAPI integers include 1.0 and 1e0. Work in decimal so a fraction
+// cannot round to a valid version or modification index.
+func counter(raw jsontext.Value) (int64, bool) {
+	if raw.Kind() != '0' {
+		return 0, false
+	}
+	number := string(raw)
+	var exponent int64
+	if i := strings.IndexAny(number, "eE"); i >= 0 {
+		var err error
+		exponent, err = strconv.ParseInt(number[i+1:], 10, 32)
+		if err != nil {
+			return 0, false
+		}
+		number = number[:i]
+	}
+	whole, fraction, _ := strings.Cut(number, ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	significant := strings.TrimRight(digits, "0")
+	places := int64(len(digits)-len(fraction)) + exponent
+	// MaxCounter has 16 decimal digits. Bound padding before allocating.
+	if significant == "" || places < int64(len(significant)) || places > 16 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(significant+strings.Repeat("0", int(places)-len(significant)), 10, 64)
+	return n, err == nil && n >= 1 && n <= registry.MaxCounter
 }
 
 type registeredVersion struct {

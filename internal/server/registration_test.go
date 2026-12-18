@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -137,6 +138,28 @@ func TestRegisterJob(t *testing.T) {
 	r = post(databaseBody)
 	r.Header.Set("Content-Type", "text/plain")
 	c.reject(t, db, r, false, 415, "unsupported_media_type")
+}
+
+func TestRegistrationCounters(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	c.check(t, post(databaseBody), true, 201)
+	c.check(t, post(apiBody("")), true, 201)
+	body := strings.Replace(apiBody(`,"modify_index":1e0`), `"version":1`, `"version":1.0`, 1)
+	c.check(t, post(body), true, 201)
+	c.reject(t, db, post(apiBody(`,"modify_index":9007199254740991`)), true, 409, "modify_index_conflict")
+	c.reject(t, db, post(apiBody(`,"modify_index":2.5`)), false, 400, "invalid_request")
+}
+
+func TestCounterPrecision(t *testing.T) {
+	for input, want := range map[string]int64{
+		"1.00000000000000001": 0, "0.0012e4": 12, "100e-2": 1, "1e999999999": 0,
+		"90071992547409910e-1": registry.MaxCounter, "9007199254740991.1": 0,
+	} {
+		got, ok := counter(jsontext.Value(input))
+		if ok != (want != 0) || ok && got != want {
+			t.Errorf("counter(%s) = %d, %t, want %d", input, got, ok, want)
+		}
+	}
 }
 
 func TestRegistrationLocation(t *testing.T) {
