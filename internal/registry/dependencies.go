@@ -2,6 +2,7 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -24,11 +25,17 @@ var (
 	ErrDependencyConflict  = errors.New("dependency conflict")
 )
 
-// ValidateDependencies checks the direct pins of a proposed registration
-// and their transitive requirements. The caller supplies a consistent view
-// mapping each reachable registered pin to its direct pins, including an
-// entry for every leaf. The view must remain valid through commit.
-func ValidateDependencies(job JobKey, direct []Pin, registered map[Pin][]Pin) error {
+// DependencyReader provides a consistent view of registered versions.
+type DependencyReader interface {
+	// DirectDependencies returns the exact version's direct pins. A leaf
+	// has no pins and no error. A missing version returns ErrDependencyNotFound.
+	DirectDependencies(ctx context.Context, pin Pin) ([]Pin, error)
+}
+
+// ValidateDependencies follows the proposed registration's direct pins and
+// their transitive requirements. The caller must keep the reader's view
+// consistent through commit.
+func ValidateDependencies(ctx context.Context, job JobKey, direct []Pin, reader DependencyReader) error {
 	required := make(map[JobKey]int64)
 	active := make(map[JobKey]bool)
 
@@ -59,9 +66,9 @@ func ValidateDependencies(job JobKey, direct []Pin, registered map[Pin][]Pin) er
 				continue
 			}
 
-			children, ok := registered[pin]
-			if !ok {
-				return fmt.Errorf("%w: job %q version %d", ErrDependencyNotFound, pin.JobID, pin.Version)
+			children, err := reader.DirectDependencies(ctx, pin)
+			if err != nil {
+				return fmt.Errorf("read dependencies of job %q version %d: %w", pin.JobID, pin.Version, err)
 			}
 			required[pin.JobKey] = pin.Version
 			active[pin.JobKey] = true

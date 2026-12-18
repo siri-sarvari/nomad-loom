@@ -1,10 +1,17 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 )
+
+type dependencyReaderFunc func(context.Context, Pin) ([]Pin, error)
+
+func (f dependencyReaderFunc) DirectDependencies(ctx context.Context, pin Pin) ([]Pin, error) {
+	return f(ctx, pin)
+}
 
 func TestValidateDependencies(t *testing.T) {
 	job := JobKey{"dev", "catalog"}
@@ -47,7 +54,19 @@ func TestValidateDependencies(t *testing.T) {
 		}, ErrDependencyConflict},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateDependencies(job, tt.direct, tt.registered)
+			read := make(map[Pin]bool)
+			reader := dependencyReaderFunc(func(_ context.Context, pin Pin) ([]Pin, error) {
+				if read[pin] {
+					t.Fatalf("read %v more than once", pin)
+				}
+				read[pin] = true
+				children, ok := tt.registered[pin]
+				if !ok {
+					return nil, ErrDependencyNotFound
+				}
+				return children, nil
+			})
+			err := ValidateDependencies(t.Context(), job, tt.direct, reader)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("ValidateDependencies() = %v, want %v", err, tt.want)
 			}
@@ -59,5 +78,24 @@ func TestValidateDependencies(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestValidateDependenciesReadFailure(t *testing.T) {
+	api := Pin{JobKey{"dev", "api"}, 2}
+	db := Pin{JobKey{"dev", "database"}, 3}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	reader := dependencyReaderFunc(func(ctx context.Context, pin Pin) ([]Pin, error) {
+		if pin == api {
+			cancel()
+			return []Pin{db}, nil
+		}
+		return nil, ctx.Err()
+	})
+	err := ValidateDependencies(ctx, JobKey{"dev", "catalog"}, []Pin{api}, reader)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ValidateDependencies() = %v, want cancellation", err)
 	}
 }
