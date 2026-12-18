@@ -1,0 +1,210 @@
+package server
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/siri-sarvari/nomad-loom/internal/nomad"
+	"github.com/siri-sarvari/nomad-loom/internal/registry"
+	"github.com/siri-sarvari/nomad-loom/internal/storage"
+)
+
+const databaseBody = `{"jobspec":"job \"database\" {\n task \"server\" { driver = \"docker\" }\n}"}`
+const source = `variable "n" { type = number }
+job "api" {
+ type = "service"
+ group "api" {
+  count = var.n
+  task "server" { driver = "docker" }
+ }
+}`
+
+func apiBody(extra string) string {
+	return fmt.Sprintf(`{"jobspec":%q,"variables":{"n":2},"label":"stable","dependencies":[{"job_id":"database","version":1}]%s}`, source, extra)
+}
+
+func post(body string) *http.Request {
+	r := httptest.NewRequest("POST", "/v1/jobs", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json; charset=utf-8")
+	return r
+}
+
+func setupRegistration(t *testing.T, evaluator registry.JobEvaluator) (contract, *sql.Conn) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "loom.db")
+	store, err := storage.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return loadContract(t, routes(t.Context(), store.Ready, RegistrationHandler(evaluator, store))), conn
+}
+
+// SQLite changes data_version on this connection whenever another connection
+// commits, including changes to counters, versions or pins.
+func dataVersion(t *testing.T, db *sql.Conn) int {
+	t.Helper()
+	var v int
+	if err := db.QueryRowContext(t.Context(), "PRAGMA data_version").Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func (c contract) reject(t *testing.T, db *sql.Conn, r *http.Request, valid bool, status int, code string) {
+	t.Helper()
+	before := dataVersion(t, db)
+	w := c.check(t, r, valid, status)
+	var result struct{ Code, Message string }
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.Code != code || strings.Contains(result.Message, "private-marker") {
+		t.Fatalf("unexpected error %s", w.Body)
+	}
+	if dataVersion(t, db) != before {
+		t.Fatal("rejected registration changed the registry")
+	}
+}
+
+func TestRegisterJob(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	c.check(t, post(databaseBody), true, 201)
+	c.check(t, post(databaseBody), true, 201)
+	for i, extra := range []string{"", "", `,"set_default":true,"modify_index":2`} {
+		w := c.check(t, post(apiBody(extra)), true, 201)
+		var got registeredVersion
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got != (registeredVersion{"api", "default", int64(i + 1)}) {
+			t.Fatalf("registered %s", w.Body)
+		}
+		if loc := w.Header().Get("Location"); loc != fmt.Sprintf("/v1/jobs/api/versions/%d?namespace=default", i+1) {
+			t.Fatalf("Location %q", loc)
+		}
+		var def, index, pin int
+		var spec, variables, label, job string
+		err := db.QueryRowContext(t.Context(), `SELECT default_version,modify_index,jobspec,variables,label,required_job,required_version
+            FROM jobs JOIN versions USING(namespace,job_id) JOIN dependencies USING(namespace,job_id,version)
+            WHERE namespace='default' AND job_id='api' AND version=?`, i+1).Scan(&def, &index, &spec, &variables, &label, &job, &pin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if def != []int{1, 1, 3}[i] || index != i+1 || spec != source || variables != `{"n":2}` || label != "stable" || job != "database" || pin != 1 {
+			t.Fatalf("incorrect registration for version %d", i+1)
+		}
+	}
+	c.reject(t, db, post(apiBody(`,"set_default":true`)), true, 400, "invalid_request")
+	c.reject(t, db, post(apiBody(`,"set_default":true,"modify_index":2`)), true, 409, "modify_index_conflict")
+	c.reject(t, db, post(apiBody(`,"modify_index":2`)), true, 409, "modify_index_conflict")
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+		status     int
+		code       string
+	}{
+		{"malformed", `{"jobspec":"job \"private-marker\" {"}`, true, 400, "invalid_jobspec"},
+		{"structure", `{"jobspec":"job \"private-marker\" {}"}`, true, 400, "invalid_jobspec"},
+		{"filesystem", strings.Replace(apiBody(""), "var.n", `length(basename(\"private-marker\"))`, 1), true, 400, "invalid_jobspec"},
+		{"variable", strings.Replace(apiBody(""), `"n":2`, `"n":"private-marker"`, 1), true, 400, "invalid_jobspec"},
+		{"missing", strings.Replace(apiBody(""), "database", "missing", 1), true, 409, "dependency_not_found"},
+		{"cycle", strings.Replace(apiBody(""), "database", "api", 1), true, 400, "invalid_dependencies"},
+		{"conflict", strings.Replace(apiBody(""), "]", `,{"job_id":"database","version":2}]`, 1), true, 409, "dependency_conflict"},
+		{"unknown", apiBody(`,"Namespace":"x"`), false, 400, "invalid_request"},
+		{"pin field", strings.Replace(apiBody(""), `"version"`, `"Version"`, 1), false, 400, "invalid_request"},
+		{"null", apiBody(`,"set_default":null`), false, 400, "invalid_request"},
+		{"large index", apiBody(`,"modify_index":9007199254740992`), false, 400, "invalid_request"},
+		{"bad JSON", `{`, false, 400, "invalid_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { c.reject(t, db, post(tc.body), tc.valid, tc.status, tc.code) })
+	}
+	r := post(databaseBody)
+	r.URL.RawQuery = "namespace=team"
+	c.reject(t, db, r, true, 400, "invalid_request")
+	r = post(databaseBody)
+	r.Header.Set("Content-Type", "text/plain")
+	c.reject(t, db, r, false, 415, "unsupported_media_type")
+}
+
+func TestRegistrationLocation(t *testing.T) {
+	c, _ := setupRegistration(t, nomad.NewEvaluator("global"))
+	body := strings.Replace(databaseBody, `database\" {`, `a/b?#\" {\n namespace = \"team\"`, 1)
+	w := c.check(t, post(body), true, 201)
+	if loc := w.Header().Get("Location"); loc != "/v1/jobs/a%2Fb%3F%23/versions/1?namespace=team" {
+		t.Fatalf("Location %q", loc)
+	}
+}
+
+func TestRegistrationStorageFailure(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER reject BEFORE INSERT ON versions
+   BEGIN SELECT RAISE(ABORT, 'private-marker'); END`); err != nil {
+		t.Fatal(err)
+	}
+	c.reject(t, db, post(databaseBody), true, 500, "internal_error")
+}
+
+func TestRegistrationSize(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	body := databaseBody + strings.Repeat(" ", (1<<20)-len(databaseBody))
+	c.check(t, post(body), true, 201)
+	r := post(body + " ")
+	r.ContentLength = -1
+	c.reject(t, db, r, true, 413, "request_too_large")
+	c.check(t, post(databaseBody), true, 201)
+}
+
+type pausedEvaluator struct {
+	entered, release chan struct{}
+}
+
+func (e pausedEvaluator) Evaluate(source, variables []byte) (nomad.Identity, error) {
+	e.entered <- struct{}{}
+	<-e.release
+	return nomad.NewEvaluator("global").Evaluate(source, variables)
+}
+
+func TestEvaluationCapacity(t *testing.T) {
+	e := pausedEvaluator{make(chan struct{}, 5), make(chan struct{})}
+	c, db := setupRegistration(t, e)
+	release := sync.OnceFunc(func() { close(e.release) })
+	defer release()
+	timer := time.AfterFunc(5*time.Second, release)
+	defer timer.Stop()
+	done := make(chan int, 4)
+	for range 4 {
+		go func() {
+			w := httptest.NewRecorder()
+			c.handler.ServeHTTP(w, post(databaseBody))
+			done <- w.Code
+		}()
+	}
+	for range 4 {
+		select {
+		case <-e.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("four evaluations did not start")
+		}
+	}
+	c.reject(t, db, post(databaseBody), true, 503, "evaluation_busy")
+	release()
+	for range 4 {
+		if status := <-done; status != 201 {
+			t.Fatalf("admitted request returned %d", status)
+		}
+	}
+	c.check(t, post(databaseBody), true, 201)
+}

@@ -11,6 +11,7 @@ import (
 
 var (
 	ErrInvalidRegistration = errors.New("invalid registration")
+	ErrBlankLabel          = fmt.Errorf("%w: label cannot be blank", ErrInvalidRegistration)
 	ErrModifyIndexRequired = errors.New("modify index required")
 	ErrModifyIndexConflict = errors.New("modify index conflict")
 )
@@ -35,10 +36,15 @@ type RegistrationStore interface {
 	SaveRegistration(context.Context, JobKey, Registration) (JobState, error)
 }
 
+// JobEvaluator returns the effective identity or an operator-safe diagnostic.
+type JobEvaluator interface {
+	Evaluate(jobspec, variables []byte) (nomad.Identity, error)
+}
+
 // Register evaluates the inputs locally before acquiring a storage write lock.
-func Register(ctx context.Context, evaluator *nomad.Evaluator, store RegistrationStore, r Registration) (Pin, error) {
+func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationStore, r Registration) (Pin, error) {
 	if r.Label != nil && strings.TrimSpace(*r.Label) == "" {
-		return Pin{}, fmt.Errorf("%w: label cannot be blank", ErrInvalidRegistration)
+		return Pin{}, ErrBlankLabel
 	}
 	if r.Variables == nil {
 		r.Variables = []byte("{}")
@@ -55,6 +61,9 @@ func Register(ctx context.Context, evaluator *nomad.Evaluator, store Registratio
 	return Pin{JobKey: key, Version: state.LastVersion}, nil
 }
 
+// MaxCounter is the largest integer supported by the registry API.
+const MaxCounter = 1<<53 - 1
+
 // JobState retains both counters when removal clears DefaultVersion.
 type JobState struct {
 	LastVersion, ModifyIndex, DefaultVersion int64
@@ -70,8 +79,7 @@ func (s JobState) Next(r Registration) (JobState, error) {
 		return JobState{}, ErrModifyIndexRequired
 	}
 	// Both counters must remain representable by the API.
-	const maxCounter = 1<<53 - 1
-	if s.LastVersion >= maxCounter || s.ModifyIndex >= maxCounter {
+	if s.LastVersion >= MaxCounter || s.ModifyIndex >= MaxCounter {
 		return JobState{}, errors.New("job counter exhausted")
 	}
 	s.LastVersion++

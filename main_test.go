@@ -336,6 +336,9 @@ func TestHTTPRestart(t *testing.T) {
 				if code := <-done; code != 0 {
 					t.Errorf("shutdown exit %d: %s", code, logs.String())
 				}
+				if strings.Contains(logs.String(), "private-marker") {
+					t.Error("registration inputs leaked into server log")
+				}
 			}()
 			var record struct {
 				Port int `json:"http_port"`
@@ -346,11 +349,11 @@ func TestHTTPRestart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			base := fmt.Sprintf("http://127.0.0.1:%d/health/", record.Port)
+			base := fmt.Sprintf("http://127.0.0.1:%d", record.Port)
 			client := http.Client{Timeout: 2 * time.Second}
 			check := func(path string, want int) {
 				t.Helper()
-				res, err := client.Get(base + path)
+				res, err := client.Get(base + "/health/" + path)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -359,6 +362,14 @@ func TestHTTPRestart(t *testing.T) {
 				if err != nil || len(body) != 0 || res.StatusCode != want {
 					t.Fatalf("%s: status %d, body %q, err %v", path, res.StatusCode, body, err)
 				}
+			}
+			res, err := client.Post(base+"/v1/jobs", "application/json", strings.NewReader(`{"jobspec":"private-marker","variables":{"value":"private-marker"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != 400 {
+				t.Errorf("invalid registration status %d", res.StatusCode)
 			}
 			check("live", 200)
 			check("ready", 200)

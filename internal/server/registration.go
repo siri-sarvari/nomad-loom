@@ -1,0 +1,165 @@
+package server
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/siri-sarvari/nomad-loom/internal/nomad"
+	"github.com/siri-sarvari/nomad-loom/internal/registry"
+)
+
+const (
+	maxRegistrationBytes = 1 << 20
+	maxEvaluations       = 4
+)
+
+var errEvaluationBusy = errors.New("evaluation capacity exhausted")
+
+type limitedEvaluator struct {
+	evaluator registry.JobEvaluator
+	slots     chan struct{}
+}
+
+func (e limitedEvaluator) Evaluate(source, variables []byte) (nomad.Identity, error) {
+	select {
+	case e.slots <- struct{}{}:
+		defer func() { <-e.slots }()
+		return e.evaluator.Evaluate(source, variables)
+	default:
+		return nomad.Identity{}, errEvaluationBusy
+	}
+}
+
+type dependency struct {
+	JobID   string `json:"job_id"`
+	Version int64  `json:"version"`
+}
+
+type registrationRequest struct {
+	Jobspec      string         `json:"jobspec"`
+	Variables    jsontext.Value `json:"variables"`
+	Label        *string        `json:"label"`
+	Dependencies []dependency   `json:"dependencies"`
+	SetDefault   *bool          `json:"set_default"`
+	ModifyIndex  jsontext.Value `json:"modify_index"`
+}
+
+func decodeRegistration(body []byte) (registry.Registration, bool) {
+	// Non-null defaults distinguish omitted fields from explicit JSON null.
+	var req registrationRequest
+	req.SetDefault = new(false)
+	req.Variables = jsontext.Value("{}")
+	req.Dependencies = []dependency{}
+	if json.Unmarshal(body, &req, json.RejectUnknownMembers(true)) != nil ||
+		req.Jobspec == "" || req.Variables.Kind() != '{' || req.SetDefault == nil || req.Dependencies == nil {
+		return registry.Registration{}, false
+	}
+	r := registry.Registration{Jobspec: []byte(req.Jobspec), Variables: req.Variables, Label: req.Label, SetDefault: *req.SetDefault}
+	if req.ModifyIndex != nil {
+		var index int64
+		if json.Unmarshal(req.ModifyIndex, &index) != nil || index < 1 || index > registry.MaxCounter {
+			return registry.Registration{}, false
+		}
+		r.ModifyIndex = &index
+	}
+	for _, d := range req.Dependencies {
+		if d.JobID == "" || d.Version < 1 || d.Version > registry.MaxCounter {
+			return registry.Registration{}, false
+		}
+		r.Dependencies = append(r.Dependencies, registry.Dependency{JobID: d.JobID, Version: d.Version})
+	}
+	return r, true
+}
+
+type registeredVersion struct {
+	JobID     string `json:"job_id"`
+	Namespace string `json:"namespace"`
+	Version   int64  `json:"version"`
+}
+
+// RegistrationHandler shares evaluation slots across requests, releasing
+// each slot before waiting for a storage transaction.
+func RegistrationHandler(evaluator registry.JobEvaluator, store registry.RegistrationStore) http.Handler {
+	limited := limitedEvaluator{evaluator, make(chan struct{}, maxEvaluations)}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.RawQuery != "" || r.URL.ForceQuery {
+			writeError(w, 400, "invalid_request", "Remove query parameters.")
+			return
+		}
+		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
+			writeError(w, 415, "unsupported_media_type", "Send application/json.")
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRegistrationBytes))
+		if err != nil {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				writeError(w, 413, "request_too_large", "Registration body exceeds 1 MiB.")
+			} else {
+				writeError(w, 400, "invalid_request", "Cannot read request body.")
+			}
+			return
+		}
+		registration, ok := decodeRegistration(body)
+		if !ok {
+			writeError(w, 400, "invalid_request", "Check the registration JSON and field types.")
+			return
+		}
+		pin, err := registry.Register(r.Context(), limited, store, registration)
+		if err != nil {
+			registrationError(w, err)
+			return
+		}
+		id := url.PathEscape(pin.JobID)
+		if id == "." || id == ".." {
+			id = strings.ReplaceAll(id, ".", "%2E")
+		}
+		w.Header().Set("Location", fmt.Sprintf("/v1/jobs/%s/versions/%d?namespace=%s", id, pin.Version, url.QueryEscape(pin.Namespace)))
+		w.WriteHeader(http.StatusCreated)
+		json.MarshalWrite(w, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
+	})
+}
+
+func registrationError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errEvaluationBusy):
+		writeError(w, 503, "evaluation_busy", "All four evaluation slots are busy. Retry later.")
+	case errors.Is(err, registry.ErrBlankLabel):
+		writeError(w, 400, "invalid_request", "Label cannot be blank.")
+	case errors.Is(err, registry.ErrModifyIndexRequired):
+		writeError(w, 400, "invalid_request", "Supply modify_index to change the default.")
+	case errors.Is(err, registry.ErrModifyIndexConflict):
+		writeError(w, 409, "modify_index_conflict", "Refresh the job before retrying.")
+	case errors.Is(err, registry.ErrInvalidDependencies):
+		writeError(w, 400, "invalid_dependencies", "Check for duplicate pins and dependency cycles.")
+	case errors.Is(err, registry.ErrDependencyNotFound):
+		writeError(w, 409, "dependency_not_found", "A required job version is missing.")
+	case errors.Is(err, registry.ErrDependencyConflict):
+		message := "The graph requires different versions of one job."
+		if conflict, ok := errors.AsType[*registry.VersionConflict](err); ok {
+			message = conflict.Error()
+		}
+		writeError(w, 409, "dependency_conflict", message)
+	case errors.Is(err, registry.ErrInvalidRegistration):
+		writeError(w, 400, "invalid_jobspec", err.Error())
+	default:
+		writeError(w, 500, "internal_error", "The registry could not complete the request.")
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	w.WriteHeader(status)
+	json.MarshalWrite(w, struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}{code, message})
+}

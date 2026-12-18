@@ -13,7 +13,7 @@ import (
 func TestHealthDuringShutdown(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	handler := healthHandler(ctx, func(context.Context) bool { t.Fatal("checked storage during shutdown"); return true })
+	handler := routes(ctx, func(context.Context) bool { t.Fatal("checked storage during shutdown"); return true }, http.NotFoundHandler())
 	for path, want := range map[string]int{"/health/live": 200, "/health/ready": 503} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -27,7 +27,7 @@ func startReadinessRequest(t *testing.T, timeout time.Duration, probe func(conte
 	t.Helper()
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(stop)
-	h := NewHTTP("127.0.0.1", 0, probe, stop, slog.New(slog.DiscardHandler))
+	h := NewHTTP("127.0.0.1", 0, probe, http.NotFoundHandler(), stop, slog.New(slog.DiscardHandler))
 	started := make(chan struct{})
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, timeout, Hooks{Ready: func() { close(started) }}, h) }()

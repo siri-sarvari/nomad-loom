@@ -6,7 +6,8 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The server runs
-locally with SQLite and HTTP health checks. Job operations are still planned.
+locally with SQLite, HTTP health checks and job registration. Starting and
+stopping workloads are still planned.
 
 ## Run locally
 
@@ -61,8 +62,31 @@ the one-second timeout can cause a 503. The next request checks again.
 During shutdown the listener closes, so new connections may fail before
 receiving a response.
 
-The listener uses plain HTTP without authentication. Keep the loopback
-default unless access is restricted by other means.
+### Register a job
+
+**Keep the plain HTTP listener on loopback and restrict access to trusted
+users.** There is no authentication. Anyone who can reach the listener can
+write versions and run HCL evaluation inside the server process. The database
+stores original source and variable values in plaintext.
+
+With the server running, register a local service definition from another
+terminal. Registration never contacts Nomad or starts the job.
+
+```sh
+curl -i -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/jobs \
+  --data '{"jobspec":"job \"catalog\" {\n  task \"api\" { driver = \"docker\" }\n}"}'
+```
+
+On an empty registry, expect HTTP 201 and
+`{"job_id":"catalog","namespace":"default","version":1}`. Repeating the
+request creates another version and preserves the first default. The
+`Location` header identifies the version. Read endpoints are still planned.
+
+The full JSON body is limited to 1 MiB (413 if exceeded). Up to four
+jobspecs can be evaluated concurrently. On 503 `evaluation_busy`, retry
+later. Neither rejection writes a version. See the [registration
+fields](docs/architecture/api-conventions.md#registration) and
+[OpenAPI contract](api/openapi.yaml) for details.
 
 ### Server configuration
 

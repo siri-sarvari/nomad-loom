@@ -25,6 +25,18 @@ var (
 	ErrDependencyConflict  = errors.New("dependency conflict")
 )
 
+// VersionConflict identifies the two incompatible requirements.
+type VersionConflict struct {
+	JobID         string
+	First, Second int64
+}
+
+func (e *VersionConflict) Error() string {
+	return fmt.Sprintf("graph requires versions %d and %d of job %q", e.First, e.Second, e.JobID)
+}
+
+func (e *VersionConflict) Unwrap() error { return ErrDependencyConflict }
+
 // DependencyReader provides a consistent view of registered versions.
 type DependencyReader interface {
 	// DirectDependencies returns the exact version's direct pins. A leaf
@@ -57,7 +69,7 @@ func ValidateDependencies(ctx context.Context, job JobKey, direct []Pin, reader 
 
 			if version, ok := required[pin.JobKey]; ok {
 				if version != pin.Version {
-					return fmt.Errorf("%w: graph requires versions %d and %d of job %q", ErrDependencyConflict, version, pin.Version, pin.JobID)
+					return &VersionConflict{pin.JobID, version, pin.Version}
 				}
 				if active[pin.JobKey] {
 					return fmt.Errorf("%w: cycle through %q version %d", ErrInvalidDependencies, pin.JobID, pin.Version)

@@ -23,7 +23,8 @@ GitHub too.
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
 to build, run and test from a fresh checkout. The executable validates
 [server configuration](README.md#server-configuration), initializes
-[SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks) without
+[SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks) and
+[job registration](README.md#register-a-job) without
 contacting external services. After the `Nomad Loom` banner appears,
 press Ctrl+C to shut down before restarting with the same database.
 
@@ -58,6 +59,11 @@ files. Run `gofmt -w` on those files and check again.
 
 Consult the [OpenAPI contract](api/openapi.yaml) before implementing or
 changing registry endpoints. Keep the contract and handlers synchronized.
+
+Exercise the real routes with the [contract helper](internal/server/contract_test.go)
+in `go test ./internal/server`. It validates requests without applying schema
+defaults, so handlers receive the original body. Check domain outcomes and
+rejected writes separately.
 
 When changing the contract, check the schema, references and examples
 from the repository root.
