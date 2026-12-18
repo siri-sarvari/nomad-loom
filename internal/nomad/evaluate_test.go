@@ -1,0 +1,128 @@
+package nomad_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/siri-sarvari/nomad-loom/internal/nomad"
+)
+
+const task = "task \"app\" { driver = \"exec\" }\n"
+const group = "group \"web\" {\n" + task + "}\n"
+
+func job(body string) string {
+	return "job \"catalog\" {\n" + body + "\n}\n"
+}
+
+func TestEvaluate(t *testing.T) {
+	t.Setenv("NOMAD_VAR_target", "environment")
+	t.Setenv("NOMAD_NAMESPACE", "environment")
+	t.Setenv("NOMAD_REGION", "environment")
+	const withDefault = `variable "target" { default = "public" }
+job "catalog" {
+  namespace = var.target
+  type = "service"
+  group "web" {
+    task "app" { driver = "exec" }
+  }
+}
+`
+	const withObject = `variable "target" {
+  type = object({ name = string, regions = list(string), size = number })
+}
+job "label" {
+  id = var.target.name
+  region = var.target.regions[0]
+  group "web" {
+    count = var.target.size
+    task "app" { driver = "exec" }
+  }
+}
+`
+	e := nomad.NewEvaluator("west")
+	for _, tt := range []struct {
+		name, source, values, id, namespace string
+	}{
+		{"defaults", job(group), "", "catalog", "default"},
+		{"top level task", job(task), "{}", "catalog", "default"},
+		{"variable default", withDefault, "", "catalog", "public"},
+		{"supplied literal", withDefault, `{"target":"${literal}"}`, "catalog", "${literal}"},
+		{"typed values", withObject, "\n\t" + `{"target":{"name":"api","regions":["west"],"size":0}}`, "api", "default"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := []byte(tt.source)
+			var vars []byte
+			if tt.values != "" {
+				vars = []byte(tt.values)
+			}
+			got, err := e.Evaluate(src, vars)
+			want := nomad.Identity{Namespace: tt.namespace, JobID: tt.id, Region: "west"}
+			if err != nil || got != want {
+				t.Fatalf("Evaluate() = (%+v, %v), want %+v", got, err, want)
+			}
+			if string(src) != tt.source || string(vars) != tt.values {
+				t.Error("evaluation modified its inputs")
+			}
+		})
+	}
+}
+
+func TestEvaluateRejectsInvalidInputs(t *testing.T) {
+	t.Setenv("NOMAD_VAR_target", "synthetic-secret")
+	e := nomad.NewEvaluator("west")
+	required := "variable \"target\" { type = string }\n" + job("namespace = var.target\n"+group)
+	validated := `variable "target" {
+  type = string
+  validation {
+    condition = var.target == "public"
+    error_message = "Synthetic-secret must remain private."
+  }
+}
+` + job(group)
+	for _, tt := range []struct {
+		name, source, values, reason string
+	}{
+		{"syntax", "job \"synthetic-secret\" {", "", "line"},
+		{"unknown argument", job("synthetic-secret = true\n" + group), "", "arguments"},
+		{"API JSON", `{"ID":"synthetic-secret","Type":"service"}`, "", "native"},
+		{"HCL JSON", "\n" + `{"job":{"synthetic-secret":{"task":{"app":{"driver":"exec"}}}}}`, "", "native"},
+		{"invalid JSON", job(group), `{"synthetic-secret":}`, "JSON object"},
+		{"array", job(group), "[]", "JSON object"},
+		{"null", job(group), "null", "JSON object"},
+		{"required despite environment", required, "", "required"},
+		{"wrong type", required, `{"target":["synthetic-secret"]}`, "variable"},
+		{"undeclared", job(group), `{"synthetic-secret":true}`, "variable"},
+		{"custom validation", validated, `{"target":"private"}`, "variable"},
+		{"file", job("name = file(\"synthetic-secret\")\n" + group), "", "filesystem"},
+		{"path helper", job("name = basename(\"synthetic-secret\")\n" + group), "", "filesystem"},
+		{"wrong region", job("region = \"global\"\n" + group), "", "region"},
+		{"multi region", job("multiregion {}\n" + group), "", "multiregion"},
+		{"wildcard namespace", required, `{"target":"*"}`, "namespace"},
+		{"empty namespace", required, `{"target":""}`, "namespace"},
+		{"empty ID", job("id = \"\"\n" + group), "", "ID"},
+		{"invalid ID", job("id = \"synthetic-secret x\"\n" + group), "", "ID"},
+		{"empty name", job("name = \"\"\n" + group), "", "name"},
+		{"empty datacenter", job("datacenters = [\"\"]\n" + group), "", "datacenter"},
+		{"batch", job("type = \"batch\"\n" + group), "", "service"},
+		{"periodic", job("periodic {}\n" + group), "", "periodic"},
+		{"parameterized", job("parameterized {}\n" + group), "", "parameterized"},
+		{"no group", job(""), "", "group"},
+		{"duplicate groups", job(group + group), "", "unique"},
+		{"negative count", job("group \"web\" {\ncount = -1\n" + task + "}"), "", "count"},
+		{"empty group", job("group \"web\" {}"), "", "task"},
+		{"duplicate tasks", job("group \"web\" {\n" + task + task + "}"), "", "unique"},
+		{"reserved task", job(`task "alloc" { driver = "exec" }`), "", "task"},
+		{"missing driver", job(`task "app" {}`), "", "driver"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var vars []byte
+			if tt.values != "" {
+				vars = []byte(tt.values)
+			}
+			got, err := e.Evaluate([]byte(tt.source), vars)
+			if got != (nomad.Identity{}) || err == nil || !strings.Contains(err.Error(), tt.reason) || strings.Contains(strings.ToLower(err.Error()), "synthetic-secret") {
+				t.Fatalf("Evaluate() = (%+v, %v), want no identity and safe error containing %q", got, err, tt.reason)
+			}
+		})
+	}
+}
