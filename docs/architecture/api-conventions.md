@@ -29,5 +29,12 @@ GET /v1/jobs/catalog-api?namespace=production
 GET /v1/jobs/catalog-api/versions/3/source?namespace=production
 ```
 
-Registration derives the namespace from the evaluated jobspec, with
-`default` for an omitted namespace. Callers cannot override it via the URL.
+## Registration
+
+Use `POST /v1/jobs` for both new jobs and subsequent versions. Loom derives
+the job ID and namespace from the evaluated jobspec. An omitted namespace
+defaults to `default`. Callers cannot override the identity via the URL.
+
+Every successful registration creates a new version, even for an identical
+submission. The response includes the job ID, namespace and assigned
+version number. Registration never starts a workload.
