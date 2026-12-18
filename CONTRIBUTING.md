@@ -178,6 +178,10 @@ links and examples.
 Maintainers squash merge pull requests. Use the same Conventional Commits
 format for the final commit so each change is clear in the history of `main`.
 
+After a pull request merges, switch to `main` and fast-forward it to
+`origin/main`. Delete the pull request branch locally and on GitHub.
+Preserve any branch that contains additional unmerged work.
+
 ## Releases
 
 Use [Semantic Versioning](https://semver.org/) for releases. Prefix Git
