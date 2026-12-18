@@ -67,6 +67,30 @@ job "label" {
 	}
 }
 
+func TestEvaluateGatewayWithoutExplicitTasks(t *testing.T) {
+	const gateway = `group "edge" {
+  network { mode = "bridge" }
+  service {
+    name = "catalog-gateway"
+    connect {
+      gateway {
+        terminating {
+          service { name = "catalog" }
+        }
+      }
+    }
+  }
+}`
+	e := nomad.NewEvaluator("west")
+	if _, err := e.Evaluate([]byte(job(gateway)), nil); err != nil {
+		t.Fatal(err)
+	}
+	withoutNetwork := strings.Replace(gateway, `network { mode = "bridge" }`, "", 1)
+	if _, err := e.Evaluate([]byte(job(withoutNetwork)), nil); err == nil || !strings.Contains(err.Error(), "network") {
+		t.Fatalf("gateway without a network: got %v, want network error", err)
+	}
+}
+
 func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 	t.Setenv("NOMAD_VAR_target", "synthetic-secret")
 	e := nomad.NewEvaluator("west")
@@ -110,6 +134,14 @@ func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 		{"duplicate groups", job(group + group), "", "unique"},
 		{"negative count", job("group \"web\" {\ncount = -1\n" + task + "}"), "", "count"},
 		{"empty group", job("group \"web\" {}"), "", "task"},
+		{"empty gateway", job(`group "edge" {
+  network { mode = "bridge" }
+  service {
+    connect {
+      gateway {}
+    }
+  }
+}`), "", "task"},
 		{"duplicate tasks", job("group \"web\" {\n" + task + task + "}"), "", "unique"},
 		{"reserved task", job(`task "alloc" { driver = "exec" }`), "", "task"},
 		{"missing driver", job(`task "app" {}`), "", "driver"},

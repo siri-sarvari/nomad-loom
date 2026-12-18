@@ -134,8 +134,8 @@ func validateService(job *api.Job) error {
 		if group.Count != nil && *group.Count < 0 {
 			return errors.New("task group count cannot be negative")
 		}
-		if len(group.Tasks) == 0 {
-			return errors.New("each task group requires at least one task")
+		if len(group.Tasks) == 0 && !hasGateway(group) {
+			return errors.New("each task group requires a task or a Consul Connect gateway with a group network")
 		}
 		tasks := make(map[string]bool)
 		for _, task := range group.Tasks {
@@ -152,4 +152,21 @@ func validateService(job *api.Job) error {
 		}
 	}
 	return nil
+}
+
+// Nomad injects a gateway task before validation only for groups with a network.
+func hasGateway(group *api.TaskGroup) bool {
+	if len(group.Networks) == 0 {
+		return false
+	}
+	for _, service := range group.Services {
+		if service.Connect == nil {
+			continue
+		}
+		g := service.Connect.Gateway
+		if g != nil && (g.Ingress != nil || g.Terminating != nil || g.Mesh != nil) {
+			return true
+		}
+	}
+	return false
 }
