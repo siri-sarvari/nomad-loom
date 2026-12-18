@@ -10,3 +10,24 @@ changes require a new major prefix, such as `/v2`.
 
 The [health endpoints](../../README.md#health-checks) remain unversioned
 at `/health/live` and `/health/ready`.
+
+## Resources
+
+Use plural collection names. Nest versions under their job and identify
+each version by its integer ID, for example `/v1/jobs/catalog-api/versions/3`.
+Append `/source` to retrieve that version's original jobspec.
+
+## Namespaces
+
+List and address jobs in one namespace per request. The `namespace`
+query parameter defaults to `default`. The MVP does not support
+`namespace=*` for cross-namespace listing.
+
+```http
+GET /v1/jobs
+GET /v1/jobs/catalog-api?namespace=production
+GET /v1/jobs/catalog-api/versions/3/source?namespace=production
+```
+
+Registration derives the namespace from the evaluated jobspec, with
+`default` for an omitted namespace. Callers cannot override it via the URL.
