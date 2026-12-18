@@ -21,6 +21,9 @@ built in [Go](decisions/0006-go-backend.md). Follow the
   Go handlers against [OpenAPI](decisions/0011-openapi-contract.md) in CI.
 - **Jobspecs.** Use Nomad's [jobspec2](https://pkg.go.dev/github.com/hashicorp/nomad/jobspec2)
   with filesystem access disabled for [registration and submission](decisions/0009-jobspec-evaluation.md).
+  The standalone parser requires Nomad's HCL variant for its decoder and
+  evaluation context. Server configuration shares this dependency. Run
+  both configuration and jobspec tests when updating it.
 - **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with
   text output and DEBUG, INFO, WARN and ERROR levels available. Include
   relevant component, job, namespace, version and operation identifiers.
@@ -30,6 +33,15 @@ built in [Go](decisions/0006-go-backend.md). Follow the
   distributed tracing and audit logging.
 
 ## Interfaces
+
+The [Nomad integration](../../internal/nomad) evaluates native HCL with
+separate JSON variable values and jobspec defaults. It returns only the
+effective namespace, job ID and region to the registry. The parser handles
+syntax, decoding, variable checks and expressions. Loom enforces the
+[single-region service job scope](../product/mvp.md#release-requirements)
+and checks job identity, datacenter names, task groups, counts, task names
+and driver presence. These local checks avoid importing Nomad's agent.
+Nomad remains responsible for full validation, driver support and placement.
 
 [SQLite](decisions/0008-sqlite-initial-backend.md) is the initial adapter.
 Every backend must satisfy the [storage guarantees](decisions/0007-replaceable-storage.md).

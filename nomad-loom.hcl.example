@@ -26,6 +26,12 @@ logging {
   level = "INFO"
 }
 
+nomad {
+  # Set one region for all jobs. Use a nonempty name without whitespace
+  # or control characters. Jobs that omit their region inherit this value.
+  region = "global"
+}
+
 storage {
   # "sqlite" is the only supported backend.
   backend = "sqlite"

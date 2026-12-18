@@ -84,6 +84,12 @@ file, pass its path explicitly. Only that file is read, and it must exist.
 
 Restart Loom to apply changes.
 
+Set `nomad.region` to the single region targeted by this installation.
+It defaults to `global`, so existing configurations remain valid. Local
+validation uses this region when a jobspec omits it and rejects jobs that
+target another region or multiple regions. Startup requires no Nomad
+connection.
+
 ### Shutdown timing
 
 All components share one `drain_timeout`. The timer starts once Loom stops
