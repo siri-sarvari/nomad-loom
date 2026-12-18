@@ -27,6 +27,10 @@ require storing and isolating those inputs for every version.
 
 ## Consequences
 
+Evaluating jobspecs in the server process keeps Loom in one executable
+and avoids supervising a helper process. Evaluation shares CPU and memory
+with the rest of the server, so the MVP assumes trusted users register jobs.
+
 The [native filesystem guard](https://github.com/hashicorp/nomad/blob/main/jobspec2/functions.go#L101-L109)
 also disables path helpers such as `basename()` and `dirname()`. Runtime
 templates and artifacts remain Nomad's responsibility. Parser upgrades
@@ -36,6 +40,8 @@ and fail at submission.
 ## Conditions for reconsideration
 
 Revisit if users need local files or identical evaluated submissions.
+Reconsider process isolation before allowing mutually untrusted users
+to register jobs.
 
 ## References
 
