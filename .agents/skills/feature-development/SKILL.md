@@ -73,7 +73,7 @@ results, gaps and remaining risks. Return material changes through review.
 Prepare a draft PR following the current repository template and issue
 linking conventions. Before declaring readiness, always recommend **yes**
 or **no** on a separate PR review chat and explain why. Weigh architecture,
-complexity, synchronization, data integrity, migrations, authorization and
+complexity, synchronization, data integrity, schema changes, authorization and
 security, public compatibility, lifecycle and recovery failures, and residual
 uncertainty. A small diff can carry high risk. If warranted, provide a short
 copyable prompt with the PR, issue, revisions, relevant decisions and areas

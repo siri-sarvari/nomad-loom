@@ -7,7 +7,7 @@ These boundaries guide implementation without prescribing a package layout.
   and responses. Registration rules must be testable without an HTTP server.
 - **Keep storage replaceable.** Define small interfaces where callers
   need them. Select the adapter from configuration at startup. Keep
-  queries, schemas, migrations, driver types and backend errors inside
+  queries, schema management, driver types and backend errors inside
   the adapter. Adding a backend must leave registry and operation logic
   unchanged. See the [storage guarantees](decisions/0007-replaceable-storage.md).
 - **Isolate Nomad integration.** Keep client calls and client-specific
