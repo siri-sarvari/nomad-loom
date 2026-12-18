@@ -30,6 +30,12 @@ paths:
         Derive job ID and namespace from evaluation. An omitted namespace
         resolves to default. No query parameters are allowed.
 
+        The full JSON body may contain at most 1 MiB (1048576 bytes).
+        Larger bodies give 413 request_too_large. Each server evaluates
+        at most four jobspecs concurrently. If all slots are in use,
+        registration gives 503 evaluation_busy without queuing. Retry
+        later. Neither rejection changes the registry.
+
         Even identical inputs get the next version number. The first
         registration establishes the default. Later registrations preserve
         it unless set_default is true. For an existing job, changing
@@ -79,8 +85,10 @@ paths:
               example: { job_id: catalog-api, namespace: default, version: 2 }
         '400': { $ref: '#/components/responses/InvalidRegistration' }
         '409': { $ref: '#/components/responses/RegistrationConflict' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/EvaluationBusy' }
     get:
       operationId: listJobs
       summary: List all jobs in a namespace alphabetically by job ID without pagination
@@ -588,6 +596,30 @@ components:
               value:
                 code: job_referenced
                 message: Version 2 of catalog-api still references this job.
+    RequestTooLarge:
+      description: Registration body exceeds 1 MiB.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [request_too_large] }
+          example: { code: request_too_large, message: Registration body exceeds 1 MiB. }
+    EvaluationBusy:
+      description: All four evaluation slots are busy. Retry later.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [evaluation_busy] }
+          example: { code: evaluation_busy, message: All four evaluation slots are busy. Retry later. }
     UnsupportedMediaType:
       description: Unsupported request media type.
       headers:
