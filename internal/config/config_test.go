@@ -29,6 +29,7 @@ func TestExampleConfig(t *testing.T) {
 	}
 	if raw.HTTP == nil || raw.HTTP.Address == nil || raw.HTTP.Port == nil ||
 		raw.Logging == nil || raw.Logging.Format == nil || raw.Logging.Level == nil ||
+		raw.Nomad == nil || raw.Nomad.Region == nil ||
 		raw.Storage == nil || raw.Storage.Backend == nil || raw.Storage.Path == nil ||
 		raw.DrainTimeout == nil {
 		t.Fatal("example must explicitly set all defaults")
@@ -47,6 +48,7 @@ func expectedDefaults() Config {
 	return Config{
 		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080},
 		Logging:      Logging{Format: "json", Level: slog.LevelInfo},
+		Nomad:        Nomad{Region: "global"},
 		Storage:      Storage{Backend: "sqlite", Path: "nomad-loom.db"},
 		DrainTimeout: 30 * time.Second,
 	}
@@ -141,6 +143,7 @@ func TestSettings(t *testing.T) {
 	custom := Config{
 		HTTP:         HTTP{Address: "::1", Port: 65535},
 		Logging:      Logging{Format: "text", Level: slog.LevelDebug},
+		Nomad:        Nomad{Region: "west-1"},
 		Storage:      Storage{Backend: "sqlite", Path: "data/loom.db"},
 		DrainTimeout: 500 * time.Millisecond,
 	}
@@ -155,6 +158,7 @@ func TestSettings(t *testing.T) {
 		want  Config
 	}{
 		{"http {}\nlogging {}\nstorage {}", defaults},
+		{"nomad {}", defaults},
 		{`logging { level = "INFO" }`, defaults},
 		{`http { port = 0 }`, ephemeral},
 		{`logging { level = "WARN" }`, warn},
@@ -167,6 +171,7 @@ logging {
   format = "text"
   level = "debug"
 }
+nomad { region = "west-1" }
 storage { path = true ? "data/loom.db" : "other.db" }
 drain_timeout = "500ms"`, custom},
 	} {
@@ -186,6 +191,13 @@ func TestInvalidSettings(t *testing.T) {
 	for _, tt := range []struct{ input, wantErr string }{
 		{"http {}\nport = 0", "Unsupported argument"},
 		{"http {}\nhttp {}", "Duplicate http block"},
+		{"nomad {}\nnomad {}", "Duplicate nomad block"},
+		{`nomad "synthetic-secret" {}`, "Extraneous label for nomad"},
+		{`nomad { region = null }`, "nomad.region must be a string"},
+		{`nomad { region = 123 }`, "nomad.region must be a string"},
+		{`nomad { region = "" }`, "nomad.region"},
+		{`nomad { region = "synthetic-secret " }`, "nomad.region"},
+		{`nomad { region = "west\u0000" }`, "nomad.region"},
 		{`storage "synthetic-secret" {}`, "Extraneous label"},
 		{`storage { synthetic-secret = true }`, "Unsupported argument"},
 		{"logging {\n synthetic-secret {}\n}", "Unsupported block type"},

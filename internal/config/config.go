@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
@@ -24,6 +25,7 @@ const defaultPath = "nomad-loom.hcl"
 type Config struct {
 	HTTP         HTTP
 	Logging      Logging
+	Nomad        Nomad
 	Storage      Storage
 	DrainTimeout time.Duration
 }
@@ -38,6 +40,11 @@ type HTTP struct {
 type Logging struct {
 	Format string
 	Level  slog.Level
+}
+
+// Nomad identifies the target for registered jobs.
+type Nomad struct {
+	Region string
 }
 
 // Storage selects the database.
@@ -57,6 +64,9 @@ type rawConfig struct {
 		Format *hcl.Attribute `hcl:"format,optional"`
 		Level  *hcl.Attribute `hcl:"level,optional"`
 	} `hcl:"logging,block"`
+	Nomad *struct {
+		Region *hcl.Attribute `hcl:"region,optional"`
+	} `hcl:"nomad,block"`
 	Storage *struct {
 		Backend *hcl.Attribute `hcl:"backend,optional"`
 		Path    *hcl.Attribute `hcl:"path,optional"`
@@ -69,6 +79,7 @@ func Load(path string) (Config, error) {
 	cfg := Config{
 		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080},
 		Logging:      Logging{Format: "json", Level: slog.LevelInfo},
+		Nomad:        Nomad{Region: "global"},
 		Storage:      Storage{Backend: "sqlite", Path: "nomad-loom.db"},
 		DrainTimeout: 30 * time.Second,
 	}
@@ -151,6 +162,18 @@ func Load(path string) (Config, error) {
 				return Config{}, at(attr.Range, "logging.level must be DEBUG, INFO, WARN or ERROR")
 			}
 		}
+	}
+
+	if raw.Nomad != nil && raw.Nomad.Region != nil {
+		attr := raw.Nomad.Region
+		region, err := stringValue(attr, "nomad.region")
+		if err != nil {
+			return Config{}, err
+		}
+		if region == "" || strings.ContainsFunc(region, unicode.IsSpace) || strings.ContainsFunc(region, unicode.IsControl) {
+			return Config{}, at(attr.Range, "nomad.region must be nonempty and contain no whitespace or control characters")
+		}
+		cfg.Nomad.Region = region
 	}
 
 	if raw.Storage != nil {
@@ -236,8 +259,8 @@ func diagnosticError(diags hcl.Diagnostics) error {
 		reason := "Invalid HCL syntax"
 		switch diag.Summary {
 		case "Unsupported argument", "Unsupported block type", "Attribute redefined", "Unterminated template string",
-			"Duplicate http block", "Duplicate logging block", "Duplicate storage block",
-			"Extraneous label for http", "Extraneous label for logging", "Extraneous label for storage":
+			"Duplicate http block", "Duplicate logging block", "Duplicate nomad block", "Duplicate storage block",
+			"Extraneous label for http", "Extraneous label for logging", "Extraneous label for nomad", "Extraneous label for storage":
 			reason = diag.Summary
 		}
 		if diag.Subject == nil {
