@@ -14,3 +14,6 @@ a specific decision.
 | Server language | [0006 — Go backend](0006-go-backend.md) |
 | Storage guarantees | [0007 — Replaceable storage](0007-replaceable-storage.md) |
 | Initial database | [0008 — SQLite](0008-sqlite-initial-backend.md) |
+| Jobspec evaluation and filesystem access | [0009 — Native evaluation](0009-jobspec-evaluation.md) |
+| Concurrent registry edits | [0010 — Job modification index](0010-job-modification-index.md) |
+| HTTP schema and verification | [0011 — OpenAPI contract](0011-openapi-contract.md) |

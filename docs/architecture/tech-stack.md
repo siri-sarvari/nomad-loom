@@ -17,8 +17,10 @@ built in [Go](decisions/0006-go-backend.md). Follow the
   live reload.
 - **HTTP.** Use `net/http` with a configurable address and port. Bind to
   `127.0.0.1` by default to limit exposure. Native TLS is deferred.
-  Use JSON request bodies for the business API.
-  Follow the [HTTP API conventions](api-conventions.md) for versioning.
+  Follow the [HTTP API conventions](api-conventions.md). Verify handwritten
+  Go handlers against [OpenAPI](decisions/0011-openapi-contract.md) in CI.
+- **Jobspecs.** Use Nomad's [jobspec2](https://pkg.go.dev/github.com/hashicorp/nomad/jobspec2)
+  with filesystem access disabled for [registration and submission](decisions/0009-jobspec-evaluation.md).
 - **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with
   text output and DEBUG, INFO, WARN and ERROR levels available. Include
   relevant component, job, namespace, version and operation identifiers.
@@ -31,8 +33,10 @@ built in [Go](decisions/0006-go-backend.md). Follow the
 
 [SQLite](decisions/0008-sqlite-initial-backend.md) is the initial adapter.
 Every backend must satisfy the [storage guarantees](decisions/0007-replaceable-storage.md).
-For example, if two workers advance the same operation from one revision,
-only one update can succeed. The adapter chooses how to enforce this.
+Check the [job modification index](decisions/0010-job-modification-index.md)
+in the same transaction as the protected write. Check prerequisites when
+committing registration and incoming references when removing a job.
+Concurrent writes must never leave a dangling reference.
 
 The [SQLite adapter](../../internal/storage/sqlite) uses `database/sql`
 with [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) to keep
@@ -60,7 +64,6 @@ retention, query, and write requirements may warrant a different store.
 | --- | --- | --- |
 | Nomad integration | Nomad Go API client | Reuse existing job, allocation, and deployment APIs. |
 | Orchestration | Go dependency graph executor with durable progress | Allow independent branches to advance and interrupted operations to recover. |
-| HTTP API | REST, OpenAPI | Give the CLI, UI, and external clients a common contract. |
 | CLI | Cobra | Organize commands and flags consistently. |
 | Web UI | React, TypeScript, Vite, server-sent events | Support interactive dependency views and live operation updates. |
 | Observability | Prometheus metrics | Expose operational metrics. |

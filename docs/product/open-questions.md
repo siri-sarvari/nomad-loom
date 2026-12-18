@@ -10,11 +10,6 @@ specification and remove the resolved question here.
 
 ## Job versions
 
-**What does a version label mean?** A developer corrects a dependency
-without changing the container image or jobspec. Loom requires a new
-registration. How should users distinguish the software release from the
-registered definition? Should Loom assign numbers or accept developer labels?
-
 **Can a version be retired?** An old version may still be running, be the
 default, or be required by another registered job. Should Loom allow
 blocking future starts while retaining the definition? The MVP permits
@@ -23,6 +18,17 @@ blocking future starts while retaining the definition? The MVP permits
 **Proposal.** Prevent deletion of running, default, and referenced versions.
 Consider how a developer could withdraw a vulnerable version without
 silently changing another job's requirements.
+
+## Jobspec inputs after the MVP
+
+**Should Loom accept supplementary files?** Could a version retain a
+self-contained bundle or use client-side evaluation while preserving
+[native evaluation](../architecture/decisions/0009-jobspec-evaluation.md)
+without exposing the server filesystem?
+
+**Should Loom resolve variable values at submission time?** Which sources
+could supply values, who could change them, and how would a developer
+reproduce a previous submission?
 
 ## Start and restart
 
@@ -67,11 +73,6 @@ parameters each require separate permission?
 an exact database version. If that version is stopped, should Start bring
 it up automatically or explain what must be started first? Should the
 operator be able to choose?
-
-**When can registration catch conflicts?** The [MVP](mvp.md#orchestration)
-rejects conflicting starts before changing workloads. If two branches of
-a single job require different versions of the same prerequisite, should
-Loom also reject that definition at registration?
 
 ## Readiness and recovery
 
