@@ -38,3 +38,22 @@ defaults to `default`. Callers cannot override the identity via the URL.
 Every successful registration creates a new version, even for an identical
 submission. The response includes the job ID, namespace and assigned
 version number. Registration never starts a workload.
+
+### Request body
+
+Send `application/json`. Only `jobspec` is required.
+
+| Field | Meaning | If omitted |
+| --- | --- | --- |
+| `jobspec` | Native Nomad HCL source as a JSON string | Reject the request |
+| `variables` | JSON object of input values, stored separately from the source | `{}` |
+| `label` | Optional display string | Unset |
+| `dependencies` | Array of exact versions of other jobs in the same namespace | `[]` |
+| `set_default` | Boolean requesting that the new version become the default | `false` |
+
+Each dependency specifies a string `job_id` and an integer `version`,
+for example `{"job_id":"postgres","version":2}`. The referenced version
+must already be registered.
+
+The first version always becomes the default. Later registrations keep
+the current default unless `set_default` is `true`.

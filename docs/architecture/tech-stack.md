@@ -17,6 +17,7 @@ built in [Go](decisions/0006-go-backend.md). Follow the
   live reload.
 - **HTTP.** Use `net/http` with a configurable address and port. Bind to
   `127.0.0.1` by default to limit exposure. Native TLS is deferred.
+  Use JSON request bodies for the business API.
   Follow the [HTTP API conventions](api-conventions.md) for versioning.
 - **Logging.** Use `log/slog` on stderr. Default to JSON at INFO, with
   text output and DEBUG, INFO, WARN and ERROR levels available. Include
@@ -59,7 +60,7 @@ retention, query, and write requirements may warrant a different store.
 | --- | --- | --- |
 | Nomad integration | Nomad Go API client | Reuse existing job, allocation, and deployment APIs. |
 | Orchestration | Go dependency graph executor with durable progress | Allow independent branches to advance and interrupted operations to recover. |
-| HTTP API | REST, JSON, OpenAPI | Give the CLI, UI, and external clients a common contract. |
+| HTTP API | REST, OpenAPI | Give the CLI, UI, and external clients a common contract. |
 | CLI | Cobra | Organize commands and flags consistently. |
 | Web UI | React, TypeScript, Vite, server-sent events | Support interactive dependency views and live operation updates. |
 | Observability | Prometheus metrics | Expose operational metrics. |
