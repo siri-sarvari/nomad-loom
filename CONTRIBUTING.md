@@ -54,6 +54,23 @@ go test -race ./...
 All commands should succeed. CI also fails if `gofmt -l .` lists any
 files. Run `gofmt -w` on those files and check again.
 
+### Validate the registry API
+
+Consult the [OpenAPI contract](api/openapi.yaml) before implementing or
+changing registry endpoints. Keep the contract and handlers synchronized.
+
+When changing the contract, check the schema, references and examples
+from the repository root.
+
+```sh
+go run github.com/getkin/kin-openapi/cmd/validate@v0.154.0 --examples -- api/openapi.yaml
+```
+
+Check the examples against the [API conventions](docs/architecture/api-conventions.md)
+and [job model](docs/product/job-model.md) too. Schema validation alone
+cannot check registry state or prove that handlers reject undeclared query
+parameters.
+
 ### Inspect test coverage
 
 The GitHub Actions job summary reports statement coverage by package

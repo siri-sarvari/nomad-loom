@@ -1,0 +1,622 @@
+openapi: 3.1.2
+info:
+  title: Nomad Loom registry
+  version: 1.0.0
+  description: |
+    These operations change only the registry. They never submit, start or
+    stop workloads. Only the source endpoint returns HCL or variable values.
+
+    Preserve identifiers exactly and apply Nomad's identifier rules. Encode
+    each job ID as a single path segment. Reject unknown JSON fields outside
+    variables and any undeclared, empty or repeated query parameter, even
+    identical repeats, with 400 invalid_request.
+
+    All versions of a job share one modify_index in their namespace.
+    Every registry change advances it. Check any supplied index atomically
+    with the write, even on a no-op. A missing required index gives 400
+    invalid_request. A stale index gives 409 modify_index_conflict. Refresh
+    the job before retrying. Failed writes leave no partial changes.
+
+paths:
+  /v1/jobs:
+    post:
+      operationId: registerJob
+      summary: Register a new job or append an immutable version
+      description: |
+        Validate a native HCL service job locally without filesystem functions
+        or server environment inputs. Reject JSON jobspecs, file uploads,
+        malformed or structurally invalid jobs and targets outside the
+        configured region. An omitted region uses the configured region.
+        Derive job ID and namespace from evaluation. An omitted namespace
+        resolves to default. No query parameters are allowed.
+
+        Even identical inputs get the next version number. The first
+        registration establishes the default. Later registrations preserve
+        it unless set_default is true. For an existing job, changing
+        the default with set_default requires the current modify_index.
+        Otherwise the index is optional. Supplying an index for an absent
+        job gives 409 modify_index_conflict.
+
+        Check all pins at commit. A duplicate direct pin or any path back
+        to this job (even an older version) gives 400 invalid_dependencies.
+        Multiple paths may require the same pin. Different versions of one
+        job anywhere in the graph give 409 dependency_conflict. A missing
+        pin gives 409 dependency_not_found.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Registration' }
+            example:
+              jobspec: |
+                variable "replicas" { type = number }
+                job "catalog-api" {
+                  type = "service"
+                  datacenters = ["dc1"]
+                  group "api" {
+                    count = var.replicas
+                    task "api" {
+                      driver = "docker"
+                      config { image = "example/catalog-api:1" }
+                    }
+                  }
+                }
+              variables: { replicas: 2 }
+              dependencies: [{ job_id: postgres, version: 4 }]
+      responses:
+        '201':
+          description: Version registered.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            Location:
+              required: true
+              description: Version detail URL including the explicit namespace.
+              schema: { type: string, format: uri-reference }
+              example: /v1/jobs/catalog-api/versions/2?namespace=default
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegisteredVersion' }
+              example: { job_id: catalog-api, namespace: default, version: 2 }
+        '400': { $ref: '#/components/responses/InvalidRegistration' }
+        '409': { $ref: '#/components/responses/RegistrationConflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    get:
+      operationId: listJobs
+      summary: List all jobs in a namespace alphabetically by job ID without pagination
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+      responses:
+        '200':
+          description: All matching jobs, or an empty array.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Job' }
+              example:
+                - { job_id: catalog-api, namespace: default, default_version: 1, version_count: 2, modify_index: 2 }
+                - { job_id: postgres, namespace: default, default_version: 4, version_count: 4, modify_index: 5 }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/{job_id}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: getJob
+      summary: Inspect a job
+      responses:
+        '200':
+          description: Job metadata.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+              example: { job_id: catalog-api, namespace: default, default_version: 1, version_count: 2, modify_index: 2 }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      operationId: unregisterJob
+      summary: Remove a job and all its versions
+      description: |
+        Send no body. Check incoming references atomically with removal.
+        Any reference from any version of another job, including a non-default
+        version, blocks removal. Both version and modification counters
+        survive removal and continue on re-registration.
+
+        Phase 2 checks only the registry and can unregister a running job.
+        The MVP additionally requires confirmation that the job is stopped.
+      parameters:
+        - name: modify_index
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Counter' }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobNotFound' }
+        '409': { $ref: '#/components/responses/RemovalConflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/{job_id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: listVersions
+      summary: List versions by descending version number
+      responses:
+        '200':
+          description: Version summaries.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VersionSummary' }
+              example:
+                - { version: 2, label: null, registered_at: '2026-12-18T14:30:00Z', is_default: false }
+                - { version: 1, label: stable, registered_at: '2026-12-17T14:30:00Z', is_default: true }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/{job_id}/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Version'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: getVersion
+      summary: Inspect a version and its direct dependencies
+      responses:
+        '200':
+          description: Version metadata.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionDetail' }
+              example:
+                job_id: catalog-api
+                namespace: default
+                version: 2
+                label: null
+                registered_at: '2026-12-18T14:30:00Z'
+                is_default: false
+                dependencies: [{ job_id: postgres, version: 4 }]
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobOrVersionNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/{job_id}/versions/{version}/source:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Version'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: getVersionSource
+      summary: Read the original jobspec and unmasked inputs
+      description: |
+        Requires separate source access. Metadata access alone does not grant
+        this permission. The decoded jobspec reproduces the original HCL
+        byte for byte. All supplied variable values are returned unmasked.
+      responses:
+        '200':
+          description: Original inputs.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Source' }
+              example:
+                jobspec: |
+                  variable "replicas" { type = number }
+                  job "catalog-api" {
+                    type = "service"
+                    datacenters = ["dc1"]
+                    group "api" {
+                      count = var.replicas
+                      task "api" {
+                        driver = "docker"
+                        config { image = "example/catalog-api:1" }
+                      }
+                    }
+                  }
+                variables: { replicas: 2 }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobOrVersionNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/{job_id}/default:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Namespace'
+    put:
+      operationId: setDefaultVersion
+      summary: Select an existing version as the default
+      description: |
+        Selecting the current default with a current index succeeds without
+        advancing the index. Running jobs are unaffected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DefaultUpdate' }
+            example: { version: 2, modify_index: 3 }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobOrVersionNotFound' }
+        '409': { $ref: '#/components/responses/IndexConflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/{job_id}/versions/{version}/label:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Version'
+      - $ref: '#/components/parameters/Namespace'
+    put:
+      operationId: setVersionLabel
+      summary: Set a display label or clear it with null
+      description: |
+        Leaving the label unchanged with a current index succeeds without
+        advancing the index. Editing it leaves the default and pins untouched.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelUpdate' }
+            example: { label: null, modify_index: 3 }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobOrVersionNotFound' }
+        '409': { $ref: '#/components/responses/IndexConflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+components:
+  parameters:
+    Namespace:
+      name: namespace
+      in: query
+      schema:
+        $ref: '#/components/schemas/Namespace'
+        default: default
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/JobId' }
+    Version:
+      name: version
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Counter' }
+
+  headers:
+    NoStore:
+      required: true
+      schema: { type: string, enum: [no-store] }
+
+  schemas:
+    JobId:
+      type: string
+      minLength: 1
+    Namespace:
+      type: string
+      minLength: 1
+      not: { enum: ['*'] }
+    Counter:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    Label:
+      description: Display text containing a non-whitespace character, or null when unset.
+      type: [string, 'null']
+      pattern: '\S'
+    RegisteredAt:
+      type: string
+      format: date-time
+      pattern: 'Z$'
+    Jobspec:
+      type: string
+      minLength: 1
+      description: Original native Nomad HCL service jobspec.
+    Variables:
+      type: object
+      additionalProperties: true
+      description: JSON values of any type, subject to jobspec validation. Empty when none supplied.
+    Dependencies:
+      type: array
+      description: Exact direct pins in declaration order within this namespace. Order has no execution significance.
+      uniqueItems: true
+      items:
+        type: object
+        additionalProperties: false
+        required: [job_id, version]
+        properties:
+          job_id: { $ref: '#/components/schemas/JobId' }
+          version: { $ref: '#/components/schemas/Counter' }
+
+    Registration:
+      type: object
+      additionalProperties: false
+      required: [jobspec]
+      properties:
+        jobspec: { $ref: '#/components/schemas/Jobspec' }
+        variables:
+          $ref: '#/components/schemas/Variables'
+          default: {}
+        dependencies:
+          $ref: '#/components/schemas/Dependencies'
+          default: []
+        label:
+          $ref: '#/components/schemas/Label'
+          default: null
+        set_default:
+          type: boolean
+          default: false
+          description: Make this version the default. The first version always becomes the default.
+        modify_index: { $ref: '#/components/schemas/Counter' }
+
+    DefaultUpdate:
+      type: object
+      additionalProperties: false
+      required: [version, modify_index]
+      properties:
+        version: { $ref: '#/components/schemas/Counter' }
+        modify_index: { $ref: '#/components/schemas/Counter' }
+    LabelUpdate:
+      type: object
+      additionalProperties: false
+      required: [label, modify_index]
+      properties:
+        label: { $ref: '#/components/schemas/Label' }
+        modify_index: { $ref: '#/components/schemas/Counter' }
+
+    RegisteredVersion:
+      type: object
+      additionalProperties: false
+      required: [job_id, namespace, version]
+      properties:
+        job_id: { $ref: '#/components/schemas/JobId' }
+        namespace: { $ref: '#/components/schemas/Namespace' }
+        version: { $ref: '#/components/schemas/Counter' }
+    Job:
+      type: object
+      additionalProperties: false
+      required: [job_id, namespace, default_version, version_count, modify_index]
+      properties:
+        job_id: { $ref: '#/components/schemas/JobId' }
+        namespace: { $ref: '#/components/schemas/Namespace' }
+        default_version: { $ref: '#/components/schemas/Counter' }
+        version_count: { $ref: '#/components/schemas/Counter' }
+        modify_index: { $ref: '#/components/schemas/Counter' }
+    VersionSummary:
+      type: object
+      additionalProperties: false
+      required: [version, label, registered_at, is_default]
+      properties:
+        version: { $ref: '#/components/schemas/Counter' }
+        label: { $ref: '#/components/schemas/Label' }
+        registered_at: { $ref: '#/components/schemas/RegisteredAt' }
+        is_default: { type: boolean }
+    VersionDetail:
+      type: object
+      additionalProperties: false
+      required: [job_id, namespace, version, label, registered_at, is_default, dependencies]
+      properties:
+        job_id: { $ref: '#/components/schemas/JobId' }
+        namespace: { $ref: '#/components/schemas/Namespace' }
+        version: { $ref: '#/components/schemas/Counter' }
+        label: { $ref: '#/components/schemas/Label' }
+        registered_at: { $ref: '#/components/schemas/RegisteredAt' }
+        is_default: { type: boolean }
+        dependencies: { $ref: '#/components/schemas/Dependencies' }
+    Source:
+      type: object
+      additionalProperties: false
+      required: [jobspec, variables]
+      properties:
+        jobspec: { $ref: '#/components/schemas/Jobspec' }
+        variables: { $ref: '#/components/schemas/Variables' }
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable code for programmatic handling.
+        message:
+          type: string
+          minLength: 1
+          description: |
+            Human-readable diagnostic. Include a safe field path or HCL line
+            and column when available. Identify conflicting jobs and versions.
+            Never echo HCL, supplied variable values or raw parser output.
+
+  responses:
+    NoContent:
+      description: Operation succeeded.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+    InvalidRequest:
+      description: Malformed or invalid request.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [invalid_request] }
+          examples:
+            invalid_request:
+              value:
+                code: invalid_request
+                message: Remove the undeclared query parameter.
+    InvalidRegistration:
+      description: Invalid request, jobspec or dependency declarations.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [invalid_request, invalid_jobspec, invalid_dependencies] }
+          examples:
+            invalid_request:
+              value:
+                code: invalid_request
+                message: Remove the undeclared query parameter.
+            invalid_jobspec:
+              value:
+                code: invalid_jobspec
+                message: Expected a closing brace at line 12, column 3.
+            invalid_dependencies:
+              value:
+                code: invalid_dependencies
+                message: A dependency path leads back to the registering job.
+    JobNotFound:
+      description: Job absent from the requested namespace.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [job_not_found] }
+          examples:
+            job_not_found:
+              value:
+                code: job_not_found
+                message: Job not found in this namespace.
+    JobOrVersionNotFound:
+      description: Job or selected version absent.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [job_not_found, version_not_found] }
+          examples:
+            job_not_found:
+              value:
+                code: job_not_found
+                message: Job not found in this namespace.
+            version_not_found:
+              value:
+                code: version_not_found
+                message: The requested version does not exist.
+    IndexConflict:
+      description: The supplied job index is stale.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [modify_index_conflict] }
+          examples:
+            modify_index_conflict:
+              value:
+                code: modify_index_conflict
+                message: No job matches this index. Refresh the job before retrying.
+    RegistrationConflict:
+      description: Index mismatch, missing pin or incompatible dependency versions.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [modify_index_conflict, dependency_not_found, dependency_conflict] }
+          examples:
+            modify_index_conflict:
+              value:
+                code: modify_index_conflict
+                message: No job matches this index. Refresh the job before retrying.
+            dependency_not_found:
+              value:
+                code: dependency_not_found
+                message: Version 4 of postgres is not registered.
+            dependency_conflict:
+              value:
+                code: dependency_conflict
+                message: The dependency graph requires both versions 3 and 4 of postgres.
+    RemovalConflict:
+      description: Index mismatch or incoming reference.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [modify_index_conflict, job_referenced] }
+          examples:
+            modify_index_conflict:
+              value:
+                code: modify_index_conflict
+                message: No job matches this index. Refresh the job before retrying.
+            job_referenced:
+              value:
+                code: job_referenced
+                message: Version 2 of catalog-api still references this job.
+    UnsupportedMediaType:
+      description: Unsupported request media type.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [unsupported_media_type] }
+          examples:
+            unsupported_media_type:
+              value:
+                code: unsupported_media_type
+                message: Send application/json.
+    InternalError:
+      description: Unexpected server failure.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [internal_error] }
+          examples:
+            internal_error:
+              value:
+                code: internal_error
+                message: The registry could not complete the request.

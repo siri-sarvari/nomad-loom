@@ -1,8 +1,8 @@
 # HTTP API conventions
 
-The [OpenAPI contract](decisions/0011-openapi-contract.md) will define
-the wire format in `api/openapi.yaml`. Use JSON request bodies and return
-resources directly. Errors use the appropriate HTTP status, a stable
+The [OpenAPI contract](../../api/openapi.yaml) defines the wire format for
+[handwritten handlers](decisions/0011-openapi-contract.md). Use JSON request
+bodies and return resources directly. Errors use the appropriate HTTP status, a stable
 `code` and a human-readable `message`.
 
 ## Versioning
