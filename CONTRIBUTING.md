@@ -56,8 +56,11 @@ files. Run `gofmt -w` on those files and check again.
 
 ### Validate the registry API
 
-When changing the [OpenAPI contract](api/openapi.yaml), check the schema,
-references and examples from the repository root.
+Consult the [OpenAPI contract](api/openapi.yaml) before implementing or
+changing registry endpoints. Keep the contract and handlers synchronized.
+
+When changing the contract, check the schema, references and examples
+from the repository root.
 
 ```sh
 go run github.com/getkin/kin-openapi/cmd/validate@v0.154.0 --examples -- api/openapi.yaml
