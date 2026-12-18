@@ -20,7 +20,7 @@ func TestEvaluate(t *testing.T) {
 	t.Setenv("NOMAD_REGION", "environment")
 	const withDefault = `variable "target" { default = "public" }
 job "catalog" {
-  namespace = var.target
+  id = var.target
   type = "service"
   group "web" {
     task "app" { driver = "exec" }
@@ -45,8 +45,8 @@ job "label" {
 	}{
 		{"defaults", job(group), "", "catalog", "default"},
 		{"top level task", job(task), "{}", "catalog", "default"},
-		{"variable default", withDefault, "", "catalog", "public"},
-		{"supplied literal", withDefault, `{"target":"${literal}"}`, "catalog", "${literal}"},
+		{"variable default", withDefault, "", "public", "default"},
+		{"supplied literal", withDefault, `{"target":"${literal}"}`, "${literal}", "default"},
 		{"typed values", withObject, "\n\t" + `{"target":{"name":"api","regions":["west"],"size":0}}`, "api", "default"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -64,6 +64,17 @@ job "label" {
 				t.Error("evaluation modified its inputs")
 			}
 		})
+	}
+}
+
+func TestEvaluateNamespace(t *testing.T) {
+	e := nomad.NewEvaluator("west")
+	src := []byte("variable \"target\" { type = string }\n" + job("namespace = var.target\n"+group))
+	for _, name := range []string{"a", "West-2", strings.Repeat("x", 128)} {
+		got, err := e.Evaluate(src, []byte(`{"target":"`+name+`"}`))
+		if err != nil || got.Namespace != name {
+			t.Errorf("Evaluate() = (%+v, %v), want namespace %q", got, err, name)
+		}
 	}
 }
 
@@ -142,6 +153,11 @@ func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 		{"multi region", job("multiregion {}\n" + group), "", "multiregion"},
 		{"wildcard namespace", required, `{"target":"*"}`, "namespace"},
 		{"empty namespace", required, `{"target":""}`, "namespace"},
+		{"long namespace", required, `{"target":"` + strings.Repeat("x", 129) + `"}`, "namespace"},
+		{"namespace whitespace", required, `{"target":"west 2"}`, "namespace"},
+		{"namespace control", required, `{"target":"west\u0000"}`, "namespace"},
+		{"namespace non-ASCII", required, `{"target":"café"}`, "namespace"},
+		{"namespace underscore", required, `{"target":"synthetic-secret_"}`, "namespace"},
 		{"empty ID", job("id = \"\"\n" + group), "", "ID"},
 		{"invalid ID", job("id = \"synthetic-secret x\"\n" + group), "", "ID"},
 		{"empty name", job("name = \"\"\n" + group), "", "name"},

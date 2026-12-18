@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
@@ -75,8 +76,8 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 	if job.Namespace == nil {
 		job.Namespace = new(api.DefaultNamespace)
 	}
-	if *job.Namespace == "" || *job.Namespace == "*" {
-		return nil, errors.New("specify a nonempty job namespace other than the wildcard")
+	if err := validateNamespace(*job.Namespace); err != nil {
+		return nil, err
 	}
 	if err := validateService(job); err != nil {
 		return nil, err
@@ -116,6 +117,16 @@ func evaluationError(err error) error {
 	default:
 		return errors.New("job evaluation failed: check HCL blocks, arguments and expressions")
 	}
+}
+
+// Match Nomad's validNamespaceName without importing its server packages.
+var namespaceName = regexp.MustCompile(`^[a-zA-Z0-9-]{1,128}$`)
+
+func validateNamespace(name string) error {
+	if !namespaceName.MatchString(name) {
+		return errors.New("job namespace must contain 1 to 128 ASCII letters, digits or hyphens")
+	}
+	return nil
 }
 
 func validateService(job *api.Job) error {
