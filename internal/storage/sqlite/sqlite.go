@@ -4,6 +4,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"errors"
 	"fmt"
 	"net/url"
@@ -39,13 +40,13 @@ func Open(path string) (*Store, error) {
 		return nil, errors.New("invalid storage path")
 	}
 	// Escape the filename so it cannot override connection settings.
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "_txlock=immediate&_pragma=synchronous(FULL)"}
+	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "_txlock=immediate&_pragma=foreign_keys(ON)&_pragma=synchronous(FULL)"}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, errors.New("cannot open SQLite database")
 	}
 	db.SetMaxOpenConns(1)
-	if err := migrate(db); err != nil {
+	if err := initialize(db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -84,9 +85,15 @@ func (s *Store) Close() error {
 }
 
 // SQLite reserves application_id and user_version for the file owner.
-const applicationID = 0x4c4f4f4d // LOOM
+const (
+	applicationID = 0x4c4f4f4d // LOOM
+	schemaVersion = 2
+)
 
-func migrate(db *sql.DB) error {
+//go:embed schema.sql
+var schema string
+
+func initialize(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return errors.New("cannot open SQLite database for writing")
@@ -100,24 +107,27 @@ func migrate(db *sql.DB) error {
 	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return errors.New("cannot read SQLite schema version")
 	}
-	switch {
-	case id == 0 && version == 0:
-		var empty bool
-		if err := tx.QueryRow("SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&empty); err != nil || !empty {
-			return errors.New("expected an empty SQLite database")
+	if id == applicationID {
+		if version != schemaVersion {
+			return errors.New("unsupported SQLite schema version. Use a matching Loom build or a fresh storage.path")
 		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = 1", applicationID)); err != nil {
-			return errors.New("cannot initialize SQLite schema")
-		}
-	case id != applicationID:
-		return errors.New("unexpected SQLite application ID")
-	case version != 1:
-		return errors.New("unsupported SQLite schema version")
-	default:
 		return checkWrite(context.Background(), tx)
 	}
+	if id != 0 || version != 0 {
+		return errors.New("unexpected SQLite application ID")
+	}
+	var empty bool
+	if err := tx.QueryRow("SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&empty); err != nil || !empty {
+		return errors.New("expected an empty SQLite database")
+	}
+	if _, err := tx.Exec(schema); err != nil {
+		return errors.New("cannot create SQLite schema")
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = %d", applicationID, schemaVersion)); err != nil {
+		return errors.New("cannot identify SQLite database")
+	}
 	if err := tx.Commit(); err != nil {
-		return errors.New("cannot commit SQLite migration")
+		return errors.New("cannot commit SQLite initialization")
 	}
 	return nil
 }

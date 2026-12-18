@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ func TestRestartAndOfflineRestore(t *testing.T) {
 			t.Fatalf("value = %q, err = %v", value, err)
 		}
 		var version int
-		if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+		if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
 			t.Fatalf("schema version = %d, err = %v", version, err)
 		}
 		if err := s.Close(); err != nil {
@@ -66,7 +67,8 @@ func TestRestartAndOfflineRestore(t *testing.T) {
 func TestInitializationFailure(t *testing.T) {
 	for _, tt := range []struct{ name, setup, want string }{
 		{"unrelated database", "CREATE TABLE unrelated (id INTEGER)", "empty SQLite database"},
-		{"future version", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 2", "unsupported SQLite schema version"},
+		{"future version", fmt.Sprintf("PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = %d", schemaVersion+1), "unsupported SQLite schema version"},
+		{"Phase 1", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 1", "fresh storage.path"},
 		{"foreign ID", "PRAGMA application_id = 42", "unexpected SQLite application ID"},
 		{"invalid file", "", "cannot"},
 	} {

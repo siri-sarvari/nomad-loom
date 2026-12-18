@@ -6,12 +6,14 @@ import (
 	"errors"
 	"io"
 
+	"github.com/siri-sarvari/nomad-loom/internal/registry"
 	"github.com/siri-sarvari/nomad-loom/internal/storage/sqlite"
 )
 
 // Store exposes the storage operations required by the server.
 type Store interface {
 	io.Closer
+	registry.RegistrationStore
 	Ready(context.Context) bool
 }
 

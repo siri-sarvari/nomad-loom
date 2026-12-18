@@ -76,8 +76,10 @@ and see live progress updates for each job without refreshing the page.
 - Run one active Loom server with structured logging and separate
   liveness and readiness checks.
 - Keep definitions, dependency declarations, and defaults across Loom
-  crashes, restarts and upgrades with storage intact. A stopped job
-  remains registered even after Nomad removes its runtime record.
+  crashes, restarts and release upgrades with storage intact. The
+  [pre-MVP schema policy](../architecture/decisions/0012-pre-mvp-schema.md)
+  excludes upgrades between development schemas. A stopped job remains
+  registered even after Nomad removes its runtime record.
 - Treat Nomad as authoritative for runtime state. Refreshing status
   must leave workloads and registered definitions untouched.
 - Preserve the [storage boundary](../architecture/tech-stack.md#interfaces)
@@ -93,8 +95,8 @@ the last recoverable backup may be lost. Automatic failover is deferred.
 
 ### Server lifecycle
 
-Validate configuration, initialize logging, open storage and apply
-required migrations before initializing components and accepting requests.
+Validate configuration, initialize logging and open or initialize compatible
+storage before starting components and accepting requests.
 On a required startup failure, explain the error and exit with nonzero status.
 
 A Nomad outage must leave startup and independent registry operations

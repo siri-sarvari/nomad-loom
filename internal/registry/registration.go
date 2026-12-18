@@ -1,0 +1,83 @@
+package registry
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/siri-sarvari/nomad-loom/internal/nomad"
+)
+
+var (
+	ErrInvalidRegistration = errors.New("invalid registration")
+	ErrModifyIndexRequired = errors.New("modify index required")
+	ErrModifyIndexConflict = errors.New("modify index conflict")
+)
+
+// Dependency inherits the namespace of the evaluated job.
+type Dependency struct {
+	JobID   string
+	Version int64
+}
+
+type Registration struct {
+	Jobspec, Variables []byte
+	Label              *string
+	Dependencies       []Dependency
+	SetDefault         bool
+	ModifyIndex        *int64
+}
+
+// RegistrationStore validates pins and advances the job in the same
+// transaction that saves the evaluated registration.
+type RegistrationStore interface {
+	SaveRegistration(context.Context, JobKey, Registration) (JobState, error)
+}
+
+// Register evaluates the inputs locally before acquiring a storage write lock.
+func Register(ctx context.Context, evaluator *nomad.Evaluator, store RegistrationStore, r Registration) (Pin, error) {
+	if r.Label != nil && strings.TrimSpace(*r.Label) == "" {
+		return Pin{}, fmt.Errorf("%w: label cannot be blank", ErrInvalidRegistration)
+	}
+	if r.Variables == nil {
+		r.Variables = []byte("{}")
+	}
+	id, err := evaluator.Evaluate(r.Jobspec, r.Variables)
+	if err != nil {
+		return Pin{}, fmt.Errorf("%w: %w", ErrInvalidRegistration, err)
+	}
+	key := JobKey{Namespace: id.Namespace, JobID: id.JobID}
+	state, err := store.SaveRegistration(ctx, key, r)
+	if err != nil {
+		return Pin{}, err
+	}
+	return Pin{JobKey: key, Version: state.LastVersion}, nil
+}
+
+// JobState retains both counters when removal clears DefaultVersion.
+type JobState struct {
+	LastVersion, ModifyIndex, DefaultVersion int64
+}
+
+// Next computes the state after a registration against the locked job.
+func (s JobState) Next(r Registration) (JobState, error) {
+	exists := s.DefaultVersion != 0
+	if r.ModifyIndex != nil && (!exists || *r.ModifyIndex != s.ModifyIndex) {
+		return JobState{}, ErrModifyIndexConflict
+	}
+	if exists && r.SetDefault && r.ModifyIndex == nil {
+		return JobState{}, ErrModifyIndexRequired
+	}
+	// Both counters must remain representable by the API.
+	const maxCounter = 1<<53 - 1
+	if s.LastVersion >= maxCounter || s.ModifyIndex >= maxCounter {
+		return JobState{}, errors.New("job counter exhausted")
+	}
+	s.LastVersion++
+	s.ModifyIndex++
+	if !exists || r.SetDefault {
+		s.DefaultVersion = s.LastVersion
+	}
+	return s, nil
+}

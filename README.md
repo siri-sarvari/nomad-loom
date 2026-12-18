@@ -19,8 +19,8 @@ go build -o nomad-loom .
 ./nomad-loom
 ```
 
-Loom validates configuration, initializes logging, opens SQLite and applies
-migrations before starting server components. It prints `Nomad Loom` when
+Loom validates configuration, initializes logging and opens or creates the
+SQLite database before starting server components. It prints `Nomad Loom` when
 startup succeeds and stays in the foreground. Startup does not contact
 Nomad. If a required step fails, Loom reports the error on stderr, releases
 resources and exits with a nonzero status.
@@ -119,10 +119,16 @@ create `/var/lib/nomad-loom/` for the server account and set `storage.path`
 to `/var/lib/nomad-loom/nomad-loom.db`. The directory must already exist.
 Use one active server per database. SQLite URIs and `:memory:` are unsupported.
 
-Loom creates a missing database and applies migrations on startup.
-Check the path before restarting after storage loss, since a missing file
-starts an empty store. An inaccessible database, an unrelated schema or
-an unsupported schema version causes startup to fail with a nonzero exit.
+Loom initializes a missing or empty database on startup. Check the path
+after storage loss to avoid starting with an empty store. Protect the
+database and [backups](#backup-and-restore) because registered jobspecs
+and variable values are stored unmasked.
+
+During [pre-MVP development](docs/architecture/decisions/0012-pre-mvp-schema.md),
+Loom opens only its current SQLite schema. Startup fails on inaccessible,
+unrelated or incompatible databases, including Phase 1 stores. To start
+fresh, set `storage.path` to an unused filename in a writable directory.
+The original file remains available to a matching Loom build.
 
 ### Backup and restore
 
