@@ -17,3 +17,4 @@ a specific decision.
 | Jobspec evaluation and filesystem access | [0009 — Native evaluation](0009-jobspec-evaluation.md) |
 | Concurrent registry edits | [0010 — Job modification index](0010-job-modification-index.md) |
 | HTTP schema and verification | [0011 — OpenAPI contract](0011-openapi-contract.md) |
+| Development database compatibility | [0012 — Pre-MVP SQLite schema](0012-pre-mvp-schema.md) |

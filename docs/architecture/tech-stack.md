@@ -53,11 +53,17 @@ Concurrent writes must never leave a dangling reference.
 The [SQLite adapter](../../internal/storage/sqlite) uses `database/sql`
 with [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) to keep
 builds independent of cgo. It uses a single connection and an immediate
-transaction to check and migrate the database before startup completes.
-SQLite's [application_id and user_version pragmas](https://sqlite.org/pragma.html)
-identify Loom files and track the schema version without a separate
-migration dependency. See [storage configuration](../../README.md#sqlite-storage)
-and [backup and restore](../../README.md#backup-and-restore).
+transaction to initialize empty databases from the embedded
+[SQLite schema](../../internal/storage/sqlite/schema.sql). SQLite's
+[application_id and user_version pragmas](https://sqlite.org/pragma.html)
+identify Loom files and their schema version. During
+[pre-MVP development](decisions/0012-pre-mvp-schema.md), edit the schema
+in place and increment `schemaVersion` in the
+[adapter](../../internal/storage/sqlite/sqlite.go) whenever existing
+databases would become incompatible. Test fresh initialization, reopening
+and rejection of incompatible files with `go test ./internal/storage/...`.
+See [storage configuration](../../README.md#sqlite-storage) and
+[backup and restore](../../README.md#backup-and-restore).
 
 ### Availability and coordination
 

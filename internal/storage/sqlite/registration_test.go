@@ -21,16 +21,8 @@ func execSQL(t *testing.T, db *sql.DB, query string) {
 	}
 }
 
-func TestPhaseOneRegistrationAndReopen(t *testing.T) {
+func TestRegistrationAndReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "loom.db")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	execSQL(t, db, "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 1")
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
 	s := openStore(t, path)
 	e := nomad.NewEvaluator("global")
 	register := func(r registry.Registration) registry.Pin {
