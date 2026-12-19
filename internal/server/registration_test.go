@@ -58,7 +58,7 @@ func setupRegistration(t *testing.T, evaluator registry.JobEvaluator) (contract,
 func registrationStore(t *testing.T) (storage.Store, *sql.Conn) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "loom.db")
-	store, err := storage.Open("sqlite", path)
+	store, err := storage.Open("sqlite", path, "global")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ func TestRegistration(t *testing.T) {
 		t.Run(backend, func(t *testing.T) {
 			open := func(t *testing.T) storage.Store {
 				t.Helper()
-				s, err := storage.Open(backend, filepath.Join(t.TempDir(), "loom.db"))
+				s, err := storage.Open(backend, filepath.Join(t.TempDir(), "loom.db"), "global")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -107,7 +107,7 @@ func checkVersions(t *testing.T, s storage.Store) {
 
 func checkReopen(t *testing.T, backend string) {
 	path := filepath.Join(t.TempDir(), "loom.db")
-	s, err := storage.Open(backend, path)
+	s, err := storage.Open(backend, path, "global")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func checkReopen(t *testing.T, backend string) {
 		t.Fatal(err)
 	}
 
-	s, err = storage.Open(backend, path)
+	s, err = storage.Open(backend, path, "global")
 	if err != nil {
 		t.Fatal(err)
 	}

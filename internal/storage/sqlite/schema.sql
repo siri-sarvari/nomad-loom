@@ -1,3 +1,8 @@
+CREATE TABLE installation (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	nomad_region TEXT NOT NULL CHECK (nomad_region <> '')
+) STRICT;
+
 -- A NULL default marks a removed job. Keep its counters for re-registration.
 CREATE TABLE jobs (
 	namespace TEXT NOT NULL,

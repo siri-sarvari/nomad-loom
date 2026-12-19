@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,7 +17,15 @@ import (
 )
 
 func TestRegistryRestart(t *testing.T) {
-	configureTestHTTP(t)
+	t.Chdir(t.TempDir())
+	setRegion := func(region string) {
+		t.Helper()
+		cfg := fmt.Sprintf("http { port = 0 }\nnomad { region = %q }", region)
+		if err := os.WriteFile("nomad-loom.hcl", []byte(cfg), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setRegion("east")
 	base, shutdown := startTestHTTP(t)
 	client := http.Client{Timeout: 2 * time.Second}
 	request := func(method, path, body string, status int, result any) {
@@ -119,6 +129,15 @@ func TestRegistryRestart(t *testing.T) {
 
 	before := readRegistry()
 	shutdown()
+
+	setRegion("west")
+	var stdout, stderr bytes.Buffer
+	if code := runUntilStarted(t, nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 ||
+		!strings.Contains(stderr.String(), "nomad.region differs from the database region") {
+		t.Fatalf("region mismatch: exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+
+	setRegion("east")
 	base, _ = startTestHTTP(t)
 	after := readRegistry()
 	if !reflect.DeepEqual(before, after) {

@@ -86,8 +86,9 @@ go test . -run '^TestRegistryRestart$' -count=1 -v
 
 The test starts Loom on a loopback port with a temporary SQLite database.
 It pins Catalog API v1 to Database v1, registers Database v2, selects it
-as the default and edits its label. After restarting Loom with the same
-database, it compares the job and version listings, modification indexes,
+as the default and edits its label. It verifies that switching from
+`east` to `west` prevents startup. After restarting in `east` with the
+same database, it compares the job and version listings, modification indexes,
 defaults, labels, dependencies, original HCL and supplied variables over HTTP.
 
 Catalog API v2 becomes the default without a dependency. The test checks

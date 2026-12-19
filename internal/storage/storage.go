@@ -19,10 +19,10 @@ type Store interface {
 	Ready(context.Context) bool
 }
 
-func Open(backend, path string) (Store, error) {
+func Open(backend, path, region string) (Store, error) {
 	switch backend {
 	case "sqlite":
-		store, err := sqlite.Open(path)
+		store, err := sqlite.Open(path, region)
 		if err != nil {
 			return nil, err
 		}

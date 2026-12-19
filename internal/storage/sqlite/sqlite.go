@@ -21,7 +21,7 @@ type Store struct {
 }
 
 // Open initializes a local file. Only static errors cross the adapter boundary.
-func Open(path string) (*Store, error) {
+func Open(path, region string) (*Store, error) {
 	// Resolve the existing directory before cleaning ".." components.
 	// The database itself may not exist yet.
 	dir, name := filepath.Split(path)
@@ -46,7 +46,7 @@ func Open(path string) (*Store, error) {
 		return nil, errors.New("cannot open SQLite database")
 	}
 	db.SetMaxOpenConns(1)
-	if err := initialize(db); err != nil {
+	if err := initialize(db, region); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -87,13 +87,13 @@ func (s *Store) Close() error {
 // SQLite reserves application_id and user_version for the file owner.
 const (
 	applicationID = 0x4c4f4f4d // LOOM
-	schemaVersion = 2
+	schemaVersion = 3
 )
 
 //go:embed schema.sql
 var schema string
 
-func initialize(db *sql.DB) error {
+func initialize(db *sql.DB, region string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return errors.New("cannot open SQLite database for writing")
@@ -111,6 +111,13 @@ func initialize(db *sql.DB) error {
 		if version != schemaVersion {
 			return errors.New("unsupported SQLite schema version. Use a matching Loom build or a fresh storage.path")
 		}
+		var storedRegion string
+		if err := tx.QueryRow("SELECT nomad_region FROM installation WHERE id = 1").Scan(&storedRegion); err != nil {
+			return errors.New("cannot read the database Nomad region")
+		}
+		if storedRegion != region {
+			return errors.New("nomad.region differs from the database region. Restore the original region or use a fresh storage.path")
+		}
 		return checkWrite(context.Background(), tx)
 	}
 	if id != 0 || version != 0 {
@@ -122,6 +129,9 @@ func initialize(db *sql.DB) error {
 	}
 	if _, err := tx.Exec(schema); err != nil {
 		return errors.New("cannot create SQLite schema")
+	}
+	if _, err := tx.Exec("INSERT INTO installation (id, nomad_region) VALUES (1, ?)", region); err != nil {
+		return errors.New("cannot store the database Nomad region")
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = %d", applicationID, schemaVersion)); err != nil {
 		return errors.New("cannot identify SQLite database")

@@ -63,7 +63,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	logger := newLogger(stderr, cfg)
 	logger.Debug("logging initialized", "format", cfg.Logging.Format, "threshold", cfg.Logging.Level.String())
 	logger.Info("server configuration validated")
-	store, err := storage.Open(cfg.Storage.Backend, cfg.Storage.Path)
+	store, err := storage.Open(cfg.Storage.Backend, cfg.Storage.Path, cfg.Nomad.Region)
 	if err != nil {
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
 		return 1
