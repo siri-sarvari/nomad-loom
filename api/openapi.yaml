@@ -52,6 +52,10 @@ paths:
         Multiple paths may require the same pin. Different versions of one
         job anywhere in the graph give 409 dependency_conflict. A missing
         pin gives 409 dependency_not_found.
+
+        When a registration violates multiple validation rules, Loom may
+        return any applicable validation error. Clients should correct
+        the reported error before retrying.
       requestBody:
         required: true
         content:
