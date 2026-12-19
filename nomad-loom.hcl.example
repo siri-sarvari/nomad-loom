@@ -2,11 +2,11 @@
 # All blocks and attributes are optional. Omitted settings use the defaults
 # shown here. Each block can appear once, without labels. Loom rejects
 # unknown or duplicate settings. Values must evaluate to strings except
-# for the numeric HTTP port. Explicit null values are invalid.
+# for the HTTP port and evaluation count. Explicit null values are invalid.
 
 http {
   # Use an IPv4 or IPv6 address without brackets or a zone. Keep the listener
-  # local unless access is restricted. Health checks use unauthenticated HTTP.
+  # local unless access is restricted. Registration and health checks are unauthenticated.
   address = "127.0.0.1"
 
   # Whole number from 0 to 65535. Use 0 for an OS-assigned port.
@@ -30,6 +30,20 @@ nomad {
   # Set one region for all jobs. Use a nonempty name without whitespace
   # or control characters. Jobs that omit their region inherit this value.
   region = "global"
+}
+
+registry {
+  # Positive whole number of concurrent jobspec evaluations per server.
+  # Timed-out evaluations keep their slots until they finish.
+  max_concurrent_evaluations = 4
+
+  # Entire JSON request body. Use a positive whole number with B, KiB or MiB.
+  max_registration_body_size = "1MiB"
+
+  # Positive Go duration up to 13s, leaving at least 2s for the response
+  # before the fixed 15s HTTP write timeout.
+  # Includes reading the request, evaluating HCL and saving the version.
+  registration_timeout = "10s"
 }
 
 storage {

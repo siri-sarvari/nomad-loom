@@ -12,12 +12,33 @@ import (
 func (s *Store) SaveRegistration(ctx context.Context, key registry.JobKey, r registry.Registration) (registry.JobState, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		if expired := registry.CheckDeadline(ctx); expired != nil {
+			return registry.JobState{}, expired
+		}
 		return registry.JobState{}, errors.New("cannot begin registration")
 	}
 	defer tx.Rollback()
 
+	next, err := insertRegistration(ctx, tx, key, r)
+	if expired := registry.CheckDeadline(ctx); expired != nil {
+		return registry.JobState{}, expired
+	}
+	if err != nil {
+		return registry.JobState{}, err
+	}
+	// Once commit starts its outcome takes precedence over a later timeout.
+	if err := tx.Commit(); err != nil {
+		if ctx.Err() != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, sql.ErrTxDone)) {
+			return registry.JobState{}, ctx.Err()
+		}
+		return registry.JobState{}, errors.New("cannot commit registration")
+	}
+	return next, nil
+}
+
+func insertRegistration(ctx context.Context, tx *sql.Tx, key registry.JobKey, r registry.Registration) (registry.JobState, error) {
 	var current registry.JobState
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 		SELECT last_version, modify_index, coalesce(default_version, 0)
 		FROM jobs WHERE namespace = ? AND job_id = ?`, key.Namespace, key.JobID).
 		Scan(&current.LastVersion, &current.ModifyIndex, &current.DefaultVersion)
@@ -60,9 +81,6 @@ func (s *Store) SaveRegistration(ctx context.Context, key registry.JobKey, r reg
 		if err != nil {
 			return registry.JobState{}, errors.New("cannot save job dependency")
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return registry.JobState{}, errors.New("cannot commit registration")
 	}
 	return next, nil
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
+	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 	"github.com/siri-sarvari/nomad-loom/internal/server"
 	"github.com/siri-sarvari/nomad-loom/internal/storage"
 )
@@ -69,7 +70,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	httpServer := server.NewHTTP(cfg.HTTP.Address, cfg.HTTP.Port, store.Ready, cancel, logger)
+	register := server.NewRegistrationHandler(cfg.Registry, nomad.NewEvaluator(cfg.Nomad.Region), store)
+	httpServer := server.NewHTTP(cfg.HTTP, store.Ready, register, cancel, logger)
 	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
 }
 

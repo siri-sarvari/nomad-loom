@@ -6,7 +6,8 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The server runs
-locally with SQLite and HTTP health checks. Job operations are still planned.
+locally with SQLite, HTTP health checks and job registration. Starting and
+stopping workloads are still planned.
 
 ## Run locally
 
@@ -61,8 +62,41 @@ the one-second timeout can cause a 503. The next request checks again.
 During shutdown the listener closes, so new connections may fail before
 receiving a response.
 
-The listener uses plain HTTP without authentication. Keep the loopback
-default unless access is restricted by other means.
+### Register a job
+
+**Keep the plain HTTP listener on loopback and restrict access to trusted
+users.** There is no authentication. Anyone who can reach the listener can
+write versions and run HCL evaluation inside the server process. The database
+stores original source and variable values in plaintext.
+
+With the server running, register a local service definition from another
+terminal. Registration never contacts Nomad or starts the job.
+
+```sh
+curl -i -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/jobs \
+  --data '{"jobspec":"job \"catalog\" {\n  task \"api\" { driver = \"docker\" }\n}"}'
+```
+
+On an empty registry, expect HTTP 201 and
+`{"job_id":"catalog","namespace":"default","version":1}`. Repeating the
+request creates another version and preserves the first default. The
+`Location` header identifies the version. Read endpoints are still planned.
+
+By default Loom accepts up to 1 MiB of JSON, evaluates up to four jobspecs
+at once and allows 10 seconds for registration. These responses leave the
+registry unchanged.
+
+| Response | What to do |
+| --- | --- |
+| 413 `request_too_large` | Reduce the request body or check the configured limit. |
+| 503 `evaluation_busy` | Retry when an evaluation slot is free. |
+| 503 `registration_timeout` | Check the jobspec and storage latency before retrying. |
+
+**A lost response leaves the outcome uncertain.** If the connection closes
+or the client times out, Loom may already have saved the version. Verify
+the registry state before retrying. Repeating an unconditional registration
+can create another version. See the [registration fields](docs/architecture/api-conventions.md#registration)
+and [OpenAPI contract](api/openapi.yaml) for details.
 
 ### Server configuration
 
@@ -89,6 +123,22 @@ It defaults to `global`, so existing configurations remain valid. Local
 validation uses this region when a jobspec omits it and rejects jobs that
 target another region or multiple regions. Startup requires no Nomad
 connection.
+
+The optional `registry` block controls registration limits.
+
+| Setting | Default | Accepted values |
+| --- | --- | --- |
+| `max_concurrent_evaluations` | 4 | Positive whole number of evaluations per server |
+| `max_registration_body_size` | `"1MiB"` | Positive whole number followed by `B`, `KiB` or `MiB` |
+| `registration_timeout` | `"10s"` | Positive Go duration up to and including `13s` |
+
+Loom reserves at least two seconds for the response before the fixed
+15-second HTTP write timeout. The registration timer starts at handler entry
+and includes evaluation and storage. The listener also limits request reads
+to five seconds. An expired evaluation retains its slot until it finishes.
+Loom discards its result and waits for outstanding evaluations during
+shutdown. If a database commit has already started, Loom waits for its
+outcome and reports success if it committed and the connection is writable.
 
 ### Shutdown timing
 

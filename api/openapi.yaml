@@ -30,6 +30,16 @@ paths:
         Derive job ID and namespace from evaluation. An omitted namespace
         resolves to default. No query parameters are allowed.
 
+        Configurable server defaults are 1 MiB (1048576 bytes) for the
+        full JSON body, four concurrent evaluations and 10 seconds for
+        registration including reading, evaluation and storage. Oversized
+        bodies give 413 request_too_large. Full evaluation capacity gives
+        503 evaluation_busy without queuing. Expiry before commit gives
+        503 registration_timeout. These rejections leave the registry unchanged.
+        An evaluation keeps its slot until it finishes. A commit already in
+        progress can succeed after the deadline. A lost response leaves the
+        outcome uncertain. Retrying may create another version.
+
         Even identical inputs get the next version number. The first
         registration establishes the default. Later registrations preserve
         it unless set_default is true. For an existing job, changing
@@ -42,6 +52,10 @@ paths:
         Multiple paths may require the same pin. Different versions of one
         job anywhere in the graph give 409 dependency_conflict. A missing
         pin gives 409 dependency_not_found.
+
+        When a registration violates multiple validation rules, Loom may
+        return any applicable validation error. Clients should correct
+        the reported error before retrying.
       requestBody:
         required: true
         content:
@@ -79,8 +93,10 @@ paths:
               example: { job_id: catalog-api, namespace: default, version: 2 }
         '400': { $ref: '#/components/responses/InvalidRegistration' }
         '409': { $ref: '#/components/responses/RegistrationConflict' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/RegistrationUnavailable' }
     get:
       operationId: listJobs
       summary: List all jobs in a namespace alphabetically by job ID without pagination
@@ -588,6 +604,34 @@ components:
               value:
                 code: job_referenced
                 message: Version 2 of catalog-api still references this job.
+    RequestTooLarge:
+      description: Registration body exceeds the configured limit.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [request_too_large] }
+          example: { code: request_too_large, message: Registration body exceeds the configured limit. }
+    RegistrationUnavailable:
+      description: Evaluation capacity exhausted or registration timed out before commit.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [evaluation_busy, registration_timeout] }
+          examples:
+            evaluation_busy:
+              value: { code: evaluation_busy, message: All evaluation slots are busy. Retry later. }
+            registration_timeout:
+              value: { code: registration_timeout, message: Registration timed out before commit. }
     UnsupportedMediaType:
       description: Unsupported request media type.
       headers:

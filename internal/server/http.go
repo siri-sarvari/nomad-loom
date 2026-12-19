@@ -11,14 +11,17 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/siri-sarvari/nomad-loom/internal/config"
 )
 
-// HTTP serves health checks during the server lifecycle.
+// HTTP serves registry requests and health checks during the server lifecycle.
 type HTTP struct {
 	srv                   http.Server
 	cancel                context.CancelFunc
 	logger                *slog.Logger
 	ready                 func(context.Context) bool
+	register              *RegistrationHandler
 	served                chan error
 	drained               chan struct{}
 	connections           sync.WaitGroup
@@ -26,9 +29,10 @@ type HTTP struct {
 }
 
 // NewHTTP requests process shutdown via cancel if serving fails.
-func NewHTTP(address string, port int, ready func(context.Context) bool, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
-	h := &HTTP{ready: ready, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
-	h.srv.Addr = net.JoinHostPort(address, strconv.Itoa(port))
+func NewHTTP(cfg config.HTTP, ready func(context.Context) bool, register *RegistrationHandler, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
+	h := &HTTP{register: register, ready: ready, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
+	h.srv.Addr = net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port))
+	h.srv.WriteTimeout = cfg.WriteTimeout
 	return h
 }
 
@@ -40,10 +44,9 @@ func (h *HTTP) Start(startup, work context.Context) error {
 		return err
 	}
 	h.srv.Addr = ln.Addr().String()
-	h.srv.Handler = healthHandler(startup, h.ready)
+	h.srv.Handler = routes(startup, h.ready, h.register)
 	h.srv.BaseContext = func(net.Listener) context.Context { return work }
 	h.srv.ReadTimeout = 5 * time.Second
-	h.srv.WriteTimeout = 5 * time.Second
 	h.srv.IdleTimeout = 30 * time.Second
 	// net/http diagnostics can include raw client data.
 	h.srv.ErrorLog = log.New(io.Discard, "", 0)
@@ -83,11 +86,14 @@ func (h *HTTP) Close() error {
 	err := h.srv.Close()
 	<-h.drained
 	h.connections.Wait()
+	// No handler can start another evaluation once all connections have closed.
+	h.register.workers.Wait()
 	return errors.Join(h.serveErr, h.shutdownErr, err)
 }
 
-func healthHandler(lifetime context.Context, ready func(context.Context) bool) http.Handler {
+func routes(lifetime context.Context, ready func(context.Context) bool, register http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("POST /v1/jobs", register)
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)

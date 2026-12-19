@@ -31,6 +31,8 @@ func TestExampleConfig(t *testing.T) {
 		raw.Logging == nil || raw.Logging.Format == nil || raw.Logging.Level == nil ||
 		raw.Nomad == nil || raw.Nomad.Region == nil ||
 		raw.Storage == nil || raw.Storage.Backend == nil || raw.Storage.Path == nil ||
+		raw.Registry == nil || raw.Registry.MaxConcurrentEvaluations == nil ||
+		raw.Registry.MaxRegistrationBodySize == nil || raw.Registry.RegistrationTimeout == nil ||
 		raw.DrainTimeout == nil {
 		t.Fatal("example must explicitly set all defaults")
 	}
@@ -46,7 +48,8 @@ func TestExampleConfig(t *testing.T) {
 
 func expectedDefaults() Config {
 	return Config{
-		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080},
+		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080, WriteTimeout: 15 * time.Second},
+		Registry:     Registry{MaxConcurrentEvaluations: 4, MaxRegistrationBodySize: 1 << 20, RegistrationTimeout: 10 * time.Second},
 		Logging:      Logging{Format: "json", Level: slog.LevelInfo},
 		Nomad:        Nomad{Region: "global"},
 		Storage:      Storage{Backend: "sqlite", Path: "nomad-loom.db"},
@@ -141,7 +144,8 @@ func TestUnreadableFile(t *testing.T) {
 func TestSettings(t *testing.T) {
 	defaults := expectedDefaults()
 	custom := Config{
-		HTTP:         HTTP{Address: "::1", Port: 65535},
+		HTTP:         HTTP{Address: "::1", Port: 65535, WriteTimeout: 15 * time.Second},
+		Registry:     Registry{MaxConcurrentEvaluations: 2, MaxRegistrationBodySize: 2048, RegistrationTimeout: 13 * time.Second},
 		Logging:      Logging{Format: "text", Level: slog.LevelDebug},
 		Nomad:        Nomad{Region: "west-1"},
 		Storage:      Storage{Backend: "sqlite", Path: "data/loom.db"},
@@ -159,6 +163,8 @@ func TestSettings(t *testing.T) {
 	}{
 		{"http {}\nlogging {}\nstorage {}", defaults},
 		{"nomad {}", defaults},
+		{"registry {}", defaults},
+		{`registry { max_registration_body_size = "1048576B" }`, defaults},
 		{`logging { level = "INFO" }`, defaults},
 		{`http { port = 0 }`, ephemeral},
 		{`logging { level = "WARN" }`, warn},
@@ -172,6 +178,11 @@ logging {
   level = "debug"
 }
 nomad { region = "west-1" }
+registry {
+ max_concurrent_evaluations = 2
+ max_registration_body_size = "2KiB"
+ registration_timeout = "13s"
+}
 storage { path = true ? "data/loom.db" : "other.db" }
 drain_timeout = "500ms"`, custom},
 	} {
@@ -207,6 +218,21 @@ func TestInvalidSettings(t *testing.T) {
 		{`http { address = "synthetic-secret" }`, "http.address"},
 		{`http { address = "fe80::1%eth0" }`, "http.address"},
 		{`http { address = null }`, "http.address must be a string"},
+		{`http { write_timeout = "20s" }`, "Unsupported argument"},
+		{"registry {}\nregistry {}", "Duplicate registry block"},
+		{`registry { max_concurrent_evaluations = 0 }`, "registry.max_concurrent_evaluations"},
+		{`registry { max_concurrent_evaluations = 1.5 }`, "registry.max_concurrent_evaluations"},
+		{`registry { max_concurrent_evaluations = "4" }`, "registry.max_concurrent_evaluations"},
+		{`registry { max_concurrent_evaluations = 1e99 }`, "registry.max_concurrent_evaluations"},
+		{`registry { max_registration_body_size = "0B" }`, "registry.max_registration_body_size"},
+		{`registry { max_registration_body_size = "8796093022208MiB" }`, "registry.max_registration_body_size"},
+		{`registry { max_registration_body_size = "synthetic-secret" }`, "registry.max_registration_body_size"},
+		{`registry { max_registration_body_size = null }`, "registry.max_registration_body_size"},
+		{`registry { registration_timeout = "0s" }`, "registry.registration_timeout"},
+		{`registry { registration_timeout = "13.000000001s" }`, "at most 13s"},
+		{`registry { registration_timeout = "15s" }`, "HTTP write timeout"},
+		{`registry { registration_timeout = "30s" }`, "HTTP write timeout"},
+		{`registry { registration_timeout = "synthetic-secret" }`, "registry.registration_timeout"},
 		{`http { port = -1 }`, "http.port"},
 		{`http { port = 65536 }`, "http.port"},
 		{`http { port = 1e99 }`, "http.port"},
