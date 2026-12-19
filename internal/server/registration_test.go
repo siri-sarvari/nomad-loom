@@ -186,10 +186,13 @@ job "catalog" {
   id = var.target
   task "server" { driver = "docker" }
 }`
+	body := func(id string) string {
+		return fmt.Sprintf(`{"jobspec":%q,"variables":{"target":%q}}`, spec, id)
+	}
+	c.check(t, post(body("catalog.api")), true, 201)
 	for _, id := range []string{".", "..", "..."} {
 		t.Run(id, func(t *testing.T) {
-			body := fmt.Sprintf(`{"jobspec":%q,"variables":{"target":%q}}`, spec, id)
-			c.reject(t, db, post(body), true, 400, "invalid_jobspec")
+			c.reject(t, db, post(body(id)), true, 400, "invalid_jobspec")
 		})
 	}
 }
