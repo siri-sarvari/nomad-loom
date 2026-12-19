@@ -226,8 +226,9 @@ paths:
       operationId: getVersionSource
       summary: Read the original jobspec and unmasked inputs
       description: |
-        Requires separate source access. Metadata access alone does not grant
-        this permission. The decoded jobspec reproduces the original HCL
+        Anyone who can reach the server can currently read source and
+        unmasked variables. The MVP requires separate source permission
+        beyond metadata access. The decoded jobspec reproduces the original HCL
         byte for byte. All supplied variable values are returned unmasked.
       responses:
         '200':

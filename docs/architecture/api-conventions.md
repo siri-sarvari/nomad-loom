@@ -11,7 +11,8 @@ Loom versions its business API by major version in the URL path, starting
 with `/v1`. API versions are independent of Loom software releases.
 
 Keep backward-compatible additions under the current prefix. Breaking
-changes require a new major prefix, such as `/v2`.
+changes to a released API contract require a new major prefix, such as
+`/v2`.
 
 The [health endpoints](../../README.md#health-checks) remain unversioned
 at `/health/live` and `/health/ready`.
@@ -32,10 +33,12 @@ List jobs alphabetically by ID. Job metadata includes `job_id`, `namespace`,
 
 List versions newest first by number. Each summary contains `version`,
 `label`, `registered_at` and `is_default`. Version detail adds the job ID,
-namespace and direct dependencies. Only the separately authorized
-`/source` endpoint returns the original `jobspec` and all supplied
-`variables` without masking. Validation errors may name the affected
-field but must never echo jobspec content or supplied values.
+namespace and direct dependencies. Only the `/source` endpoint returns
+the original `jobspec` and all supplied `variables` without masking.
+The [MVP](../product/mvp.md) requires separate permission to read source.
+See the [OpenAPI contract](../../api/openapi.yaml) for current enforcement.
+Validation errors may name the affected field but must never echo
+jobspec content or supplied values.
 
 ## Namespaces
 
