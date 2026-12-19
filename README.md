@@ -18,9 +18,7 @@ be able to select the registered job and start it again without tracking
 down a `.nomad` file, asking for a new release, or making a Git commit.
 
 Loom keeps the job definitions and coordinates operator requests. **Nomad
-runs the workloads and is the source of truth for runtime state.** If
-someone stops a job directly in Nomad, refreshing its status in Loom
-should show that it stopped and leave it stopped.
+runs the workloads and is the source of truth for runtime state.**
 
 ## Example use case
 
