@@ -80,6 +80,27 @@ and [job model](docs/product/job-model.md) too. Schema validation alone
 cannot check registry state or prove that handlers reject undeclared query
 parameters.
 
+### Reproduce the registry restart workflow
+
+From the repository root, run the [integration test](registry_restart_test.go)
+without starting Loom or Nomad first.
+
+```sh
+go test . -run '^TestRegistryRestart$' -count=1 -v
+```
+
+The test starts Loom on a loopback port with a temporary SQLite database.
+It pins Catalog API v1 to Database v1, registers Database v2, selects it
+as the default and edits its label. After restarting Loom with the same
+database, it compares the job and version listings, modification indexes,
+defaults, labels, dependencies, original HCL and supplied variables over HTTP.
+
+Catalog API v2 becomes the default without a dependency. The test checks
+that v1 still blocks Database removal, removes Catalog API followed by
+Database, then re-registers Database and checks both counters advance.
+The coverage and race checks in [CI](.github/workflows/ci.yml) both run
+this test.
+
 ### Inspect test coverage
 
 The GitHub Actions job summary reports statement coverage by package

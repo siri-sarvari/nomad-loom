@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -309,47 +310,60 @@ http { port = 0 }`), 0600); err != nil {
 	})
 }
 
-func TestHTTPRestart(t *testing.T) {
+func configureTestHTTP(t *testing.T) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("nomad-loom.hcl", []byte("http { port = 0 }"), 0600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func startTestHTTP(t *testing.T) (string, func()) {
+	t.Helper()
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+
+	started := make(chan struct{})
+	done := make(chan int, 1)
+	var logs strings.Builder
+	go func() {
+		done <- run(ctx, nil, bannerWriter{io.Discard, func() { close(started) }}, &logs)
+	}()
+	select {
+	case <-started:
+	case code := <-done:
+		stop()
+		t.Fatalf("exit %d before startup: %s", code, logs.String())
+	case <-ctx.Done():
+		stop()
+		t.Fatal("startup timeout")
+	}
+	shutdown := sync.OnceFunc(func() {
+		stop()
+		if code := <-done; code != 0 {
+			t.Errorf("shutdown exit %d: %s", code, logs.String())
+		}
+		if strings.Contains(logs.String(), "private-marker") {
+			t.Error("registration inputs leaked into server log")
+		}
+	})
+	t.Cleanup(shutdown)
+	var record struct {
+		Port int `json:"http_port"`
+	}
+	dec := json.NewDecoder(strings.NewReader(logs.String()))
+	for dec.More() {
+		if err := dec.Decode(&record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d", record.Port), shutdown
+}
+
+func TestHTTPRestart(t *testing.T) {
+	configureTestHTTP(t)
 	for i := range 2 {
 		t.Run(fmt.Sprintf("start-%d", i), func(t *testing.T) {
-			ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
-			defer stop()
-			started := make(chan struct{})
-			done := make(chan int, 1)
-			var logs strings.Builder
-			go func() {
-				done <- run(ctx, nil, bannerWriter{io.Discard, func() { close(started) }}, &logs)
-			}()
-			select {
-			case <-started:
-			case code := <-done:
-				t.Fatalf("exit %d before startup: %s", code, logs.String())
-			case <-ctx.Done():
-				t.Fatal("startup timeout")
-			}
-			defer func() {
-				stop()
-				if code := <-done; code != 0 {
-					t.Errorf("shutdown exit %d: %s", code, logs.String())
-				}
-				if strings.Contains(logs.String(), "private-marker") {
-					t.Error("registration inputs leaked into server log")
-				}
-			}()
-			var record struct {
-				Port int `json:"http_port"`
-			}
-			dec := json.NewDecoder(strings.NewReader(logs.String()))
-			for dec.More() {
-				if err := dec.Decode(&record); err != nil {
-					t.Fatal(err)
-				}
-			}
-			base := fmt.Sprintf("http://127.0.0.1:%d", record.Port)
+			base, _ := startTestHTTP(t)
 			client := http.Client{Timeout: 2 * time.Second}
 			check := func(path string, want int) {
 				t.Helper()
