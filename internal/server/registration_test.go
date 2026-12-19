@@ -179,6 +179,21 @@ func TestCounterPrecision(t *testing.T) {
 	}
 }
 
+func TestRejectDotOnlyJobIDs(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	const spec = `variable "target" { type = string }
+job "catalog" {
+  id = var.target
+  task "server" { driver = "docker" }
+}`
+	for _, id := range []string{".", "..", "..."} {
+		t.Run(id, func(t *testing.T) {
+			body := fmt.Sprintf(`{"jobspec":%q,"variables":{"target":%q}}`, spec, id)
+			c.reject(t, db, post(body), true, 400, "invalid_jobspec")
+		})
+	}
+}
+
 func TestRegistrationLocation(t *testing.T) {
 	c, _ := setupRegistration(t, nomad.NewEvaluator("global"))
 	body := strings.Replace(databaseBody, `database\" {`, `a/b?#\" {\n namespace = \"team\"`, 1)

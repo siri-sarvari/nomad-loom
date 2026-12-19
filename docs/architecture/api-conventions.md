@@ -25,8 +25,12 @@ each version by its integer ID, for example `/v1/jobs/catalog-api/versions/3`.
 Encode each job ID as a single URL path segment. Split the escaped path
 before decoding each segment once. For example, `/v1/jobs/a%2Fversions`
 inspects the job `a/versions`, while `/v1/jobs/a/versions` lists versions
-of `a`. Encode IDs consisting solely of `.` or `..` as `%2E` or `%2E%2E`
-to avoid path normalization.
+of `a`.
+
+Browsers can normalize `.` and `..` path segments even when percent-encoded.
+Loom rejects registration when the evaluated job ID is exactly `.` or `..`
+and also excludes `...` for compatibility. These requests return
+`400 invalid_jobspec` and leave the registry unchanged.
 
 List jobs alphabetically by ID. Job metadata includes `job_id`, `namespace`,
 `default_version`, `version_count` and `modify_index`.

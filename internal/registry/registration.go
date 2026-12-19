@@ -78,6 +78,10 @@ func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationSto
 	if err != nil {
 		return Pin{}, fmt.Errorf("%w: %w", ErrInvalidRegistration, err)
 	}
+	switch id.JobID {
+	case ".", "..", "...":
+		return Pin{}, fmt.Errorf(`%w: job ID cannot be ".", ".." or "..."`, ErrInvalidRegistration)
+	}
 	key := JobKey{Namespace: id.Namespace, JobID: id.JobID}
 	state, err := store.SaveRegistration(ctx, key, r)
 	if err != nil {

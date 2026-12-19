@@ -12,8 +12,7 @@ specification and remove the resolved question here.
 
 **How should Loom handle job IDs that pass Nomad validation but may be
 difficult to address through Nomad's HTTP API?** Before implementing
-workload operations, verify against a running Nomad server that IDs such
-as `.` and `..` survive path normalization and that a request for the job
+workload operations, verify against a running Nomad server that a request for the job
 `catalog/versions` reaches that job instead of listing versions of `catalog`.
 
 ## Job versions
