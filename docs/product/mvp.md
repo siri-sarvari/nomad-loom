@@ -23,6 +23,10 @@ data migrations for hypothetical consumers. Follow
 [ADR-0012](../architecture/decisions/0012-pre-mvp-schema.md) for development
 databases.
 
+Keep documentation proportional to the current development stage.
+Defer comprehensive user and operational guides until release preparation
+unless explicitly required.
+
 ## Reference workflow
 
 A photo library has ten service jobs. Each row lists the prerequisites
