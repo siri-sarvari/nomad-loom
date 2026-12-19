@@ -83,6 +83,22 @@ func checkVersions(t *testing.T, s storage.Store) {
 	check(new(int64(1)), false, registry.JobState{}, registry.ErrModifyIndexConflict)
 	check(new(int64(2)), true, registry.JobState{LastVersion: 3, ModifyIndex: 3, DefaultVersion: 3}, nil)
 	check(new(int64(3)), false, registry.JobState{LastVersion: 4, ModifyIndex: 4, DefaultVersion: 3}, nil)
+
+	want := registry.Job{Namespace: key.Namespace, JobID: key.JobID, DefaultVersion: 3, ModifyIndex: 4, VersionCount: 4}
+	if job, err := s.GetJob(t.Context(), key); err != nil || job != want {
+		t.Fatalf("inspect after registration: %+v, %v", job, err)
+	}
+	if jobs, err := s.ListJobs(t.Context(), key.Namespace); err != nil || len(jobs) != 1 || jobs[0] != want {
+		t.Fatalf("list after registration: %+v, %v", jobs, err)
+	}
+	versions, err := s.ListVersions(t.Context(), key)
+	if err != nil || len(versions) != 4 || versions[1].Version != 3 || !versions[1].IsDefault {
+		t.Fatalf("versions after registration: %+v, %v", versions, err)
+	}
+	detail, err := s.GetVersion(t.Context(), registry.Pin{JobKey: key, Version: 3})
+	if err != nil || detail.VersionSummary != versions[1] {
+		t.Fatalf("default after registration: %+v, %v", detail, err)
+	}
 }
 
 func checkReopen(t *testing.T, backend string) {
