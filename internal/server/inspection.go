@@ -32,10 +32,14 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 		if err != nil {
 			return nil, err
 		}
+		variables := jsontext.Value(source.Variables)
+		if len(source.Jobspec) == 0 || variables.Kind() != '{' {
+			return nil, errors.New("invalid stored source")
+		}
 		return struct {
 			Jobspec   string         `json:"jobspec"`
 			Variables jsontext.Value `json:"variables"`
-		}{string(source.Jobspec), source.Variables}, nil
+		}{string(source.Jobspec), variables}, nil
 	})
 
 	mux.HandleFunc("GET /v1/jobs/", func(w http.ResponseWriter, r *http.Request) {

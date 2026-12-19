@@ -96,7 +96,7 @@ func (c contract) reject(t *testing.T, db *sql.Conn, r *http.Request, valid bool
 		t.Fatalf("unexpected error %s", w.Body)
 	}
 	if dataVersion(t, db) != before {
-		t.Fatal("rejected registration changed the registry")
+		t.Fatal("rejected request changed the registry")
 	}
 }
 

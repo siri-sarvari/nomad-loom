@@ -211,24 +211,19 @@ func TestInspectEscapedJobIDs(t *testing.T) {
 	}
 }
 
-func TestSourceEncodingFailure(t *testing.T) {
+func TestInvalidStoredSource(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
 	c.check(t, post(databaseBody), true, 201)
-	// A damaged record can contain JSON that registration would reject.
-	if _, err := db.ExecContext(t.Context(), "UPDATE versions SET variables = ?", []byte(`{"private-marker":`)); err != nil {
-		t.Fatal(err)
-	}
-	before := dataVersion(t, db)
-	w := c.check(t, httptest.NewRequest("GET", "/v1/jobs/database/versions/1/source", nil), true, 500)
-	var result struct{ Code, Message string }
-	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
-		t.Fatal(err)
-	}
-	if result.Code != "internal_error" || strings.Contains(result.Message, "private-marker") ||
-		strings.Contains(result.Message, "docker") {
-		t.Fatal("expected a generic error without source inputs")
-	}
-	if dataVersion(t, db) != before {
-		t.Fatal("failed source read changed the registry")
+	for _, tc := range []struct{ name, jobspec, variables string }{
+		{"malformed variables", "private-marker HCL", `{"private-marker":`},
+		{"non-object variables", "private-marker HCL", `["private-marker"]`},
+		{"empty jobspec", "", `{"input":"private-marker"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := db.ExecContext(t.Context(), "UPDATE versions SET jobspec = ?, variables = ?", []byte(tc.jobspec), []byte(tc.variables)); err != nil {
+				t.Fatal(err)
+			}
+			c.reject(t, db, httptest.NewRequest("GET", "/v1/jobs/database/versions/1/source", nil), true, 500, "internal_error")
+		})
 	}
 }
