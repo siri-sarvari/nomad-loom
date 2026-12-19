@@ -11,6 +11,9 @@ info:
     variables and any undeclared, empty or repeated query parameter, even
     identical repeats, with 400 invalid_request.
 
+    Registration and both PUTs share max_registration_body_size (default
+    1 MiB). Larger bodies give 413 request_too_large.
+
     All versions of a job share one modify_index in their namespace.
     Every registry change advances it. Check any supplied index atomically
     with the write, even on a no-op. A missing required index gives 400
@@ -274,6 +277,7 @@ paths:
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '404': { $ref: '#/components/responses/JobOrVersionNotFound' }
         '409': { $ref: '#/components/responses/IndexConflict' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -299,6 +303,7 @@ paths:
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '404': { $ref: '#/components/responses/JobOrVersionNotFound' }
         '409': { $ref: '#/components/responses/IndexConflict' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalError' }
 
@@ -607,7 +612,7 @@ components:
                 code: job_referenced
                 message: Version 2 of catalog-api still references this job.
     RequestTooLarge:
-      description: Registration body exceeds the configured limit.
+      description: Request body exceeds the configured limit.
       headers:
         Cache-Control: { $ref: '#/components/headers/NoStore' }
       content:
@@ -617,7 +622,7 @@ components:
               - $ref: '#/components/schemas/Error'
               - properties:
                   code: { enum: [request_too_large] }
-          example: { code: request_too_large, message: Registration body exceeds the configured limit. }
+          example: { code: request_too_large, message: Request body exceeds the configured limit. }
     RegistrationUnavailable:
       description: Evaluation capacity exhausted or registration timed out before commit.
       headers:

@@ -161,9 +161,7 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		writeError(w, 400, "invalid_request", "Remove query parameters.")
 		return
 	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
-		writeError(w, 415, "unsupported_media_type", "Send application/json.")
+	if !requireJSON(w, r) {
 		return
 	}
 	// Interrupt a blocked body read without extending the listener's read deadline.
@@ -184,11 +182,7 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeError(w, 413, "request_too_large", "Registration body exceeds the configured limit.")
-		} else {
-			writeError(w, 400, "invalid_request", "Cannot read request body.")
-		}
+		bodyError(w, err)
 		return
 	}
 	registration, ok := decodeRegistration(body)
@@ -235,5 +229,22 @@ func registrationError(w http.ResponseWriter, err error) {
 		writeError(w, 400, "invalid_jobspec", err.Error())
 	default:
 		writeError(w, 500, "internal_error", "The registry could not complete the request.")
+	}
+}
+
+func requireJSON(w http.ResponseWriter, r *http.Request) bool {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
+		writeError(w, 415, "unsupported_media_type", "Send application/json.")
+		return false
+	}
+	return true
+}
+
+func bodyError(w http.ResponseWriter, err error) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		writeError(w, 413, "request_too_large", "Request body exceeds the configured limit.")
+	} else {
+		writeError(w, 400, "invalid_request", "Cannot read request body.")
 	}
 }

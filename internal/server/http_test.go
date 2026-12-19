@@ -15,7 +15,7 @@ import (
 func TestHealthDuringShutdown(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	handler := routes(ctx, func(context.Context) bool { t.Fatal("checked storage during shutdown"); return true }, http.NotFoundHandler(), nil)
+	handler := routes(ctx, func(context.Context) bool { t.Fatal("checked storage during shutdown"); return true }, &RegistrationHandler{}, nil)
 	for path, want := range map[string]int{"/health/live": 200, "/health/ready": 503} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

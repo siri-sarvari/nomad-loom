@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -146,7 +145,7 @@ func TestInspectionErrors(t *testing.T) {
 
 func TestSourceReadFailure(t *testing.T) {
 	store, _ := registrationStore(t)
-	c := loadContract(t, routes(t.Context(), store.Ready, http.NotFoundHandler(), store))
+	c := loadContract(t, routes(t.Context(), store.Ready, &RegistrationHandler{}, store))
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
