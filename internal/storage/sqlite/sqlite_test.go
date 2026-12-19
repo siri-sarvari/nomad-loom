@@ -13,7 +13,7 @@ import (
 
 func openStore(t *testing.T, path string) *Store {
 	t.Helper()
-	s, err := Open(path)
+	s, err := Open(path, "global")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,10 +64,31 @@ func TestRestartAndOfflineRestore(t *testing.T) {
 	verify()
 }
 
+func TestRegionBeforeRegistration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "loom.db")
+	if err := openStore(t, path).Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path, "Global")
+	if err == nil {
+		s.Close()
+		t.Fatal("accepted a different region")
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("region mismatch changed database or read failed: %v", err)
+	}
+}
+
 func TestInitializationFailure(t *testing.T) {
 	for _, tt := range []struct{ name, setup, want string }{
 		{"unrelated database", "CREATE TABLE unrelated (id INTEGER)", "empty SQLite database"},
 		{"future version", fmt.Sprintf("PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = %d", schemaVersion+1), "unsupported SQLite schema version"},
+		{"before region binding", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 2", "unsupported SQLite schema version"},
+		{"missing region", fmt.Sprintf("PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = %d", schemaVersion), "cannot read the database Nomad region"},
 		{"Phase 1", "PRAGMA application_id = 0x4c4f4f4d; PRAGMA user_version = 1", "fresh storage.path"},
 		{"foreign ID", "PRAGMA application_id = 42", "unexpected SQLite application ID"},
 		{"invalid file", "", "cannot"},
@@ -95,7 +116,7 @@ func TestInitializationFailure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err := Open(path)
+			s, err := Open(path, "global")
 			if err == nil {
 				s.Close()
 				t.Fatal("unexpected success")
@@ -137,7 +158,7 @@ func TestRestartRequiresWritableStorage(t *testing.T) {
 				f.Close()
 				t.Skip("write permission restriction not enforced")
 			}
-			if s, err := Open(path); err == nil {
+			if s, err := Open(path, "global"); err == nil {
 				s.Close()
 				t.Fatalf("startup succeeded with a read-only %s", target)
 			}
@@ -172,7 +193,7 @@ func TestInvalidStoragePaths(t *testing.T) {
 	for _, path := range []string{"missing/../loom.db", "loom.db/", "loom.db/."} {
 		t.Run(path, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			if s, err := Open(path); err == nil {
+			if s, err := Open(path, "global"); err == nil {
 				s.Close()
 				t.Errorf("accepted invalid path %q", path)
 			}

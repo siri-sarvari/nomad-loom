@@ -30,6 +30,10 @@ logging {
 nomad {
   # Set one region for all jobs. Use a nonempty name without whitespace
   # or control characters. Jobs that omit their region inherit this value.
+  # Loom records this region when it creates the database and refuses
+  # to start if it changes. Use a fresh storage.path for another region.
+  # For databases created before Loom recorded the region, use a matching
+  # Loom build or start with a fresh storage.path.
   region = "global"
 }
 
