@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"path/filepath"
@@ -156,4 +157,26 @@ func TestRegistrationFailure(t *testing.T) {
 	// Even an absent pin must report the failed lookup, not a missing version.
 	r.Dependencies[0].Version = 2
 	check()
+}
+
+func TestRegistrationDeadlineWaitingForStorage(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "loom.db"))
+	defer s.Close()
+	conn, err := s.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := registry.JobKey{Namespace: "default", JobID: "api"}
+	r := registry.Registration{Jobspec: []byte("source"), Variables: []byte("{}")}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	_, err = s.SaveRegistration(ctx, key, r)
+	conn.Close()
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiting for connection: %v", err)
+	}
+	state, err := s.SaveRegistration(t.Context(), key, r)
+	if err != nil || state.LastVersion != 1 {
+		t.Fatalf("retry: %+v, %v", state, err)
+	}
 }

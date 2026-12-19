@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 )
@@ -41,6 +42,17 @@ type JobEvaluator interface {
 	Evaluate(jobspec, variables []byte) (nomad.Identity, error)
 }
 
+// CheckDeadline also checks the clock in case the context timer has not run yet.
+func CheckDeadline(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 // Register evaluates the inputs locally before acquiring a storage write lock.
 func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationStore, r Registration) (Pin, error) {
 	if r.Label != nil && strings.TrimSpace(*r.Label) == "" {
@@ -49,7 +61,13 @@ func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationSto
 	if r.Variables == nil {
 		r.Variables = []byte("{}")
 	}
+	if err := CheckDeadline(ctx); err != nil {
+		return Pin{}, err
+	}
 	id, err := evaluator.Evaluate(r.Jobspec, r.Variables)
+	if expired := CheckDeadline(ctx); expired != nil {
+		return Pin{}, expired
+	}
 	if err != nil {
 		return Pin{}, fmt.Errorf("%w: %w", ErrInvalidRegistration, err)
 	}

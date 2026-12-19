@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/siri-sarvari/nomad-loom/internal/config"
 )
 
 func TestHealthDuringShutdown(t *testing.T) {
@@ -27,7 +29,7 @@ func startReadinessRequest(t *testing.T, timeout time.Duration, probe func(conte
 	t.Helper()
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(stop)
-	h := NewHTTP("127.0.0.1", 0, probe, http.NotFoundHandler(), stop, slog.New(slog.DiscardHandler))
+	h := NewHTTP(config.HTTP{Address: "127.0.0.1", WriteTimeout: 15 * time.Second}, probe, &RegistrationHandler{}, stop, slog.New(slog.DiscardHandler))
 	started := make(chan struct{})
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, timeout, Hooks{Ready: func() { close(started) }}, h) }()

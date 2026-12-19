@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -11,30 +12,69 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 	"github.com/siri-sarvari/nomad-loom/internal/registry"
 )
 
-const (
-	maxRegistrationBytes = 1 << 20
-	maxEvaluations       = 4
+var (
+	errEvaluationBusy   = errors.New("evaluation capacity exhausted")
+	errEvaluationFailed = errors.New("evaluation failed")
 )
 
-var errEvaluationBusy = errors.New("evaluation capacity exhausted")
+// RegistrationHandler owns evaluation capacity for one server.
+type RegistrationHandler struct {
+	limits    config.Registry
+	evaluator registry.JobEvaluator
+	store     registry.RegistrationStore
+	slots     chan struct{}
+	workers   sync.WaitGroup
+}
+
+func NewRegistrationHandler(limits config.Registry, evaluator registry.JobEvaluator, store registry.RegistrationStore) *RegistrationHandler {
+	return &RegistrationHandler{limits: limits, evaluator: evaluator, store: store, slots: make(chan struct{}, limits.MaxConcurrentEvaluations)}
+}
 
 type limitedEvaluator struct {
-	evaluator registry.JobEvaluator
-	slots     chan struct{}
+	ctx     context.Context
+	handler *RegistrationHandler
 }
 
 func (e limitedEvaluator) Evaluate(source, variables []byte) (nomad.Identity, error) {
+	h := e.handler
 	select {
-	case e.slots <- struct{}{}:
-		defer func() { <-e.slots }()
-		return e.evaluator.Evaluate(source, variables)
+	case h.slots <- struct{}{}:
 	default:
 		return nomad.Identity{}, errEvaluationBusy
+	}
+
+	// jobspec2 cannot be interrupted. Only evaluation may outlive the request.
+	// Keep its slot until it finishes and never block delivering a late result.
+	type result struct {
+		id  nomad.Identity
+		err error
+	}
+	done := make(chan result, 1)
+	h.workers.Go(func() {
+		var r result
+		defer func() {
+			// net/http cannot recover panics in a separate goroutine.
+			if recover() != nil {
+				r = result{err: errEvaluationFailed}
+			}
+			<-h.slots
+			done <- r
+		}()
+		r.id, r.err = h.evaluator.Evaluate(source, variables)
+	})
+	select {
+	case <-e.ctx.Done():
+		return nomad.Identity{}, e.ctx.Err()
+	case r := <-done:
+		return r.id, r.err
 	}
 }
 
@@ -114,55 +154,68 @@ type registeredVersion struct {
 	Version   int64  `json:"version"`
 }
 
-// RegistrationHandler shares evaluation slots across requests, releasing
-// each slot before waiting for a storage transaction.
-func RegistrationHandler(evaluator registry.JobEvaluator, store registry.RegistrationStore) http.Handler {
-	limited := limitedEvaluator{evaluator, make(chan struct{}, maxEvaluations)}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.RawQuery != "" || r.URL.ForceQuery {
-			writeError(w, 400, "invalid_request", "Remove query parameters.")
-			return
-		}
-		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
-			writeError(w, 415, "unsupported_media_type", "Send application/json.")
-			return
-		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRegistrationBytes))
-		if err != nil {
-			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-				writeError(w, 413, "request_too_large", "Registration body exceeds 1 MiB.")
-			} else {
-				writeError(w, 400, "invalid_request", "Cannot read request body.")
-			}
-			return
-		}
-		registration, ok := decodeRegistration(body)
-		if !ok {
-			writeError(w, 400, "invalid_request", "Check the registration JSON and field types.")
-			return
-		}
-		pin, err := registry.Register(r.Context(), limited, store, registration)
-		if err != nil {
-			registrationError(w, err)
-			return
-		}
-		id := url.PathEscape(pin.JobID)
-		if id == "." || id == ".." {
-			id = strings.ReplaceAll(id, ".", "%2E")
-		}
-		w.Header().Set("Location", fmt.Sprintf("/v1/jobs/%s/versions/%d?namespace=%s", id, pin.Version, url.QueryEscape(pin.Namespace)))
-		w.WriteHeader(http.StatusCreated)
-		json.MarshalWrite(w, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
+func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), h.limits.RegistrationTimeout)
+	defer cancel()
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if r.URL.RawQuery != "" || r.URL.ForceQuery {
+		writeError(w, 400, "invalid_request", "Remove query parameters.")
+		return
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
+		writeError(w, 415, "unsupported_media_type", "Send application/json.")
+		return
+	}
+	// Interrupt a blocked body read without extending the listener's read deadline.
+	controller := http.NewResponseController(w)
+	interrupted := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		controller.SetReadDeadline(time.Now())
+		close(interrupted)
 	})
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.limits.MaxRegistrationBodySize))
+	if !stop() {
+		<-interrupted
+	}
+	if ctx.Err() != nil {
+		registrationError(w, ctx.Err())
+		return
+	}
+	if err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			writeError(w, 413, "request_too_large", "Registration body exceeds the configured limit.")
+		} else {
+			writeError(w, 400, "invalid_request", "Cannot read request body.")
+		}
+		return
+	}
+	registration, ok := decodeRegistration(body)
+	if !ok {
+		writeError(w, 400, "invalid_request", "Check the registration JSON and field types.")
+		return
+	}
+	pin, err := registry.Register(ctx, limitedEvaluator{ctx, h}, h.store, registration)
+	if err != nil {
+		registrationError(w, err)
+		return
+	}
+	id := url.PathEscape(pin.JobID)
+	if id == "." || id == ".." {
+		id = strings.ReplaceAll(id, ".", "%2E")
+	}
+	w.Header().Set("Location", fmt.Sprintf("/v1/jobs/%s/versions/%d?namespace=%s", id, pin.Version, url.QueryEscape(pin.Namespace)))
+	w.WriteHeader(http.StatusCreated)
+	json.MarshalWrite(w, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
 }
 
 func registrationError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		writeError(w, 503, "registration_timeout", "Registration timed out before commit.")
 	case errors.Is(err, errEvaluationBusy):
-		writeError(w, 503, "evaluation_busy", "All four evaluation slots are busy. Retry later.")
+		writeError(w, 503, "evaluation_busy", "All evaluation slots are busy. Retry later.")
 	case errors.Is(err, registry.ErrBlankLabel):
 		writeError(w, 400, "invalid_request", "Label cannot be blank.")
 	case errors.Is(err, registry.ErrModifyIndexRequired):
@@ -179,7 +232,7 @@ func registrationError(w http.ResponseWriter, err error) {
 			message = conflict.Error()
 		}
 		writeError(w, 409, "dependency_conflict", message)
-	case errors.Is(err, registry.ErrInvalidRegistration):
+	case errors.Is(err, registry.ErrInvalidRegistration) && !errors.Is(err, errEvaluationFailed):
 		writeError(w, 400, "invalid_jobspec", err.Error())
 	default:
 		writeError(w, 500, "internal_error", "The registry could not complete the request.")

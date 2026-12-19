@@ -82,11 +82,21 @@ On an empty registry, expect HTTP 201 and
 request creates another version and preserves the first default. The
 `Location` header identifies the version. Read endpoints are still planned.
 
-The full JSON body is limited to 1 MiB (413 if exceeded). Up to four
-jobspecs can be evaluated concurrently. On 503 `evaluation_busy`, retry
-later. Neither rejection writes a version. See the [registration
-fields](docs/architecture/api-conventions.md#registration) and
-[OpenAPI contract](api/openapi.yaml) for details.
+By default Loom accepts up to 1 MiB of JSON, evaluates up to four jobspecs
+at once and allows 10 seconds for registration. These responses leave the
+registry unchanged.
+
+| Response | What to do |
+| --- | --- |
+| 413 `request_too_large` | Reduce the request body or check the configured limit. |
+| 503 `evaluation_busy` | Retry when an evaluation slot is free. |
+| 503 `registration_timeout` | Check the jobspec and storage latency before retrying. |
+
+**A lost response leaves the outcome uncertain.** If the connection closes
+or the client times out, Loom may already have saved the version. Verify
+the registry state before retrying. Repeating an unconditional registration
+can create another version. See the [registration fields](docs/architecture/api-conventions.md#registration)
+and [OpenAPI contract](api/openapi.yaml) for details.
 
 ### Server configuration
 
@@ -113,6 +123,21 @@ It defaults to `global`, so existing configurations remain valid. Local
 validation uses this region when a jobspec omits it and rejects jobs that
 target another region or multiple regions. Startup requires no Nomad
 connection.
+
+The optional `registry` block controls registration limits.
+
+| Setting | Default | Accepted values |
+| --- | --- | --- |
+| `max_concurrent_evaluations` | 4 | Positive whole number of evaluations per server |
+| `max_registration_body_size` | `"1MiB"` | Positive whole number followed by `B`, `KiB` or `MiB` |
+| `registration_timeout` | `"10s"` | Positive Go duration shorter than the fixed 15s HTTP write timeout |
+
+The registration timer starts when the handler begins reading the request
+and includes evaluation and storage. The listener also limits request reads
+to five seconds. An expired evaluation retains its slot until it finishes.
+Loom discards its result and waits for outstanding evaluations during
+shutdown. If a database commit has already started, Loom waits for its
+outcome and reports success if it committed and the connection is writable.
 
 ### Shutdown timing
 

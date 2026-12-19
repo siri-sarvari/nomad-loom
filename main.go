@@ -70,8 +70,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	register := server.RegistrationHandler(nomad.NewEvaluator(cfg.Nomad.Region), store)
-	httpServer := server.NewHTTP(cfg.HTTP.Address, cfg.HTTP.Port, store.Ready, register, cancel, logger)
+	register := server.NewRegistrationHandler(cfg.Registry, nomad.NewEvaluator(cfg.Nomad.Region), store)
+	httpServer := server.NewHTTP(cfg.HTTP, store.Ready, register, cancel, logger)
 	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
 }
 

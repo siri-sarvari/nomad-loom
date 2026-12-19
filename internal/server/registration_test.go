@@ -1,10 +1,14 @@
 package server
 
 import (
+	"bufio"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 	"github.com/siri-sarvari/nomad-loom/internal/registry"
 	"github.com/siri-sarvari/nomad-loom/internal/storage"
@@ -40,6 +45,18 @@ func post(body string) *http.Request {
 
 func setupRegistration(t *testing.T, evaluator registry.JobEvaluator) (contract, *sql.Conn) {
 	t.Helper()
+	cfg, err := config.Load("../../nomad-loom.hcl.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, conn := registrationStore(t)
+	handler := NewRegistrationHandler(cfg.Registry, evaluator, store)
+	t.Cleanup(handler.workers.Wait)
+	return loadContract(t, routes(t.Context(), store.Ready, handler)), conn
+}
+
+func registrationStore(t *testing.T) (storage.Store, *sql.Conn) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "loom.db")
 	store, err := storage.Open("sqlite", path)
 	if err != nil {
@@ -56,7 +73,7 @@ func setupRegistration(t *testing.T, evaluator registry.JobEvaluator) (contract,
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	return loadContract(t, routes(t.Context(), store.Ready, RegistrationHandler(evaluator, store))), conn
+	return store, conn
 }
 
 // SQLite changes data_version on this connection whenever another connection
@@ -230,4 +247,114 @@ func TestEvaluationCapacity(t *testing.T) {
 		}
 	}
 	c.check(t, post(databaseBody), true, 201)
+}
+
+func TestRegistrationDeadline(t *testing.T) {
+	cfg, err := config.Load("../../nomad-loom.hcl.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.HTTP.Port = 0
+	cfg.Registry.MaxConcurrentEvaluations = 1
+	cfg.Registry.MaxRegistrationBodySize = int64(len(databaseBody))
+	cfg.Registry.RegistrationTimeout = 200 * time.Millisecond
+	store, db := registrationStore(t)
+	e := pausedEvaluator{make(chan struct{}, 2), make(chan struct{})}
+	release := sync.OnceFunc(func() { close(e.release) })
+	handler := NewRegistrationHandler(cfg.Registry, e, store)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	h := NewHTTP(cfg.HTTP, store.Ready, handler, cancel, slog.New(slog.DiscardHandler))
+	if err := h.Start(ctx, ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		release()
+		h.StopAccepting()
+		if err := h.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	client := http.Client{Timeout: 3 * time.Second}
+	url := "http://" + h.srv.Addr + "/v1/jobs"
+	check := func(body string, status int, code string, version int) {
+		t.Helper()
+		res, err := client.Post(url, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var got struct {
+			Code    string
+			Version int
+		}
+		if err := json.NewDecoder(res.Body).Decode(&got); err != nil || res.StatusCode != status || got.Code != code || got.Version != version {
+			t.Fatalf("got %d %+v, %v, want %d %q version %d", res.StatusCode, got, err, status, code, version)
+		}
+	}
+	before := dataVersion(t, db)
+	check(databaseBody+" ", 413, "request_too_large", 0)
+	check(databaseBody, 503, "registration_timeout", 0)
+	select {
+	case <-e.entered:
+	case <-time.After(time.Second):
+		t.Fatal("evaluation never started")
+	}
+	check(databaseBody, 503, "evaluation_busy", 0)
+	release()
+	handler.workers.Wait()
+	if dataVersion(t, db) != before {
+		t.Fatal("late evaluation committed")
+	}
+	check(databaseBody, 201, "", 1)
+
+	// A stalled upload must also consume the registration budget.
+	conn, err := net.DialTimeout("tcp", h.srv.Addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	fmt.Fprintf(conn, "POST /v1/jobs HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 10\r\n\r\n{")
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var got struct{ Code string }
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil || res.StatusCode != 503 || got.Code != "registration_timeout" {
+		t.Fatalf("stalled upload: %d %q %v", res.StatusCode, got.Code, err)
+	}
+}
+
+// A commit that has already started can finish after the deadline.
+type delayedCommit struct{}
+
+func (delayedCommit) SaveRegistration(ctx context.Context, _ registry.JobKey, _ registry.Registration) (registry.JobState, error) {
+	<-ctx.Done()
+	return registry.JobState{LastVersion: 1}, nil
+}
+
+func TestRegistrationCommitOutcome(t *testing.T) {
+	cfg := config.Registry{MaxConcurrentEvaluations: 1, MaxRegistrationBodySize: 1024, RegistrationTimeout: 200 * time.Millisecond}
+	handler := NewRegistrationHandler(cfg, nomad.NewEvaluator("global"), delayedCommit{})
+	c := loadContract(t, handler)
+	c.check(t, post(databaseBody), true, 201)
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	w := c.check(t, post(databaseBody).WithContext(ctx), true, 503)
+	if !strings.Contains(w.Body.String(), "registration_timeout") {
+		t.Fatalf("timeout: %s", w.Body)
+	}
+}
+
+type panickingEvaluator struct{}
+
+func (panickingEvaluator) Evaluate([]byte, []byte) (nomad.Identity, error) {
+	panic("private-marker")
+}
+
+func TestEvaluationPanic(t *testing.T) {
+	c, db := setupRegistration(t, panickingEvaluator{})
+	c.reject(t, db, post(databaseBody), true, 500, "internal_error")
 }
