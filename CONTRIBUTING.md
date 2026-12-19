@@ -20,21 +20,16 @@ GitHub too.
 
 ## Development
 
-Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
-to build, run and test from a fresh checkout. The executable validates
-[server configuration](README.md#server-configuration), initializes
-[SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks),
-[job registration](README.md#register-a-job),
-[inspection](README.md#inspect-registered-jobs),
-[metadata edits](README.md#change-the-default-or-edit-a-label) and
-[unregistration](README.md#unregister-a-job) without
-contacting external services. After the `Nomad Loom` banner appears,
+Follow [Getting Started](README.md#getting-started) to build and run
+Loom locally. The server initializes SQLite and serves health checks and
+the [registry API](api/openapi.yaml) without contacting external services.
+After the `Nomad Loom` banner appears,
 press Ctrl+C to shut down before restarting with the same database.
 
 Document server settings and accepted values in the
 [annotated example](nomad-loom.hcl.example). Keep every setting uncommented
-at its default value. Update the [README](README.md#server-configuration)
-when startup or operating instructions change. Run
+at its default value. Update [Getting Started](README.md#getting-started)
+when prerequisites or build and run commands change. Run
 `go test ./internal/config -run TestExampleConfig` to verify the example.
 
 Test file discovery and explicit selection in temporary directories.
@@ -125,11 +120,11 @@ Uncovered statements appear in red. To save the report instead, run
 To print the same Markdown table as CI, run
 `bash scripts/coverage-summary.sh coverage.out` from the repository root.
 
-### Verify the restore example
+### Verify database restores
 
-When changing [backup and restore](README.md#backup-and-restore), run the
-documented commands with a temporary backup path and a fresh destination
-directory for each case. Use the built executable and the SQLite CLI.
+When changing backup or restore behavior, test with the built executable
+and the SQLite CLI. Use a temporary backup path and a fresh destination
+directory for each case.
 
 | Backup | Expected result |
 | --- | --- |

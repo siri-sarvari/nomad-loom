@@ -62,8 +62,8 @@ in place and increment `schemaVersion` in the
 [adapter](../../internal/storage/sqlite/sqlite.go) whenever existing
 databases would become incompatible. Test fresh initialization, reopening
 and rejection of incompatible files with `go test ./internal/storage/...`.
-See [storage configuration](../../README.md#sqlite-storage) and
-[backup and restore](../../README.md#backup-and-restore).
+See [storage configuration](../../nomad-loom.hcl.example) and
+[restore checks](../../CONTRIBUTING.md#verify-database-restores).
 
 ### Availability and coordination
 

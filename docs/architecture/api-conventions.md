@@ -14,7 +14,7 @@ Keep backward-compatible additions under the current prefix. Breaking
 changes to a released API contract require a new major prefix, such as
 `/v2`.
 
-The [health endpoints](../../README.md#health-checks) remain unversioned
+The health endpoints remain unversioned
 at `/health/live` and `/health/ready`.
 
 ## Resources
