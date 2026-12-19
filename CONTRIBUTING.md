@@ -25,8 +25,9 @@ to build, run and test from a fresh checkout. The executable validates
 [server configuration](README.md#server-configuration), initializes
 [SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks),
 [job registration](README.md#register-a-job),
-[inspection](README.md#inspect-registered-jobs) and
-[metadata edits](README.md#change-the-default-or-edit-a-label) without
+[inspection](README.md#inspect-registered-jobs),
+[metadata edits](README.md#change-the-default-or-edit-a-label) and
+[unregistration](README.md#unregister-a-job) without
 contacting external services. After the `Nomad Loom` banner appears,
 press Ctrl+C to shut down before restarting with the same database.
 

@@ -10,6 +10,27 @@ import (
 )
 
 func editRoutes(mux *http.ServeMux, store registry.Editor, limit int64) {
+	mux.HandleFunc("DELETE /v1/jobs/", func(w http.ResponseWriter, r *http.Request) {
+		if len(jobPath(r)) != 1 {
+			http.NotFound(w, r)
+			return
+		}
+		p, index, ok := jobTarget(r)
+		if !ok {
+			writeError(w, 400, "invalid_request", "Check the namespace, job ID and required modify_index.")
+			return
+		}
+		if _, err := io.ReadFull(r.Body, make([]byte, 1)); err != io.EOF {
+			writeError(w, 400, "invalid_request", "Send no body when unregistering a job.")
+			return
+		}
+		if err := store.Unregister(r.Context(), p.JobKey, index); err != nil {
+			jobError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("PUT /v1/jobs/", func(w http.ResponseWriter, r *http.Request) {
 		parts := jobPath(r)
 		switch {
@@ -20,7 +41,7 @@ func editRoutes(mux *http.ServeMux, store registry.Editor, limit int64) {
 			http.NotFound(w, r)
 			return
 		}
-		p, ok := jobTarget(r)
+		p, _, ok := jobTarget(r)
 		if !ok {
 			writeError(w, 400, "invalid_request", "Check the namespace, job ID and version.")
 			return
