@@ -180,8 +180,10 @@ func Load(path string) (Config, error) {
 				return Config{}, err
 			}
 			timeout, err := time.ParseDuration(value)
-			if err != nil || timeout <= 0 || timeout >= cfg.HTTP.WriteTimeout {
-				return Config{}, at(attr.Range, fmt.Sprintf("registry.registration_timeout must be positive and shorter than the HTTP write timeout (%s)", cfg.HTTP.WriteTimeout))
+			const responseMargin = 2 * time.Second
+			maximum := cfg.HTTP.WriteTimeout - responseMargin
+			if err != nil || timeout <= 0 || timeout > maximum {
+				return Config{}, at(attr.Range, fmt.Sprintf("registry.registration_timeout must be positive and at most %s to leave %s before the HTTP write timeout", maximum, responseMargin))
 			}
 			cfg.Registry.RegistrationTimeout = timeout
 		}

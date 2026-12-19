@@ -40,7 +40,8 @@ registry {
   # Entire JSON request body. Use a positive whole number with B, KiB or MiB.
   max_registration_body_size = "1MiB"
 
-  # Positive Go duration shorter than the fixed 15s HTTP write timeout.
+  # Positive Go duration up to 13s, leaving at least 2s for the response
+  # before the fixed 15s HTTP write timeout.
   # Includes reading the request, evaluating HCL and saving the version.
   registration_timeout = "10s"
 }

@@ -145,7 +145,7 @@ func TestSettings(t *testing.T) {
 	defaults := expectedDefaults()
 	custom := Config{
 		HTTP:         HTTP{Address: "::1", Port: 65535, WriteTimeout: 15 * time.Second},
-		Registry:     Registry{MaxConcurrentEvaluations: 2, MaxRegistrationBodySize: 2048, RegistrationTimeout: 14999 * time.Millisecond},
+		Registry:     Registry{MaxConcurrentEvaluations: 2, MaxRegistrationBodySize: 2048, RegistrationTimeout: 13 * time.Second},
 		Logging:      Logging{Format: "text", Level: slog.LevelDebug},
 		Nomad:        Nomad{Region: "west-1"},
 		Storage:      Storage{Backend: "sqlite", Path: "data/loom.db"},
@@ -181,7 +181,7 @@ nomad { region = "west-1" }
 registry {
  max_concurrent_evaluations = 2
  max_registration_body_size = "2KiB"
- registration_timeout = "14999ms"
+ registration_timeout = "13s"
 }
 storage { path = true ? "data/loom.db" : "other.db" }
 drain_timeout = "500ms"`, custom},
@@ -229,6 +229,7 @@ func TestInvalidSettings(t *testing.T) {
 		{`registry { max_registration_body_size = "synthetic-secret" }`, "registry.max_registration_body_size"},
 		{`registry { max_registration_body_size = null }`, "registry.max_registration_body_size"},
 		{`registry { registration_timeout = "0s" }`, "registry.registration_timeout"},
+		{`registry { registration_timeout = "13.000000001s" }`, "at most 13s"},
 		{`registry { registration_timeout = "15s" }`, "HTTP write timeout"},
 		{`registry { registration_timeout = "30s" }`, "HTTP write timeout"},
 		{`registry { registration_timeout = "synthetic-secret" }`, "registry.registration_timeout"},

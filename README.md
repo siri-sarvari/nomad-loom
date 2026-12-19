@@ -130,9 +130,10 @@ The optional `registry` block controls registration limits.
 | --- | --- | --- |
 | `max_concurrent_evaluations` | 4 | Positive whole number of evaluations per server |
 | `max_registration_body_size` | `"1MiB"` | Positive whole number followed by `B`, `KiB` or `MiB` |
-| `registration_timeout` | `"10s"` | Positive Go duration shorter than the fixed 15s HTTP write timeout |
+| `registration_timeout` | `"10s"` | Positive Go duration up to and including `13s` |
 
-The registration timer starts when the handler begins reading the request
+Loom reserves at least two seconds for the response before the fixed
+15-second HTTP write timeout. The registration timer starts at handler entry
 and includes evaluation and storage. The listener also limits request reads
 to five seconds. An expired evaluation retains its slot until it finishes.
 Loom discards its result and waits for outstanding evaluations during
