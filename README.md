@@ -5,11 +5,9 @@ stop HashiCorp Nomad jobs without needing the jobspec or permission to edit
 it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
-**Project status** — Nomad Loom is in early development. The server runs
-locally with SQLite, HTTP health checks and a job registry. Starting and
-stopping workloads are still planned.
-See the [MVP scope](docs/product/mvp.md) for all currently planned
-capabilities, release requirements and the proposed delivery sequence.
+**Project status** — Nomad Loom is in early development. See the
+[MVP scope](docs/product/mvp.md) for planned capabilities, release
+requirements and the proposed delivery sequence.
 
 ## Why Loom?
 
