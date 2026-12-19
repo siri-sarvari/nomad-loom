@@ -93,10 +93,11 @@ registry unchanged.
 | 503 `evaluation_busy` | Retry when an evaluation slot is free. |
 | 503 `registration_timeout` | Check the jobspec and storage latency before retrying. |
 
-**A lost response leaves the outcome uncertain.** If the connection closes
-or the client times out, Loom may already have saved the version. Verify
-the registry state before retrying. Repeating an unconditional registration
-can create another version. See the [registration fields](docs/architecture/api-conventions.md#registration)
+**Check the registry before retrying.** A lost response, client timeout or
+HTTP 500 can occur after Loom has saved the version. If Loom reports that
+the version was registered but the response could not be encoded, the
+registration succeeded. Repeating it can create another version.
+See the [registration fields](docs/architecture/api-conventions.md#registration)
 and [OpenAPI contract](api/openapi.yaml) for details.
 
 ### Inspect registered jobs

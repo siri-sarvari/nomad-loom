@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -104,8 +103,6 @@ func inspectionTarget(r *http.Request) (registry.Pin, bool) {
 
 func inspect(read func(context.Context, registry.Pin) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "application/json")
 		p, ok := inspectionTarget(r)
 		if !ok {
 			writeError(w, 400, "invalid_request", "Check the namespace, job ID and version.")
@@ -120,7 +117,7 @@ func inspect(read func(context.Context, registry.Pin) (any, error)) http.Handler
 		case err != nil:
 			writeError(w, 500, "internal_error", "The registry could not complete the request.")
 		default:
-			json.MarshalWrite(w, result)
+			writeJSON(w, http.StatusOK, result)
 		}
 	}
 }

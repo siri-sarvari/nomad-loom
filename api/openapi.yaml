@@ -37,8 +37,10 @@ paths:
         503 evaluation_busy without queuing. Expiry before commit gives
         503 registration_timeout. These rejections leave the registry unchanged.
         An evaluation keeps its slot until it finishes. A commit already in
-        progress can succeed after the deadline. A lost response leaves the
-        outcome uncertain. Retrying may create another version.
+        progress can succeed after the deadline. If encoding the response
+        fails after commit, Loom returns 500 internal_error and the version
+        remains registered. Check the registry after a 500 or lost response
+        before retrying. Retrying may create another version.
 
         Even identical inputs get the next version number. The first
         registration establishes the default. Later registrations preserve

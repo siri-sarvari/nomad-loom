@@ -368,3 +368,60 @@ func TestEvaluationPanic(t *testing.T) {
 	c, db := setupRegistration(t, panickingEvaluator{})
 	c.reject(t, db, post(databaseBody), true, 500, "internal_error")
 }
+
+// Simulate an evaluator returning an identity that cannot be encoded as JSON.
+type invalidIdentityEvaluator struct{}
+
+func (invalidIdentityEvaluator) Evaluate([]byte, []byte) (nomad.Identity, error) {
+	return nomad.Identity{Namespace: "default", JobID: "private-marker\xff"}, nil
+}
+
+func TestRegistrationEncodingFailureAfterCommit(t *testing.T) {
+	c, db := setupRegistration(t, invalidIdentityEvaluator{})
+	w := c.check(t, post(databaseBody), true, 500)
+	var result struct{ Code, Message string }
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Code != "internal_error" || !strings.Contains(result.Message, "was registered") ||
+		!strings.Contains(result.Message, "Do not retry") {
+		t.Fatal("expected an error confirming registration and warning against a retry")
+	}
+	if strings.Contains(result.Message, "private-marker") || w.Result().Header.Get("Location") != "" {
+		t.Fatal("error exposed the invalid identity")
+	}
+	var count int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM versions").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("committed versions = %d, err = %v", count, err)
+	}
+}
+
+type interruptedResponse struct {
+	*httptest.ResponseRecorder
+	statuses []int
+	writes   int
+}
+
+func (w *interruptedResponse) WriteHeader(status int) {
+	w.statuses = append(w.statuses, status)
+	w.ResponseRecorder.WriteHeader(status)
+}
+
+func (w *interruptedResponse) Write(body []byte) (int, error) {
+	w.writes++
+	return len(body) / 2, net.ErrClosed
+}
+
+func TestRegistrationInterruptedResponse(t *testing.T) {
+	c, _ := setupRegistration(t, nomad.NewEvaluator("global"))
+	w := &interruptedResponse{ResponseRecorder: httptest.NewRecorder()}
+	c.handler.ServeHTTP(w, post(databaseBody))
+	if len(w.statuses) != 1 || w.statuses[0] != 201 || w.writes != 1 {
+		t.Fatalf("statuses %v, write attempts %d", w.statuses, w.writes)
+	}
+	got := c.check(t, httptest.NewRequest("GET", "/v1/jobs/database", nil), true, 200)
+	var job registry.Job
+	if err := json.Unmarshal(got.Body.Bytes(), &job); err != nil || job.VersionCount != 1 || job.DefaultVersion != 1 || job.ModifyIndex != 1 {
+		t.Fatalf("job after interrupted response: %+v, %v", job, err)
+	}
+}
