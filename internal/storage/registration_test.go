@@ -105,6 +105,10 @@ func checkReopen(t *testing.T, backend string) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	saved, err := s.GetSource(t.Context(), registry.Pin{JobKey: db, Version: first.LastVersion})
+	if err != nil || string(saved.Jobspec) != string(registration("db").Jobspec) || string(saved.Variables) != "{}" {
+		t.Fatalf("read original inputs after reopen: %v", err)
+	}
 	api := registry.JobKey{Namespace: db.Namespace, JobID: "api"}
 	pin := registry.Dependency{JobID: db.JobID, Version: first.LastVersion}
 	if _, err := s.SaveRegistration(t.Context(), api, registration("api", pin)); err != nil {

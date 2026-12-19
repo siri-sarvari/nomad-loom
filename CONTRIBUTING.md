@@ -23,8 +23,9 @@ GitHub too.
 Use Go 1.27 or later. Follow the [local instructions](README.md#run-locally)
 to build, run and test from a fresh checkout. The executable validates
 [server configuration](README.md#server-configuration), initializes
-[SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks) and
-[job registration](README.md#register-a-job) without
+[SQLite storage](README.md#sqlite-storage) and serves [health checks](README.md#health-checks),
+[job registration](README.md#register-a-job) and
+[inspection](README.md#inspect-registered-jobs) without
 contacting external services. After the `Nomad Loom` banner appears,
 press Ctrl+C to shut down before restarting with the same database.
 

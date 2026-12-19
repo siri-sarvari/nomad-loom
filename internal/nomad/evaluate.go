@@ -76,7 +76,7 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 	if job.Namespace == nil {
 		job.Namespace = new(api.DefaultNamespace)
 	}
-	if err := validateNamespace(*job.Namespace); err != nil {
+	if err := ValidateNamespace(*job.Namespace); err != nil {
 		return nil, err
 	}
 	if err := validateService(job); err != nil {
@@ -122,18 +122,24 @@ func evaluationError(err error) error {
 // Match Nomad's validNamespaceName without importing its server packages.
 var namespaceName = regexp.MustCompile(`^[a-zA-Z0-9-]{1,128}$`)
 
-func validateNamespace(name string) error {
+// ValidateNamespace checks a single Nomad namespace.
+func ValidateNamespace(name string) error {
 	if !namespaceName.MatchString(name) {
 		return errors.New("job namespace must contain 1 to 128 ASCII letters, digits or hyphens")
 	}
 	return nil
 }
 
+// ValidJobID checks the identifier rules shared by registration and inspection.
+func ValidJobID(id string) bool {
+	return id != "" && !strings.ContainsAny(id, " \x00")
+}
+
 func validateService(job *api.Job) error {
 	if job.Type != nil && *job.Type != "service" || job.Periodic != nil || job.ParameterizedJob != nil {
 		return errors.New("only service jobs without periodic or parameterized blocks are supported")
 	}
-	if job.ID == nil || *job.ID == "" || strings.ContainsAny(*job.ID, " \x00") {
+	if job.ID == nil || !ValidJobID(*job.ID) {
 		return errors.New("job ID must be nonempty and contain no spaces or null characters")
 	}
 	if job.Name == nil || *job.Name == "" || strings.ContainsRune(*job.Name, 0) {

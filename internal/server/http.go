@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
+	"github.com/siri-sarvari/nomad-loom/internal/registry"
 )
 
 // HTTP serves registry requests and health checks during the server lifecycle.
@@ -22,6 +23,7 @@ type HTTP struct {
 	logger                *slog.Logger
 	ready                 func(context.Context) bool
 	register              *RegistrationHandler
+	reader                registry.Reader
 	served                chan error
 	drained               chan struct{}
 	connections           sync.WaitGroup
@@ -29,8 +31,8 @@ type HTTP struct {
 }
 
 // NewHTTP requests process shutdown via cancel if serving fails.
-func NewHTTP(cfg config.HTTP, ready func(context.Context) bool, register *RegistrationHandler, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
-	h := &HTTP{register: register, ready: ready, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
+func NewHTTP(cfg config.HTTP, ready func(context.Context) bool, register *RegistrationHandler, reader registry.Reader, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
+	h := &HTTP{reader: reader, register: register, ready: ready, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
 	h.srv.Addr = net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port))
 	h.srv.WriteTimeout = cfg.WriteTimeout
 	return h
@@ -44,7 +46,7 @@ func (h *HTTP) Start(startup, work context.Context) error {
 		return err
 	}
 	h.srv.Addr = ln.Addr().String()
-	h.srv.Handler = routes(startup, h.ready, h.register)
+	h.srv.Handler = routes(startup, h.ready, h.register, h.reader)
 	h.srv.BaseContext = func(net.Listener) context.Context { return work }
 	h.srv.ReadTimeout = 5 * time.Second
 	h.srv.IdleTimeout = 30 * time.Second
@@ -91,8 +93,9 @@ func (h *HTTP) Close() error {
 	return errors.Join(h.serveErr, h.shutdownErr, err)
 }
 
-func routes(lifetime context.Context, ready func(context.Context) bool, register http.Handler) http.Handler {
+func routes(lifetime context.Context, ready func(context.Context) bool, register http.Handler, reader registry.Reader) http.Handler {
 	mux := http.NewServeMux()
+	inspectionRoutes(mux, reader)
 	mux.Handle("POST /v1/jobs", register)
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {

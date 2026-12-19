@@ -19,8 +19,8 @@ var (
 
 // Dependency inherits the namespace of the evaluated job.
 type Dependency struct {
-	JobID   string
-	Version int64
+	JobID   string `json:"job_id"`
+	Version int64  `json:"version"`
 }
 
 type Registration struct {

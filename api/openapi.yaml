@@ -331,7 +331,7 @@ components:
     Namespace:
       type: string
       minLength: 1
-      not: { enum: ['*'] }
+      pattern: '^[a-zA-Z0-9-]{1,128}$'
     Counter:
       type: integer
       minimum: 1

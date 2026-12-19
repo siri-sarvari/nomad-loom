@@ -14,6 +14,7 @@ import (
 type Store interface {
 	io.Closer
 	registry.RegistrationStore
+	registry.Reader
 	Ready(context.Context) bool
 }
 
