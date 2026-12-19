@@ -6,7 +6,7 @@ it. Developers register job versions and declare their dependencies.
 Operators choose when to run them.
 
 **Project status** — Nomad Loom is in early development. The server runs
-locally with SQLite, HTTP health checks and job registration. Starting and
+locally with SQLite, HTTP health checks and a job registry. Starting and
 stopping workloads are still planned.
 
 ## Run locally
@@ -66,8 +66,9 @@ receiving a response.
 
 **Keep the plain HTTP listener on loopback and restrict access to trusted
 users.** There is no authentication. Anyone who can reach the listener can
-write versions and run HCL evaluation inside the server process. The database
-stores original source and variable values in plaintext.
+read all source and variables, write versions and run HCL evaluation inside
+the server process. The database stores original source and variable
+values in plaintext.
 
 With the server running, register a local service definition from another
 terminal. Registration never contacts Nomad or starts the job.
@@ -80,7 +81,7 @@ curl -i -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/jobs \
 On an empty registry, expect HTTP 201 and
 `{"job_id":"catalog","namespace":"default","version":1}`. Repeating the
 request creates another version and preserves the first default. The
-`Location` header identifies the version. Read endpoints are still planned.
+`Location` header identifies the version.
 
 By default Loom accepts up to 1 MiB of JSON, evaluates up to four jobspecs
 at once and allows 10 seconds for registration. These responses leave the
@@ -92,11 +93,37 @@ registry unchanged.
 | 503 `evaluation_busy` | Retry when an evaluation slot is free. |
 | 503 `registration_timeout` | Check the jobspec and storage latency before retrying. |
 
-**A lost response leaves the outcome uncertain.** If the connection closes
-or the client times out, Loom may already have saved the version. Verify
-the registry state before retrying. Repeating an unconditional registration
-can create another version. See the [registration fields](docs/architecture/api-conventions.md#registration)
+**Check the registry before retrying.** A lost response, client timeout or
+HTTP 500 can occur after Loom has saved the version. If Loom reports that
+the version was registered but the response could not be encoded, the
+registration succeeded. Repeating it can create another version.
+See the [registration fields](docs/architecture/api-conventions.md#registration)
 and [OpenAPI contract](api/openapi.yaml) for details.
+
+### Inspect registered jobs
+
+After the example registration, list jobs, inspect the job, list versions
+and inspect version 1. These reads work without Nomad.
+
+```sh
+curl http://127.0.0.1:8080/v1/jobs
+curl http://127.0.0.1:8080/v1/jobs/catalog
+curl http://127.0.0.1:8080/v1/jobs/catalog/versions
+curl http://127.0.0.1:8080/v1/jobs/catalog/versions/1
+```
+
+Jobs appear alphabetically by ID. Versions appear newest first with
+`is_default` marking the current default. Version details include only
+direct dependency pins. Each request uses one namespace, `default` unless
+you append a query such as `?namespace=production`.
+
+**The source response includes unmasked values.** Use this separate route
+only in a trusted terminal. Decode the JSON string in `jobspec` to recover
+the exact original HCL. The `variables` object contains the supplied inputs.
+
+```sh
+curl http://127.0.0.1:8080/v1/jobs/catalog/versions/1/source
+```
 
 ### Server configuration
 

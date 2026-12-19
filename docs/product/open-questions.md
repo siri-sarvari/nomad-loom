@@ -8,6 +8,14 @@ or an MVP milestone.
 When a decision is made, update the job model or relevant feature
 specification and remove the resolved question here.
 
+## Job identity
+
+**How should Loom handle job IDs that pass Nomad validation but may be
+difficult to address through Nomad's HTTP API?** Before implementing
+workload operations, verify against a running Nomad server that IDs such
+as `.` and `..` survive path normalization and that a request for the job
+`catalog/versions` reaches that job instead of listing versions of `catalog`.
+
 ## Job versions
 
 **Can a version be retired?** An old version may still be running, be the

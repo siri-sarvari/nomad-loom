@@ -6,7 +6,8 @@
 
 http {
   # Use an IPv4 or IPv6 address without brackets or a zone. Keep the listener
-  # local unless access is restricted. Registration and health checks are unauthenticated.
+  # local unless access is restricted. All routes are unauthenticated,
+  # including retrieval of original jobspecs and unmasked variables.
   address = "127.0.0.1"
 
   # Whole number from 0 to 65535. Use 0 for an OS-assigned port.

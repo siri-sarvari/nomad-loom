@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -32,9 +33,19 @@ func loadContract(t *testing.T, handler http.Handler) contract {
 // Schema-valid requests can still fail domain checks or exceed server limits.
 func (c contract) check(t *testing.T, r *http.Request, valid bool, status int) *httptest.ResponseRecorder {
 	t.Helper()
-	route, params, err := c.router.FindRoute(r)
+	// The legacy router splits URL.Path on slashes. Match the escaped
+	// segments on a copy so a slash inside an ID stays part of that ID.
+	match := r.Clone(r.Context())
+	match.URL.Path = r.URL.EscapedPath()
+	route, params, err := c.router.FindRoute(match)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, raw := range params {
+		params[name], err = url.PathUnescape(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	input := &openapi3filter.RequestValidationInput{Request: r, Route: route, PathParams: params,
 		// Applying defaults can rewrite the body, masking explicit nulls and changing its size.

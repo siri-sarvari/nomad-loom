@@ -157,8 +157,6 @@ type registeredVersion struct {
 func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), h.limits.RegistrationTimeout)
 	defer cancel()
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
 		writeError(w, 400, "invalid_request", "Remove query parameters.")
 		return
@@ -208,8 +206,7 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		id = strings.ReplaceAll(id, ".", "%2E")
 	}
 	w.Header().Set("Location", fmt.Sprintf("/v1/jobs/%s/versions/%d?namespace=%s", id, pin.Version, url.QueryEscape(pin.Namespace)))
-	w.WriteHeader(http.StatusCreated)
-	json.MarshalWrite(w, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
+	writeJSON(w, http.StatusCreated, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
 }
 
 func registrationError(w http.ResponseWriter, err error) {
@@ -239,12 +236,4 @@ func registrationError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, 500, "internal_error", "The registry could not complete the request.")
 	}
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	w.WriteHeader(status)
-	json.MarshalWrite(w, struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}{code, message})
 }
