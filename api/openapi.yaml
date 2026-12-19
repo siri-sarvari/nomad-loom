@@ -31,7 +31,10 @@ paths:
         malformed or structurally invalid jobs and targets outside the
         configured region. An omitted region uses the configured region.
         Derive job ID and namespace from evaluation. An omitted namespace
-        resolves to default. No query parameters are allowed.
+        resolves to default. If the evaluated job ID is exactly ".", ".."
+        or "...", return 400 invalid_jobspec without changing the registry.
+        Dots in IDs such as "catalog.api" are allowed.
+        No query parameters are allowed.
 
         Configurable server defaults are 1 MiB (1048576 bytes) for the
         full JSON body, four concurrent evaluations and 10 seconds for

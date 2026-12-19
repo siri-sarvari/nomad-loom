@@ -196,9 +196,6 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := url.PathEscape(pin.JobID)
-	if id == "." || id == ".." {
-		id = strings.ReplaceAll(id, ".", "%2E")
-	}
 	w.Header().Set("Location", fmt.Sprintf("/v1/jobs/%s/versions/%d?namespace=%s", id, pin.Version, url.QueryEscape(pin.Namespace)))
 	writeJSON(w, http.StatusCreated, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
 }

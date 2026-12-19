@@ -155,7 +155,7 @@ func TestSourceReadFailure(t *testing.T) {
 func TestInspectEscapedJobIDs(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
 	for _, tc := range []struct{ id, segment string }{
-		{"/", "%2F"}, {"%2F", "%252F"}, {".", "%2E"}, {"..", "%2E%2E"},
+		{"/", "%2F"}, {"%2F", "%252F"}, {"catalog.api", "catalog.api"}, {"....", "...."},
 		{"a", "a"}, {"a/b", "a%2Fb"}, {"a/versions", "a%2Fversions"},
 		{"a/versions/1/source", "a%2Fversions%2F1%2Fsource"},
 		{"a?b#c%", "a%3Fb%23c%25"}, {"a/../b", "a%2F..%2Fb"},
