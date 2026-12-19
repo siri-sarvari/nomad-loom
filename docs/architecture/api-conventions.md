@@ -90,6 +90,10 @@ without partial changes. Refresh the job before retrying.
 - `PUT /v1/jobs/{job_id}/default` selects an existing `version`.
 - `PUT /v1/jobs/{job_id}/versions/{version}/label` sets `label` or
   clears it with `null`.
+- `DELETE /v1/jobs/{job_id}?modify_index=4` unregisters the whole job.
+  Send the current index in the query and omit the body. Any incoming
+  reference from another registered version blocks removal. Phase 2
+  checks only the registry, so a running job can be unregistered.
 
-Both return `204 No Content` on success. A failed index check during
+All three return `204 No Content` on success. A failed index check during
 registration leaves the version history and default untouched.

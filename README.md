@@ -67,8 +67,8 @@ receiving a response.
 **Keep the plain HTTP listener on loopback and restrict access to trusted
 users.** There is no authentication. Anyone who can reach the listener can
 read all source and variables, write versions, edit defaults and labels,
-and run HCL evaluation inside the server process. The database stores
-original source and variable values in plaintext.
+unregister jobs, and run HCL evaluation inside the server process. The
+database stores original source and variable values in plaintext.
 
 With the server running, register a local service definition from another
 terminal. Registration never contacts Nomad or starts the job.
@@ -144,6 +144,26 @@ return HTTP 204 and leave definitions, dependency pins and workloads
 untouched. Only changes advance the shared index. Even an unchanged value
 requires a current index. On HTTP 409, read the job again and review the
 change before retrying.
+
+### Unregister a job
+
+**This deletes all registered versions, including their source and variables.**
+Loom does not check whether the job is running or stop it in Nomad.
+
+Read the current `modify_index` and send it in the query without a request
+body. After both edits above, the example job has index 4.
+
+```sh
+curl http://127.0.0.1:8080/v1/jobs/catalog
+curl -i -X DELETE 'http://127.0.0.1:8080/v1/jobs/catalog?modify_index=4'
+```
+
+Expect HTTP 204. Any version of another job that depends on this job,
+even a non-default version, blocks removal with HTTP 409 `job_referenced`.
+Changing the default leaves those references intact. For HTTP 409
+`modify_index_conflict`, inspect the job again before retrying.
+Re-registering the same job continues both counters and makes the new
+version the default.
 
 ### Server configuration
 
