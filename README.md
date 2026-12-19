@@ -66,9 +66,9 @@ receiving a response.
 
 **Keep the plain HTTP listener on loopback and restrict access to trusted
 users.** There is no authentication. Anyone who can reach the listener can
-read all source and variables, write versions and run HCL evaluation inside
-the server process. The database stores original source and variable
-values in plaintext.
+read all source and variables, write versions, edit defaults and labels,
+and run HCL evaluation inside the server process. The database stores
+original source and variable values in plaintext.
 
 With the server running, register a local service definition from another
 terminal. Registration never contacts Nomad or starts the job.
@@ -125,6 +125,26 @@ the exact original HCL. The `variables` object contains the supplied inputs.
 curl http://127.0.0.1:8080/v1/jobs/catalog/versions/1/source
 ```
 
+### Change the default or edit a label
+
+Read the job's `modify_index` before each edit. For example, after running
+the registration example twice on an empty registry, the index is 2.
+Select version 2 as the default, then label version 1 using the new index.
+
+```sh
+curl -i -X PUT -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/jobs/catalog/default \
+  --data '{"version":2,"modify_index":2}'
+curl http://127.0.0.1:8080/v1/jobs/catalog
+curl -i -X PUT -H 'Content-Type: application/json' http://127.0.0.1:8080/v1/jobs/catalog/versions/1/label \
+  --data '{"label":"previous","modify_index":3}'
+```
+
+Set a nonblank label or send `"label":null` to clear it. Both edits
+return HTTP 204 and leave definitions, dependency pins and workloads
+untouched. Only changes advance the shared index. Even an unchanged value
+requires a current index. On HTTP 409, read the job again and review the
+change before retrying.
+
 ### Server configuration
 
 Nomad Loom reads `nomad-loom.hcl` from the working directory if present.
@@ -151,7 +171,9 @@ validation uses this region when a jobspec omits it and rejects jobs that
 target another region or multiple regions. Startup requires no Nomad
 connection.
 
-The optional `registry` block controls registration limits.
+The optional `registry` block controls registration and edit limits.
+`max_registration_body_size` applies to the entire JSON body of registration,
+default and label requests. Larger bodies return HTTP 413.
 
 | Setting | Default | Accepted values |
 | --- | --- | --- |

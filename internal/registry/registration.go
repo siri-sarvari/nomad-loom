@@ -53,10 +53,17 @@ func CheckDeadline(ctx context.Context) error {
 	return nil
 }
 
+func ValidateLabel(label *string) error {
+	if label != nil && strings.TrimSpace(*label) == "" {
+		return ErrBlankLabel
+	}
+	return nil
+}
+
 // Register evaluates the inputs locally before acquiring a storage write lock.
 func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationStore, r Registration) (Pin, error) {
-	if r.Label != nil && strings.TrimSpace(*r.Label) == "" {
-		return Pin{}, ErrBlankLabel
+	if err := ValidateLabel(r.Label); err != nil {
+		return Pin{}, err
 	}
 	if r.Variables == nil {
 		r.Variables = []byte("{}")

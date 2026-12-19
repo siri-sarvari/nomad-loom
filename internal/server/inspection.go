@@ -43,21 +43,11 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 	})
 
 	mux.HandleFunc("GET /v1/jobs/", func(w http.ResponseWriter, r *http.Request) {
-		// ServeMux treats a single decoded slash as a trailing slash. Split
-		// before decoding so encoded separators never change the route.
-		// Skip the matched /v1/jobs/ prefix and keep one extra segment
-		// to reject paths beyond {job_id}/versions/{version}/source.
-		const prefixSegments = 3
-		parts := strings.SplitN(r.URL.EscapedPath(), "/", prefixSegments+5)[prefixSegments:]
-		for i, raw := range parts {
-			value, err := url.PathUnescape(raw)
-			if err != nil || value == "" {
-				http.NotFound(w, r)
-				return
-			}
-			parts[i] = value
+		parts := jobPath(r)
+		if parts == nil {
+			http.NotFound(w, r)
+			return
 		}
-		r.SetPathValue("job_id", parts[0])
 		if len(parts) == 1 {
 			job(w, r)
 			return
@@ -81,7 +71,25 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 	})
 }
 
-func inspectionTarget(r *http.Request) (registry.Pin, bool) {
+func jobPath(r *http.Request) []string {
+	// ServeMux treats a single decoded slash as a trailing slash. Split
+	// before decoding so encoded separators never change the route.
+	// Skip the matched /v1/jobs/ prefix and keep one extra segment
+	// to reject paths beyond {job_id}/versions/{version}/source or /label.
+	const prefixSegments = 3
+	parts := strings.SplitN(r.URL.EscapedPath(), "/", prefixSegments+5)[prefixSegments:]
+	for i, raw := range parts {
+		value, err := url.PathUnescape(raw)
+		if err != nil || value == "" {
+			return nil
+		}
+		parts[i] = value
+	}
+	r.SetPathValue("job_id", parts[0])
+	return parts
+}
+
+func jobTarget(r *http.Request) (registry.Pin, bool) {
 	var p registry.Pin
 	p.Namespace = "default"
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
@@ -107,21 +115,31 @@ func inspectionTarget(r *http.Request) (registry.Pin, bool) {
 
 func inspect(read func(context.Context, registry.Pin) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, ok := inspectionTarget(r)
+		p, ok := jobTarget(r)
 		if !ok {
 			writeError(w, 400, "invalid_request", "Check the namespace, job ID and version.")
 			return
 		}
 		result, err := read(r.Context(), p)
-		switch {
-		case errors.Is(err, registry.ErrJobNotFound):
-			writeError(w, 404, "job_not_found", "Job not found in this namespace.")
-		case errors.Is(err, registry.ErrVersionNotFound):
-			writeError(w, 404, "version_not_found", "The requested version does not exist.")
-		case err != nil:
-			writeError(w, 500, "internal_error", "The registry could not complete the request.")
-		default:
-			writeJSON(w, http.StatusOK, result)
+		if err != nil {
+			jobError(w, err)
+			return
 		}
+		writeJSON(w, http.StatusOK, result)
+	}
+}
+
+func jobError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, registry.ErrJobNotFound):
+		writeError(w, 404, "job_not_found", "Job not found in this namespace.")
+	case errors.Is(err, registry.ErrVersionNotFound):
+		writeError(w, 404, "version_not_found", "The requested version does not exist.")
+	case errors.Is(err, registry.ErrModifyIndexConflict):
+		writeError(w, 409, "modify_index_conflict", "Refresh the job before retrying.")
+	case errors.Is(err, registry.ErrBlankLabel):
+		writeError(w, 400, "invalid_request", "Label cannot be blank.")
+	default:
+		writeError(w, 500, "internal_error", "The registry could not complete the request.")
 	}
 }
