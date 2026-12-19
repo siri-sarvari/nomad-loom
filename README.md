@@ -67,8 +67,8 @@ receiving a response.
 **Keep the plain HTTP listener on loopback and restrict access to trusted
 users.** There is no authentication. Anyone who can reach the listener can
 read all source and variables, write versions and run HCL evaluation inside
-the server process. The database
-stores original source and variable values in plaintext.
+the server process. The database stores original source and variable
+values in plaintext.
 
 With the server running, register a local service definition from another
 terminal. Registration never contacts Nomad or starts the job.
