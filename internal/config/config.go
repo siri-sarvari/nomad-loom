@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math"
 	"math/big"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -24,6 +26,7 @@ const defaultPath = "nomad-loom.hcl"
 // Config holds validated server settings.
 type Config struct {
 	HTTP         HTTP
+	Registry     Registry
 	Logging      Logging
 	Nomad        Nomad
 	Storage      Storage
@@ -32,8 +35,16 @@ type Config struct {
 
 // HTTP configures the listener.
 type HTTP struct {
-	Address string
-	Port    int
+	Address      string
+	Port         int
+	WriteTimeout time.Duration
+}
+
+// Registry bounds registration work per server.
+type Registry struct {
+	MaxConcurrentEvaluations int
+	MaxRegistrationBodySize  int64
+	RegistrationTimeout      time.Duration
 }
 
 // Logging configures server diagnostics.
@@ -60,6 +71,11 @@ type rawConfig struct {
 		Address *hcl.Attribute `hcl:"address,optional"`
 		Port    *hcl.Attribute `hcl:"port,optional"`
 	} `hcl:"http,block"`
+	Registry *struct {
+		MaxConcurrentEvaluations *hcl.Attribute `hcl:"max_concurrent_evaluations,optional"`
+		MaxRegistrationBodySize  *hcl.Attribute `hcl:"max_registration_body_size,optional"`
+		RegistrationTimeout      *hcl.Attribute `hcl:"registration_timeout,optional"`
+	} `hcl:"registry,block"`
 	Logging *struct {
 		Format *hcl.Attribute `hcl:"format,optional"`
 		Level  *hcl.Attribute `hcl:"level,optional"`
@@ -77,7 +93,8 @@ type rawConfig struct {
 // Load reads one file. An empty path selects the optional working-directory file.
 func Load(path string) (Config, error) {
 	cfg := Config{
-		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080},
+		HTTP:         HTTP{Address: "127.0.0.1", Port: 8080, WriteTimeout: 15 * time.Second},
+		Registry:     Registry{MaxConcurrentEvaluations: 4, MaxRegistrationBodySize: 1 << 20, RegistrationTimeout: 10 * time.Second},
 		Logging:      Logging{Format: "json", Level: slog.LevelInfo},
 		Nomad:        Nomad{Region: "global"},
 		Storage:      Storage{Backend: "sqlite", Path: "nomad-loom.db"},
@@ -130,6 +147,43 @@ func Load(path string) (Config, error) {
 				return Config{}, at(attr.Range, reason)
 			}
 			cfg.HTTP.Port = int(port)
+		}
+	}
+
+	if block := raw.Registry; block != nil {
+		if attr := block.MaxConcurrentEvaluations; attr != nil {
+			const reason = "registry.max_concurrent_evaluations must be a positive whole number"
+			value, diags := attr.Expr.Value(nil)
+			if diags.HasErrors() || value.IsNull() || !value.IsKnown() || value.Type() != cty.Number {
+				return Config{}, at(attr.Range, reason)
+			}
+			n, accuracy := value.AsBigFloat().Int64()
+			if accuracy != big.Exact || n < 1 || n > math.MaxInt {
+				return Config{}, at(attr.Range, reason)
+			}
+			cfg.Registry.MaxConcurrentEvaluations = int(n)
+		}
+		if attr := block.MaxRegistrationBodySize; attr != nil {
+			size, err := stringValue(attr, "registry.max_registration_body_size")
+			if err != nil {
+				return Config{}, err
+			}
+			bytes, ok := bodySize(size)
+			if !ok {
+				return Config{}, at(attr.Range, "registry.max_registration_body_size must be a positive whole number followed by B, KiB or MiB")
+			}
+			cfg.Registry.MaxRegistrationBodySize = bytes
+		}
+		if attr := block.RegistrationTimeout; attr != nil {
+			value, err := stringValue(attr, "registry.registration_timeout")
+			if err != nil {
+				return Config{}, err
+			}
+			timeout, err := time.ParseDuration(value)
+			if err != nil || timeout <= 0 || timeout >= cfg.HTTP.WriteTimeout {
+				return Config{}, at(attr.Range, fmt.Sprintf("registry.registration_timeout must be positive and shorter than the HTTP write timeout (%s)", cfg.HTTP.WriteTimeout))
+			}
+			cfg.Registry.RegistrationTimeout = timeout
 		}
 	}
 
@@ -211,6 +265,19 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
+func bodySize(value string) (int64, bool) {
+	suffix := strings.TrimLeft(value, "0123456789")
+	unit := map[string]int64{"B": 1, "KiB": 1 << 10, "MiB": 1 << 20}[suffix]
+	if unit == 0 {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(strings.TrimSuffix(value, suffix), 10, 63)
+	if err != nil || n == 0 || n > uint64(math.MaxInt64/unit) {
+		return 0, false
+	}
+	return int64(n) * unit, true
+}
+
 func stringValue(attr *hcl.Attribute, name string) (string, error) {
 	value, diags := attr.Expr.Value(nil)
 	if diags.HasErrors() || value.IsNull() || !value.IsKnown() || value.Type() != cty.String {
@@ -259,6 +326,7 @@ func diagnosticError(diags hcl.Diagnostics) error {
 		reason := "Invalid HCL syntax"
 		switch diag.Summary {
 		case "Unsupported argument", "Unsupported block type", "Attribute redefined", "Unterminated template string",
+			"Duplicate registry block", "Extraneous label for registry",
 			"Duplicate http block", "Duplicate logging block", "Duplicate nomad block", "Duplicate storage block",
 			"Extraneous label for http", "Extraneous label for logging", "Extraneous label for nomad", "Extraneous label for storage":
 			reason = diag.Summary
