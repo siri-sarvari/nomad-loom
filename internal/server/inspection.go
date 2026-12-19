@@ -19,16 +19,16 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 	mux.HandleFunc("GET /v1/jobs", inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.ListJobs(ctx, p.Namespace)
 	}))
-	mux.HandleFunc("GET /v1/jobs/{job_id}", inspect(func(ctx context.Context, p registry.Pin) (any, error) {
+	job := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.GetJob(ctx, p.JobKey)
-	}))
-	mux.HandleFunc("GET /v1/jobs/{job_id}/versions", inspect(func(ctx context.Context, p registry.Pin) (any, error) {
+	})
+	versions := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.ListVersions(ctx, p.JobKey)
-	}))
-	mux.HandleFunc("GET /v1/jobs/{job_id}/versions/{version}", inspect(func(ctx context.Context, p registry.Pin) (any, error) {
+	})
+	version := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.GetVersion(ctx, p)
-	}))
-	mux.HandleFunc("GET /v1/jobs/{job_id}/versions/{version}/source", inspect(func(ctx context.Context, p registry.Pin) (any, error) {
+	})
+	getSource := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		source, err := reader.GetSource(ctx, p)
 		if err != nil {
 			return nil, err
@@ -37,7 +37,45 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 			Jobspec   string         `json:"jobspec"`
 			Variables jsontext.Value `json:"variables"`
 		}{string(source.Jobspec), source.Variables}, nil
-	}))
+	})
+
+	mux.HandleFunc("GET /v1/jobs/", func(w http.ResponseWriter, r *http.Request) {
+		// ServeMux treats a single decoded slash as a trailing slash. Split
+		// before decoding so encoded separators never change the route.
+		// Skip the matched /v1/jobs/ prefix and keep one extra segment
+		// to reject paths beyond {job_id}/versions/{version}/source.
+		const prefixSegments = 3
+		parts := strings.SplitN(r.URL.EscapedPath(), "/", prefixSegments+5)[prefixSegments:]
+		for i, raw := range parts {
+			value, err := url.PathUnescape(raw)
+			if err != nil || value == "" {
+				http.NotFound(w, r)
+				return
+			}
+			parts[i] = value
+		}
+		r.SetPathValue("job_id", parts[0])
+		if len(parts) == 1 {
+			job(w, r)
+			return
+		}
+		if parts[1] != "versions" {
+			http.NotFound(w, r)
+			return
+		}
+		switch {
+		case len(parts) == 2:
+			versions(w, r)
+		case len(parts) == 3:
+			r.SetPathValue("version", parts[2])
+			version(w, r)
+		case len(parts) == 4 && parts[3] == "source":
+			r.SetPathValue("version", parts[2])
+			getSource(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 func inspectionTarget(r *http.Request) (registry.Pin, bool) {

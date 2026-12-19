@@ -152,3 +152,61 @@ func TestSourceReadFailure(t *testing.T) {
 	}
 	c.check(t, httptest.NewRequest("GET", "/v1/jobs/database/versions/1/source", nil), true, 500)
 }
+
+func TestInspectEscapedJobIDs(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	for _, tc := range []struct{ id, segment string }{
+		{"/", "%2F"}, {"%2F", "%252F"}, {".", "%2E"}, {"..", "%2E%2E"},
+		{"a", "a"}, {"a/b", "a%2Fb"}, {"a/versions", "a%2Fversions"},
+		{"a/versions/1/source", "a%2Fversions%2F1%2Fsource"},
+		{"a?b#c%", "a%3Fb%23c%25"}, {"a/../b", "a%2F..%2Fb"},
+		{"a//", "a%2F%2F"}, {"café", "caf%C3%A9"},
+	} {
+		t.Run(tc.segment, func(t *testing.T) {
+			spec := fmt.Sprintf("job %q {\n task \"server\" { driver = \"docker\" }\n}", tc.id)
+			w := c.check(t, post(fmt.Sprintf(`{"jobspec":%q,"label":%q}`, spec, tc.id)), true, 201)
+			jobPath := "/v1/jobs/" + tc.segment
+			loc := w.Header().Get("Location")
+			if loc != jobPath+"/versions/1?namespace=default" {
+				t.Fatalf("Location %q", loc)
+			}
+			get := func(path string, dst any) {
+				t.Helper()
+				w := c.check(t, httptest.NewRequest("GET", path, nil), true, 200)
+				if err := json.Unmarshal(w.Body.Bytes(), dst); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var detail registry.VersionDetail
+			get(loc, &detail)
+			if detail.JobID != tc.id || detail.Version != 1 {
+				t.Fatal(detail)
+			}
+			var job registry.Job
+			get(jobPath, &job)
+			if job.JobID != tc.id {
+				t.Fatal(job)
+			}
+			var versions []registry.VersionSummary
+			get(jobPath+"/versions", &versions)
+			if len(versions) != 1 || versions[0].Label == nil || *versions[0].Label != tc.id {
+				t.Fatal(versions)
+			}
+			var inputs struct{ Jobspec string }
+			get(jobPath+"/versions/1/source", &inputs)
+			if inputs.Jobspec != spec {
+				t.Fatal("wrong job source")
+			}
+			if tc.id == "/" {
+				c.reject(t, db, httptest.NewRequest("GET", "/v1/jobs/%2f/versions/2", nil), true, 404, "version_not_found")
+			}
+		})
+	}
+	for _, path := range []string{"/v1/jobs/", "/v1/jobs/a/", "/v1/jobs/a/b", "/v1/jobs/a/versions/1/extra", "/v1/jobs/a/versions/1/source/extra"} {
+		w := httptest.NewRecorder()
+		c.handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 {
+			t.Errorf("%s returned %d", path, w.Code)
+		}
+	}
+}
