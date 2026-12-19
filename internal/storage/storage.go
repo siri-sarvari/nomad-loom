@@ -15,6 +15,7 @@ type Store interface {
 	io.Closer
 	registry.RegistrationStore
 	registry.Reader
+	registry.Editor
 	Ready(context.Context) bool
 }
 
