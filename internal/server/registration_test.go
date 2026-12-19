@@ -308,22 +308,32 @@ func TestRegistrationDeadline(t *testing.T) {
 	}
 	check(databaseBody, 201, "", 1)
 
-	// A stalled upload must also consume the registration budget.
-	conn, err := net.DialTimeout("tcp", h.srv.Addr, time.Second)
+	checkPartialUpload(t, h.srv.Addr, true, 400, "invalid_request")
+	checkPartialUpload(t, h.srv.Addr, false, 503, "registration_timeout")
+}
+
+func checkPartialUpload(t *testing.T, address string, closeWrite bool, status int, code string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", address, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(3 * time.Second))
 	fmt.Fprintf(conn, "POST /v1/jobs HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 10\r\n\r\n{")
+	if closeWrite {
+		if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
 	var got struct{ Code string }
-	if err := json.NewDecoder(res.Body).Decode(&got); err != nil || res.StatusCode != 503 || got.Code != "registration_timeout" {
-		t.Fatalf("stalled upload: %d %q %v", res.StatusCode, got.Code, err)
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil || res.StatusCode != status || got.Code != code {
+		t.Fatalf("partial upload: %d %q %v", res.StatusCode, got.Code, err)
 	}
 }
 

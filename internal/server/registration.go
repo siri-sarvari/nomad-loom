@@ -179,8 +179,10 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if !stop() {
 		<-interrupted
 	}
-	if ctx.Err() != nil {
-		registrationError(w, ctx.Err())
+	// A failed body read can also cancel the HTTP request context.
+	// Only the registration deadline takes precedence over that read error.
+	if ctx.Err() == context.DeadlineExceeded {
+		registrationError(w, context.DeadlineExceeded)
 		return
 	}
 	if err != nil {
