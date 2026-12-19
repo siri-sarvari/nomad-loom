@@ -7,6 +7,26 @@ editing jobspecs or following a startup runbook.
 
 Six [decisions](#decisions) remain open during MVP development.
 
+## Development policy before the first release
+
+Until the MVP ships, intermediate builds are for development only.
+These requirements describe the release target. Implement and review
+each increment against its issue and phase. Identify deferred requirements
+as planned work and document current limitations explicitly. Delegated
+operation requires access controls to be in place.
+
+Preserve correctness, security and data integrity in every increment.
+Keep the implementation maintainable and the documented API in sync
+with its handlers. Compatibility with earlier development builds is
+optional unless explicitly required. Avoid adding compatibility code or
+data migrations for hypothetical consumers. Follow
+[ADR-0012](../architecture/decisions/0012-pre-mvp-schema.md) for development
+databases.
+
+Keep documentation proportional to the current development stage.
+Defer comprehensive user and operational guides until release preparation
+unless explicitly required.
+
 ## Reference workflow
 
 A photo library has ten service jobs. Each row lists the prerequisites
@@ -227,10 +247,14 @@ each phase as it lands.
 | 7. Hardening and release readiness | A fresh installation passes the release checks below. |
 
 Use the working interface from phase 4 to evaluate the open orchestration
-choices before phase 6. Earlier increments are for development. Delegated
-operation requires access controls to be in place.
+choices before phase 6.
 
 ## Release acceptance criteria
+
+**Release readiness.** Document the first supported API contract and
+storage schema as baselines for future upgrades. Verify that documented
+access controls are enforced and retire the temporary development policy
+above before publishing the release.
 
 Verify these outcomes against a Nomad cluster using the reference workflow.
 

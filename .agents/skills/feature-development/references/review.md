@@ -10,6 +10,10 @@ history during the initial review.
 
 ## Instructions for the reviewer
 
+Read [AGENTS.md](../../../../AGENTS.md) and establish the project's current
+development stage, applicable compatibility guarantees and release
+requirements before assessing findings.
+
 Work read-only. Do not edit files, change Git state, commit or post to
 GitHub. Inspect the actual changes and surrounding code at the specified
 revisions. Flag mismatches or missing evidence. Run only non-mutating

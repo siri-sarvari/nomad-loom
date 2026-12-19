@@ -60,6 +60,11 @@ definitions. Jobs can be operated independently.
   version selection, and dependency rules.
 - Follow the [architecture principles](docs/architecture/principles.md)
   when implementing or modifying components.
+- Consult the [HTTP API conventions](docs/architecture/api-conventions.md)
+  and [OpenAPI contract](api/openapi.yaml) when implementing or consuming
+  registry endpoints. Follow the
+  [API validation workflow](CONTRIBUTING.md#validate-the-registry-api)
+  when changing the contract or handlers.
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
 - Consult the [MVP scope](docs/product/mvp.md) for accepted release
