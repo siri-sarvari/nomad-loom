@@ -14,7 +14,9 @@ This guide defines where project information belongs and how to maintain it.
    what readers will find there.
 3. **Single responsibility.** Use the [Document Map](#document-map) to
    identify which document owns the information. Keep each document
-   focused on its stated purpose.
+   focused on its stated purpose. Existing content outside a document's
+   stated responsibility does not establish a precedent for adding
+   similar material.
 4. **Progressive disclosure.** Keep introductions brief. Link to details
    where readers are likely to need them.
 5. **Prefer existing documents.** Extend the document that already covers
@@ -79,7 +81,7 @@ its implementation must preserve and the reasons behind design choices.
 | Document | Responsibility | Exclusions |
 | --- | --- | --- |
 | [Principles](architecture/principles.md) | Component responsibilities, dependency boundaries and constraints across implementations | Library choices and verification commands |
-| [Technology stack](architecture/tech-stack.md) | Accepted technologies and their roles, with candidates clearly separated | Detailed decision histories and testing procedures |
+| [Technology stack](architecture/tech-stack.md) | Accepted technologies, their roles and architectural constraints, with candidates clearly separated | Detailed decision histories, configuration settings and defaults, implementation procedures and verification instructions |
 | [Architecture decision records](architecture/decisions/README.md) | Context, alternatives, decisions and consequences | Routine implementation instructions and task status |
 | [HTTP conventions](architecture/api-conventions.md) | Versioning, resource names and error handling across endpoints | Endpoint-specific schemas and examples owned by the API contract |
 | [Naming conventions](architecture/naming-conventions.md) | Public names for executables, configuration, packages and services | Internal code style and configuration values |
