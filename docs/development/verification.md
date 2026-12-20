@@ -1,23 +1,49 @@
 # Verification
 
-## Reproduce CI checks
+## Run loomdev
 
-[GitHub Actions](../../.github/workflows/ci.yml) runs these checks on every
-pull request. Run them from the repository root with the Go version
-in [go.mod](../../go.mod). The race detector requires cgo and a C compiler.
+Run [loomdev](../../tools/loomdev/) from the repository root with the
+Go version in [go.mod](../../go.mod) or later. Use a Unix environment
+such as Linux, macOS or WSL for process group cancellation. Allow a
+writable Go build cache, temporary files and loopback listeners. Full
+verification also needs Bash, awk, mktemp, rm, a race-supported platform,
+cgo and a working C compiler. No running server or cluster is needed.
+
+Provision module dependencies once with `go mod download` and repeat
+when dependencies change. Start with doctor on a new checkout or when
+troubleshooting. It checks full prerequisites, including offline dependency
+resolution and a race build. Go itself must be able to launch the tool.
+If launch fails, check `go version`, `go env GOCACHE GOMODCACHE` and
+sandbox permissions first. A blocked cache write can resemble a build error.
 
 ```sh
-gofmt -l .
-go build ./...
-go vet ./...
-go test -coverpkg=./... -coverprofile=coverage.out ./...
-go test -race ./...
+go run ./tools/loomdev doctor
+go run ./tools/loomdev verify quick
+go run ./tools/loomdev verify all
 ```
 
-All commands should succeed. CI also fails if `gofmt -l .` lists any
-files. Run `gofmt -w` on those files and check again.
+- **Quick** checks formatting, compilation, vet and ordinary module tests
+  before committing. Format any listed files and retry.
+- **All** runs the same checks with cross-package coverage during ordinary
+  tests, then the race suite and [coverage summary](#inspect-test-coverage).
+  [Pull request CI](../../.github/workflows/ci.yml) runs this on every revision.
+  Follow the [workflow](workflow.md#pull-requests) for final verification.
+- **Focused tests** use `go run ./tools/loomdev test PACKAGE TEST`. Choose
+  one local package (`.` or `./path`) and one literal ASCII Go test name
+  such as `TestRegistryRestart`, optionally followed by `/child` segments
+  as printed by Go. Quote shell metacharacters. Globs and regular expressions
+  are unsupported. Subtest punctuation matches literally. Go can run parents
+  and descendants. The exact target must run and pass.
 
-Include integration tests in `go test ./...`. Test the
+Only exit status zero means success. Inspect stderr for the failing check,
+setup errors, timeouts or incomplete test results. Counts include subtests.
+Broad checks report skips and allow packages without tests. Review skips
+for gaps in relevant scenarios. Tests run fresh. Child commands use the
+local toolchain and module cache offline, override GOFLAGS, disable workspace
+mode and have a 15-minute deadline each. Go caches may grow. loomdev removes
+temporary output, including coverage profiles, on completion or cancellation.
+
+Keep integration tests in the module suite. Test the
 [storage guarantees](../architecture/decisions/0007-replaceable-storage.md)
 against each adapter as operations are introduced.
 
@@ -26,16 +52,15 @@ against each adapter as operations are introduced.
 Document server settings and accepted values in the
 [annotated example](../../nomad-loom.hcl.example). Keep every setting uncommented
 at its default value. Run
-`go test ./internal/config -run TestExampleConfig` to verify the example.
+`go run ./tools/loomdev test ./internal/config TestExampleConfig` to verify the example.
 
 Test file discovery and explicit selection in temporary directories.
 A missing explicit path must fail even when the working directory contains
 a valid configuration. Exercise invalid configuration, startup, health checks,
 graceful shutdown and restart with a temporary SQLite database.
 
-When updating the shared HCL dependency, run
-`go test ./internal/config ./internal/nomad` to check both server
-configuration and jobspec evaluation.
+When updating the shared HCL dependency, check both server configuration
+and jobspec evaluation in [quick verification](#run-loomdev).
 
 ## Validate the registry API
 
@@ -43,7 +68,7 @@ Consult the [OpenAPI contract](../../api/openapi.yaml) before implementing or
 changing registry endpoints. Keep the contract and handlers synchronized.
 
 Exercise the real routes with the [contract helper](../../internal/server/contract_test.go)
-in `go test ./internal/server`. It validates requests without applying schema
+in the server tests. It validates requests without applying schema
 defaults, so handlers receive the original body. Check domain outcomes and
 rejected writes separately.
 
@@ -65,7 +90,7 @@ From the repository root, run the [integration test](../../registry_restart_test
 without starting Loom or Nomad first.
 
 ```sh
-go test . -run '^TestRegistryRestart$' -count=1 -v
+go run ./tools/loomdev test . TestRegistryRestart
 ```
 
 The test starts Loom on a loopback port with a temporary SQLite database.
@@ -83,27 +108,24 @@ this test.
 
 ## Inspect test coverage
 
-The GitHub Actions job summary reports statement coverage by package
-and a statement-weighted total. Coverage is informational. The summary
-credits each package for statements exercised by any package's tests,
-including when it has no tests of its own. The percentages printed by
-`go test` describe individual test runs across the instrumented packages.
+Full verification prints a Markdown table on stdout. GitHub Actions
+publishes it in the job summary. Coverage is informational. Each package
+gets credit for statements exercised by any package's tests. The
+statement-weighted **Total** includes all packages. **Product** excludes
+development packages under `tools/`.
 
-From the repository root, generate the combined profile, print coverage
-by function and open the annotated source in a browser.
+For manual investigation beyond the summary, create a separate profile
+in a fresh directory and inspect it by function or source line.
 
 ```sh
-go test -coverpkg=./... -coverprofile=coverage.out ./...
-go tool cover -func=coverage.out
-go tool cover -html=coverage.out
+report=$(mktemp -d) &&
+  go test -coverpkg=./... -coverprofile="$report/profile" ./... &&
+  go tool cover -func="$report/profile" &&
+  go tool cover -html="$report/profile" -o "$report/coverage.html"
 ```
 
-Uncovered statements appear in red. To save the report instead, run
-`go tool cover -html=coverage.out -o coverage.html` and open
-`coverage.html` locally. Git ignores both generated files.
-
-To print the same Markdown table as CI, run
-`bash scripts/coverage-summary.sh coverage.out` from the repository root.
+Open `coverage.html` in that directory. Uncovered statements appear in red.
+Remove the temporary directory after inspection.
 
 ## Verify SQLite schema changes
 
@@ -113,6 +135,6 @@ in place. If a change makes existing databases incompatible, verify that
 the [SQLite adapter](../../internal/storage/sqlite/sqlite.go) increments
 `schemaVersion`.
 
-Run `go test ./internal/storage/...` to check that Loom initializes an
-empty database, reopens a compatible database and rejects incompatible
+Use the storage tests in [quick verification](#run-loomdev) to check that
+Loom initializes an empty database, reopens a compatible database and rejects incompatible
 files without modifying them.

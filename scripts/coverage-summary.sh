@@ -6,7 +6,7 @@ package_profile=$(mktemp)
 trap 'rm -f "$package_profile"' EXIT
 
 coverage_row() {
-  go tool cover -func="$2" | awk -v label="$1" '$1 == "total:" { print "| " label " | " $NF " |" }'
+  go tool cover -func="$2" | awk -v label="$1" '$1 == "total:" { print "| " label " | " $NF " |"; found=1 } END { if (!found) exit 1 }'
 }
 
 echo '| Go package | Statement coverage |'
@@ -21,3 +21,8 @@ go list ./... | while read -r pkg; do
   coverage_row "\`$pkg\`" "$package_profile"
 done
 coverage_row '**Total**' "$profile"
+
+# Keep the server baseline comparable as development tooling grows.
+module=$(go list -m)
+awk -v tools="$module/tools/" 'index($0, tools) != 1' "$profile" > "$package_profile"
+coverage_row '**Product**' "$package_profile"
