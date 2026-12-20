@@ -43,7 +43,7 @@ This guide defines where project information belongs and how to maintain it.
 | Document | What belongs here | Where to put the details |
 | --- | --- | --- |
 | [README](../README.md) | Project purpose, current capabilities, limitations and links | Point contributors to CONTRIBUTING.md for local setup. |
-| [Contributing](../CONTRIBUTING.md) | Prerequisites and local build and run commands only | Keep development policies and verification details in engineering references. |
+| [Contributing](../CONTRIBUTING.md) | Prerequisites and local build and run commands only | See [Development](#development) for project workflows and verification. |
 | [Security policy](../SECURITY.md) | How to report a suspected vulnerability privately | Keep sensitive reports out of public documentation and issues. |
 | [Agent instructions](../AGENTS.md) | Rules that apply across agent tasks and when to consult other documents | Keep specialized workflows in [skills](../.agents/skills/) and shared engineering rules in the relevant reference. |
 | [Documentation guide](README.md) | Where information belongs and how to add or move it | Link to the documents that define the actual rules and procedures. |
@@ -74,6 +74,14 @@ an open decision, link to the discussion from the release requirements.
 For example, the technology stack identifies the SQLite driver. The
 decision record explains why SQLite was chosen. The storage tests
 demonstrate how Loom handles incompatible schemas.
+
+### Development
+
+| Reader's question | Document | Scope |
+| --- | --- | --- |
+| How do I deliver a change? | [Workflow](development/workflow.md) | Issues, branches, commits, pull requests and releases. |
+| How do I design a test? | [Testing principles](development/testing-principles.md) | What to test, which component owns the behavior and when to use test doubles. |
+| How do I verify a change? | [Verification](development/verification.md) | Required checks, component-specific scenarios and how to interpret results. |
 
 ### Contracts and configuration
 
