@@ -38,14 +38,14 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 	switch {
 	case len(args) > 0 && args[0] == "doctor":
 		command, wantArgs = "doctor", 1
-	case len(args) >= 2 && args[0] == "verify" && (args[1] == "quick" || args[1] == "all"):
+	case len(args) >= 2 && args[0] == "verify" && (args[1] == "quick" || args[1] == "coverage" || args[1] == "all"):
 		command, wantArgs = "verify "+args[1], 2
 	case len(args) > 0 && args[0] == "test":
 		command, wantArgs = "test", 3
 	}
 	var err error
 	if wantArgs == 0 || len(args) != wantArgs {
-		err = errors.New("usage: loomdev doctor | verify quick | verify all | test ./package TestName[/child]")
+		err = errors.New("usage: loomdev doctor | verify quick | verify coverage | verify all | test ./package TestName[/child]")
 	} else {
 		err = execute(ctx, command, args, log, summary)
 	}
@@ -82,19 +82,10 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	if command == "test" {
 		return r.tests("focused", args[1], args[2])
 	}
-	var list strings.Builder
-	if err := r.command(&list, "gofmt", "-l", "."); err != nil {
-		return err
-	}
-	if list.Len() > 0 {
-		return fmt.Errorf("formatting: run gofmt on these files:\n%s", list.String())
-	}
-	fmt.Fprintln(log, "PASS formatting")
-	if err := r.step("build", "go", "build", "-o", os.DevNull, "./..."); err != nil {
-		return err
-	}
-	if err := r.step("vet", "go", "vet", "./..."); err != nil {
-		return err
+	if command != "verify coverage" {
+		if err := r.checks(); err != nil {
+			return err
+		}
 	}
 	if command == "verify quick" {
 		return r.tests("ordinary", "./...", "")
@@ -103,29 +94,38 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	if err := r.tests("coverage", "./...", "", "-coverpkg=./...", "-coverprofile="+profile); err != nil {
 		return err
 	}
-	if err := r.tests("race", "./...", "", "-race"); err != nil {
+	if command == "verify all" {
+		if err := r.tests("race", "./...", "", "-race"); err != nil {
+			return err
+		}
+	}
+	if err := r.coverageSummary(profile, summary); err != nil {
+		return fmt.Errorf("coverage summary: %w", err)
+	}
+	return nil
+}
+
+func (r runner) checks() error {
+	var list strings.Builder
+	if err := r.command(&list, "gofmt", "-l", "."); err != nil {
 		return err
 	}
-	var table strings.Builder
-	if err := r.command(&table, "bash", "scripts/coverage-summary.sh", profile); err != nil {
+	if list.Len() > 0 {
+		return fmt.Errorf("formatting: run gofmt on these files:\n%s", list.String())
+	}
+	fmt.Fprintln(r.log, "PASS formatting")
+	if err := r.step("build", "go", "build", "-o", os.DevNull, "./..."); err != nil {
 		return err
 	}
-	if !strings.Contains(table.String(), "| **Product** |") {
-		return errors.New("incomplete coverage summary")
-	}
-	_, err = io.WriteString(summary, table.String())
-	return err
+	return r.step("vet", "go", "vet", "./...")
 }
 
 func (r runner) setup(command string) error {
 	tools := []string{"go"}
-	if command != "test" {
+	if command != "test" && command != "verify coverage" {
 		tools = append(tools, "gofmt")
 	}
 	full := command == "doctor" || command == "verify all"
-	if full {
-		tools = append(tools, "bash", "awk", "mktemp", "rm")
-	}
 	for _, tool := range tools {
 		if _, err := exec.LookPath(tool); err != nil {
 			return fmt.Errorf("install %s or check PATH: %w", tool, err)
@@ -166,9 +166,6 @@ func (r runner) setup(command string) error {
 	}
 	if env.CGO_ENABLED != "1" {
 		return errors.New("enable cgo (CGO_ENABLED=1) and install a C compiler for -race")
-	}
-	if _, err := os.Stat("scripts/coverage-summary.sh"); err != nil {
-		return err
 	}
 	if command == "doctor" {
 		if err := r.step("offline dependencies", "go", "list", "-deps", "-test", "./..."); err != nil {

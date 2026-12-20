@@ -6,8 +6,8 @@ Run [loomdev](../../tools/loomdev/) from the repository root with the
 Go version in [go.mod](../../go.mod) or later. Use a Unix environment
 such as Linux, macOS or WSL for process group cancellation. Allow a
 writable Go build cache, temporary files and loopback listeners. Full
-verification also needs Bash, awk, mktemp, rm, a race-supported platform,
-cgo and a working C compiler. No running server or cluster is needed.
+verification and doctor also need a race-supported platform, cgo and a
+working C compiler. No running server or cluster is needed.
 
 Provision module dependencies once with `go mod download` and repeat
 when dependencies change. Start with doctor on a new checkout or when
@@ -24,8 +24,12 @@ go run ./tools/loomdev verify all
 
 - **Quick** checks formatting, compilation, vet and ordinary module tests
   before committing. Format any listed files and retry.
-- **All** runs the same checks with cross-package coverage during ordinary
-  tests, then the race suite and [coverage summary](#inspect-test-coverage).
+- **Coverage** runs fresh module tests with cross-package instrumentation
+  and prints the [coverage summary](#inspect-test-coverage). Use it to
+  investigate test coverage without the separate formatting, build, vet
+  and race checks.
+- **All** runs the quick checks with coverage enabled during ordinary tests,
+  then the race suite and the same summary.
   [Pull request CI](../../.github/workflows/ci.yml) runs this on every revision.
   Follow the [workflow](workflow.md#pull-requests) for final verification.
 - **Focused tests** use `go run ./tools/loomdev test PACKAGE TEST`. Choose
@@ -110,9 +114,16 @@ this test.
 
 ## Inspect test coverage
 
-Full verification prints a Markdown table on stdout. GitHub Actions
-publishes it in the job summary. Coverage is informational. Each package
-gets credit for statements exercised by any package's tests. The
+To generate the report independently, run this from the repository root.
+
+```sh
+go run ./tools/loomdev verify coverage
+```
+
+Both `verify coverage` and `verify all` print a Markdown table on stdout.
+GitHub Actions publishes the table from `verify all` in the job summary.
+Coverage is informational. Each package gets credit for statements
+exercised by any package's tests. The
 statement-weighted **Total** includes all packages. **Product** excludes
 development packages under `tools/`.
 

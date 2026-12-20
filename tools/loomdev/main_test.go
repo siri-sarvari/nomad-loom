@@ -55,6 +55,7 @@ func TestParent(t *testing.T) {
 		{"missing test", good, []string{"test", ".", "TestMissing"}, "no match", "FAIL test"},
 		{"missing child", good, []string{"test", ".", "TestParent/missing"}, "no match", "FAIL test"},
 		{"skip", good, []string{"test", ".", "TestParent/skip"}, "required test", "FAIL test"},
+		{"coverage failure", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"verify", "coverage"}, "broken assertion", "FAIL verify coverage"},
 		{"assertion", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"test", ".", "TestBad"}, "broken assertion", "FAIL test"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,10 +103,6 @@ func TestSetup(t *testing.T) {
 	})
 	t.Run("missing dependency", func(t *testing.T) {
 		t.Setenv("CGO_ENABLED", "1")
-		if err := os.Mkdir("scripts", 0700); err != nil {
-			t.Fatal(err)
-		}
-		write(t, "scripts/coverage-summary.sh", "")
 		write(t, "fixture.go", "package fixture\nimport _ \"example.invalid/missing\"\n")
 		var log strings.Builder
 		err := run(t.Context(), []string{"doctor"}, &log, io.Discard)

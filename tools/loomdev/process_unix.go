@@ -9,7 +9,7 @@ import (
 	"syscall"
 )
 
-// Go and Bash spawn children. Cancel the entire group before removing its files.
+// Go spawns children. Cancel the entire group before removing its files.
 func processGroup(cmd *exec.Cmd) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
