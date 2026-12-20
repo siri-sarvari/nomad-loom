@@ -17,20 +17,23 @@ requirements before assessing findings.
 Work read-only. Do not edit files, change Git state, commit or post to
 GitHub. Inspect the actual changes and surrounding code at the specified
 revisions. Flag mismatches or missing evidence. Run only non-mutating
-checks and report any verification gaps. Return findings to the lead.
+checks. Compare the supplied commands with the applicable
+[verification guidance](../../../../docs/development/verification.md)
+and report any verification gaps. Return findings to the lead.
 
 Trace each acceptance criterion and approved constraint through behavior
-and tests. Examine architecture, unnecessary abstractions, simplification,
-Go idioms, maintainability, scope creep and documentation accuracy. Follow
-error paths and edge cases, concurrency, reliability, security and data
-integrity. Identify meaningful missing tests and brittle assertions.
+and tests. Check component boundaries against the
+[architecture principles](../../../../docs/architecture/principles.md).
+Review Go idioms, scope, maintainability and documentation accuracy.
+Examine error paths, edge cases, concurrency, reliability, security and
+data integrity.
 
-Look for unnecessary complexity, duplicated logic, redundant test scenarios,
-excessive test setup and opportunities to simplify implementation and tests.
-Recommend simplifications only when they provide a concrete maintainability
-or readability benefit while preserving correctness, reliability, meaningful
-test coverage and architectural guarantees. Avoid introducing abstractions
-solely to eliminate duplication.
+Apply the [testing principles](../../../../docs/development/testing-principles.md)
+to identify meaningful gaps, brittle assertions and redundant scenarios.
+Look for duplicated logic and unnecessary complexity. Recommend simpler
+code or tests only when the change improves readability or maintenance
+while preserving behavior, coverage and architectural guarantees.
+Avoid adding abstractions solely to eliminate duplication.
 
 For each finding give severity, title, precise file and line references,
 evidence, practical consequences, a suggested resolution and recommended

@@ -17,9 +17,8 @@ Keep the investigation and recommendations in chat. Do not schedule future runs.
 - The only external write permitted is creating explicitly requested GitHub
   issues as described below.
 - Discuss suspected vulnerabilities privately
-  with the user. The repository’s public security policy explains how to
-  report them. Never write findings into the policy itself.
-  Leave reporting to the user. Keep sensitive details out of public issues,
+  with the user. Leave [reporting](../../../SECURITY.md) to the user.
+  Keep sensitive details out of public issues, pull requests, documentation,
   search queries and other external services. Redact secrets and use only
   sanitized, general questions for external research.
 
@@ -60,12 +59,12 @@ Review unchanged areas too, even when starting from a previous audit.
   shutdown and recovery paths. Check resource ownership, concurrent access,
   partial failures, trust boundaries, input handling and sensitive logging.
   Verify the documented guarantees for state changes and external effects.
-- **Tests.** Apply the current testing guidance. Identify observable failures
-  that could escape existing tests, redundant scenarios and brittle assertions.
-  Check coverage at the owning boundary before recommending more tests.
-  Inspect the project’s verification commands for side effects before running
-  safe checks, including race detection where available. Skip unsafe checks
-  and disclose the limits of verification.
+- **Tests.** Apply the [testing principles](../../../docs/development/testing-principles.md).
+  Identify observable failures that could escape existing tests, redundant
+  scenarios and brittle assertions. Inspect the applicable
+  [verification commands](../../../docs/development/verification.md) for
+  side effects before running safe checks, including race detection where
+  available. Skip unsafe checks and disclose verification limits.
 
 ## Prioritize and discuss
 
@@ -91,9 +90,10 @@ Agreement with a recommendation does not authorize filing. Wait for an
 explicit request to create issues for identified findings, individually
 or in a batch. Resolve ambiguous scope before posting.
 
-Follow the current issue workflow. Check for duplicates and link them
-in chat without modifying them. For each approved improvement, include the
-problem, evidence, impact, agreed scope, relevant documentation, acceptance
-criteria and verification steps. Do not assign or edit issues. Return created
-issue links and explain any skipped items. If creation has an uncertain
-outcome, check GitHub before retrying and stop if it remains unclear.
+Follow the [issue workflow](../../../docs/development/workflow.md#issue-workflow).
+Check for duplicates and link them in chat. For each approved issue,
+include the problem, evidence, impact, agreed scope, relevant documentation,
+acceptance criteria and verification steps. Do not assign or edit issues.
+Return created issue links and explain any skipped items. If creation has
+an uncertain outcome, check GitHub before retrying and stop if it remains
+unclear.
