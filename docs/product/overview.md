@@ -47,17 +47,12 @@ which other jobs a request to stop one job should include.
 
 ## What operators should see
 
-Through a web interface or API, operators should be able to request
-starts, stops, and restarts, inspect job health, and see an operation's
-progress. After a partial failure, they should be able to tell what
-completed, what failed, and what remains blocked.
+Through a web interface or API, operators should be able to start
+and stop jobs, inspect job health and follow an operation's progress.
 
-If Loom restarts mid-operation, the [MVP](mvp.md#failure-handling)
-requires it to show which actions completed, which failed, and which
-outcomes remain uncertain, separately from current Nomad state. Loom
-must not automatically resume the operation, replay uncertain actions,
-or undo completed work. Dedicated retry workflows are outside the MVP.
-[What to retry](open-questions.md#readiness-and-recovery) remains open.
+When an operation fails or is interrupted, operators should be able
+to understand what happened, what remains blocked and which outcomes
+are uncertain. See the [MVP failure-handling requirements](mvp.md#failure-handling).
 
 Nomad reports what is running. Loom should refresh its view without
 automatically undoing external changes or rewriting registered versions.
@@ -86,9 +81,6 @@ Operators troubleshooting an incident may need information after Nomad has
 garbage-collected the relevant records. A searchable timeline could connect
 operator requests with job deployments, evaluations, allocations,
 scheduling failures, task failures, and restarts.
-
-One approach to investigate is a read-only component that consumes Nomad's
-event stream and stores records according to configurable retention policies.
 
 ## Scope and design principles
 

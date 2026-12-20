@@ -5,7 +5,8 @@ Nomad service jobs. A **developer** registers versions and declares
 dependencies. An **operator** can bring the services up and down without
 editing jobspecs or following a startup runbook.
 
-Six [decisions](#decisions) remain open during MVP development.
+See the [open decisions and investigations](#open-decisions-and-investigations)
+for unresolved MVP requirements.
 
 ## Development policy before the first release
 
@@ -24,8 +25,13 @@ data migrations for hypothetical consumers. Follow
 databases.
 
 Keep documentation proportional to the current development stage.
-Defer comprehensive user and operational guides until release preparation
-unless explicitly required.
+Defer all user-facing guides until the MVP is feature-complete and its
+behavior has stabilized. This includes guides for developers registering
+jobs and operators managing workloads.
+
+During MVP development, maintain product specifications, architectural
+decisions, engineering references, and a minimal contributor guide for
+building and running Loom locally.
 
 ## Reference workflow
 
@@ -148,8 +154,8 @@ A permitted action in Loom can still be denied by Nomad. Loom must
 report that denial and must never retry with elevated privileges.
 
 Keep the initial Loom permission model limited to the actions needed for
-this workflow. See the [open decisions](#decisions) and the
-[permission scenarios](open-questions.md#permissions).
+this workflow. See the [open decisions](#open-decisions-and-investigations)
+and the [permission scenarios](open-questions.md#permissions).
 
 ## Orchestration
 
@@ -166,8 +172,8 @@ job, the conflicting requirements and the running version when relevant.
 
 Independent branches can start in parallel. Each job waits only for its
 own prerequisites to become ready. Stop dependents first within the set
-of jobs being stopped. The [open decisions](#decisions) cover which
-jobs to include.
+of jobs being stopped. The [open decisions](#open-decisions-and-investigations)
+cover which jobs to include.
 
 ## Failure handling
 
@@ -216,19 +222,22 @@ Defer the following capabilities.
   advanced dashboards and advanced observability.
 - **Recovery.** Automatic resumption of interrupted operations.
 
-## Decisions
+## Open decisions and investigations
 
-Resolve these six questions during MVP development. Use the ten-job
-workflow to evaluate the first two with the working interface from phase 4.
+Make these decisions and complete these investigations during MVP
+development. Use the working interface from phase 4 and the
+[ten-job reference workflow](#reference-workflow)
+to evaluate which jobs to include in Start and Stop requests.
 
-| Question | When to decide |
+| Decision or investigation | When to address |
 | --- | --- |
-| Should Start automatically include stopped prerequisites or ask the operator to include them? | After trying the initial lifecycle controls |
-| When stopping Web, which prerequisites should also stop if Reports still needs the database? | During orchestration design |
-| Which Nomad health signals establish readiness? How should timeouts work, and should they be configurable? | During orchestration design |
-| Should Loom restrict actions to particular jobs? | During authorization design |
-| Whose identity and credentials should Nomad evaluate for Loom requests? | Before Nomad integration |
-| Which permissions are needed to start a prerequisite, reuse it or inspect it through a dependent job? | During authorization and orchestration design |
+| [Starting prerequisites](open-questions.md#starting-dependencies) | After trying the initial lifecycle controls |
+| [Stopping shared dependencies](open-questions.md#stopping-dependencies) | During orchestration design |
+| [Readiness signals and timeouts](open-questions.md#readiness) | During orchestration design |
+| [Job-level authorization](open-questions.md#job-level-authorization) | During authorization design |
+| [Nomad request identity](open-questions.md#nomad-request-identity) | Before Nomad integration |
+| [Nomad job ID routing](open-questions.md#addressing-job-ids-through-nomads-http-api) | Before implementing workload operations |
+| [Dependency permissions](open-questions.md#dependency-permissions) | During authorization and orchestration design |
 
 ## Delivery plan
 

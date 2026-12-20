@@ -33,4 +33,4 @@ with the Go toolchain.
 
 ## References
 
-[Server architecture](0005-modular-monolith.md) · [Contributor workflow](../../../CONTRIBUTING.md#development)
+[Server architecture](0005-modular-monolith.md) · [Contributor workflow](../../development/workflow.md)

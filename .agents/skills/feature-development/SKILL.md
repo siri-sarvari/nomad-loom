@@ -12,17 +12,15 @@ subagent. The reviewer cannot authorize a scope change or merge.
 
 ## Establish the plan
 
-Start with [AGENTS.md](../../../AGENTS.md). Apply its issue and ownership
-rules, including the parent issue and linked requirements. If the target
-issue is unclear, resolve it with the user. Discover current contributor
-guidance, relevant product and architecture decisions, local standards and
-CI checks from the checkout. Check for applicable guidance beyond linked
-documents. Separate accepted requirements from proposals and future work.
+Start with [AGENTS.md](../../../AGENTS.md) for ownership and repository
+rules. Resolve an unclear issue with the user. Follow the
+[issue workflow](../../../docs/development/workflow.md#issue-workflow)
+to establish scope. Check the checkout for applicable guidance beyond
+linked documents, including local standards and CI checks.
 
-Inspect existing behavior and tests. For example, when a feature touches
-Nomad, distinguish observations from operator requests and check which
-component owns each state change. Resolve conflicts with accepted decisions
-before implementing affected changes.
+Inspect existing behavior and tests against the accepted requirements
+and architecture decisions. Resolve conflicts before implementing
+affected changes.
 
 Create and maintain `plan.md` in the feature chat’s scratchpad. Record the
 issue and parent, goal, acceptance criteria, exclusions, constraints,
@@ -30,9 +28,8 @@ decisions, assumptions, open risks, tasks and progress. Include verification,
 documentation, independent review, pre-merge preservation and retirement.
 Keep the detail proportional to the feature.
 
-Proceed autonomously on well-specified work. Discuss ambiguous requirements,
-significant trade-offs and changes to scope or architecture with the user
-before proceeding. Update routine details yourself. Record material plan
+Discuss ambiguous requirements, significant trade-offs and changes to
+scope or architecture with the user before proceeding. Record material
 amendments, rationale and approval. Never rewrite criteria or the plan to
 excuse a deviation. On resumption, reconcile notes with the live issue,
 checkout and PR before continuing.
@@ -40,9 +37,9 @@ checkout and PR before continuing.
 ## Implement and review
 
 1. Establish the feature branch and record the base revision. Implement the
-   agreed feature, tests and affected documentation yourself. Favor simple,
-   idiomatic solutions and avoid unrelated refactoring. Inspect and verify
-   each logical change and follow repository commit and push rules.
+   agreed feature, tests and affected documentation yourself. Apply the
+   [testing principles](../../../docs/development/testing-principles.md)
+   when designing tests. Avoid unrelated refactoring.
 2. Spawn one [reviewer](references/review.md) with fresh context and no
    inherited conversation where supported. Supply only the review handoff
    for the exact base and head. Disclose any limits to isolation.
@@ -66,12 +63,15 @@ work until answered. Never describe self-review as independent review.
 Personally reconcile the final diff with the plan, original acceptance
 criteria and approved amendments. Account for each requirement with evidence,
 resolve unexplained deviations and confirm documentation matches behavior.
-Apply the repository scratchpad preservation procedure before declaring
-readiness. Run the current required checks on the final revision. Report
-results, gaps and remaining risks. Return material changes through review.
+Complete the [preservation review](../../../AGENTS.md#preserving-knowledge)
+before declaring readiness. Use the [verification guide](../../../docs/development/verification.md)
+to select applicable scenarios and run all required checks on the final
+revision. Report results, gaps and remaining risks. Return material
+changes through review.
 
-Prepare a draft PR following the current repository template and issue
-linking conventions. Before declaring readiness, always recommend **yes**
+Prepare a draft PR using the [template](../../../.github/pull_request_template.md)
+and [issue linking conventions](../../../docs/development/workflow.md#issue-workflow).
+Before declaring readiness, always recommend **yes**
 or **no** on a separate PR review chat and explain why. Weigh architecture,
 complexity, synchronization, data integrity, schema changes, authorization and
 security, public compatibility, lifecycle and recovery failures, and residual
@@ -81,11 +81,11 @@ to investigate. Leave initiation to the user.
 
 ## Merge and retirement
 
-Wait for an explicit merge request. Immediately before merging, repeat the
-full scratchpad preservation procedure in AGENTS.md. Resolve outstanding
-proposals in this PR. If anything changes, repeat affected checks, review
+Wait for an explicit merge request. Immediately before merging, repeat
+the [preservation review](../../../AGENTS.md#preserving-knowledge).
+If anything changes, repeat affected checks, review
 and readiness assessment. Obtain renewed approval for material changes to
 the feature or design. Confirm the final head matches the verified work
 and satisfies required CI and merge conditions. Stop on unexpected changes.
-Follow repository merge conventions, verify the result and retain the
-scratchpad until explicit chat retirement.
+Follow the [merge conventions](../../../docs/development/workflow.md#pull-requests),
+verify the result and retain the scratchpad until explicit chat retirement.
