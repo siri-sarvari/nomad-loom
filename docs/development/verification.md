@@ -35,8 +35,10 @@ go run ./tools/loomdev verify all
   are unsupported. Subtest punctuation matches literally. Go can run parents
   and descendants. The exact target must run and pass.
 
-Only exit status zero means success. Inspect stderr for the failing check,
-setup errors, timeouts or incomplete test results. Counts include subtests.
+Only exit status zero means success. loomdev ends its stderr output with
+a command verdict such as `PASS verify all` or `FAIL test`. On failure,
+read the preceding diagnostics for the failed check, setup errors,
+timeouts or incomplete results. Counts include subtests.
 Broad checks report skips and allow packages without tests. Review skips
 for gaps in relevant scenarios. Tests run fresh. Child commands use the
 local toolchain and module cache offline, override GOFLAGS, disable workspace

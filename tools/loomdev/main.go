@@ -22,7 +22,6 @@ func main() {
 	err := run(ctx, os.Args[1:], os.Stderr, os.Stdout)
 	stop()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL", err)
 		os.Exit(1)
 	}
 }
@@ -33,20 +32,37 @@ type runner struct {
 	log io.Writer
 }
 
-func run(ctx context.Context, args []string, log, summary io.Writer) (err error) {
-	var check, pkg, target string
+func run(ctx context.Context, args []string, log, summary io.Writer) error {
+	command := "loomdev"
+	wantArgs := 0
 	switch {
-	case len(args) == 1 && args[0] == "doctor":
-		check = "doctor"
-	case len(args) == 2 && args[0] == "verify" && (args[1] == "quick" || args[1] == "all"):
-		check = args[1]
-	case len(args) == 3 && args[0] == "test":
-		check, pkg, target = "test", args[1], args[2]
-		if err := validate(pkg, target); err != nil {
+	case len(args) > 0 && args[0] == "doctor":
+		command, wantArgs = "doctor", 1
+	case len(args) >= 2 && args[0] == "verify" && (args[1] == "quick" || args[1] == "all"):
+		command, wantArgs = "verify "+args[1], 2
+	case len(args) > 0 && args[0] == "test":
+		command, wantArgs = "test", 3
+	}
+	var err error
+	if wantArgs == 0 || len(args) != wantArgs {
+		err = errors.New("usage: loomdev doctor | verify quick | verify all | test ./package TestName[/child]")
+	} else {
+		err = execute(ctx, command, args, log, summary)
+	}
+	if err != nil {
+		fmt.Fprintln(log, err)
+		fmt.Fprintln(log, "FAIL", command)
+	} else {
+		fmt.Fprintln(log, "PASS", command)
+	}
+	return err
+}
+
+func execute(ctx context.Context, command string, args []string, log, summary io.Writer) (err error) {
+	if command == "test" {
+		if err := validate(args[1], args[2]); err != nil {
 			return err
 		}
-	default:
-		return errors.New("usage: loomdev doctor | verify quick | verify all | test ./package TestName[/child]")
 	}
 	if _, err := os.Stat("go.mod"); err != nil {
 		return fmt.Errorf("run from the repository root: %w", err)
@@ -57,14 +73,14 @@ func run(ctx context.Context, args []string, log, summary io.Writer) (err error)
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	r := runner{ctx, dir, log}
-	if err := r.setup(check); err != nil {
+	if err := r.setup(command); err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
-	if check == "doctor" {
+	if command == "doctor" {
 		return nil
 	}
-	if check == "test" {
-		return r.tests("focused", pkg, target)
+	if command == "test" {
+		return r.tests("focused", args[1], args[2])
 	}
 	var list strings.Builder
 	if err := r.command(&list, "gofmt", "-l", "."); err != nil {
@@ -80,7 +96,7 @@ func run(ctx context.Context, args []string, log, summary io.Writer) (err error)
 	if err := r.step("vet", "go", "vet", "./..."); err != nil {
 		return err
 	}
-	if check == "quick" {
+	if command == "verify quick" {
 		return r.tests("ordinary", "./...", "")
 	}
 	profile := filepath.Join(dir, "coverage.out")
@@ -101,12 +117,12 @@ func run(ctx context.Context, args []string, log, summary io.Writer) (err error)
 	return err
 }
 
-func (r runner) setup(check string) error {
+func (r runner) setup(command string) error {
 	tools := []string{"go"}
-	if check != "test" {
+	if command != "test" {
 		tools = append(tools, "gofmt")
 	}
-	full := check == "doctor" || check == "all"
+	full := command == "doctor" || command == "verify all"
 	if full {
 		tools = append(tools, "bash", "awk", "mktemp", "rm")
 	}
@@ -154,9 +170,9 @@ func (r runner) setup(check string) error {
 	if _, err := os.Stat("scripts/coverage-summary.sh"); err != nil {
 		return err
 	}
-	if check == "doctor" {
-		if err := r.step("offline dependencies (run go mod download to provision)", "go", "list", "-deps", "-test", "./..."); err != nil {
-			return err
+	if command == "doctor" {
+		if err := r.step("offline dependencies", "go", "list", "-deps", "-test", "./..."); err != nil {
+			return fmt.Errorf("%w (if modules are missing, run go mod download)", err)
 		}
 		src := filepath.Join(r.dir, "probe.go")
 		if err := os.WriteFile(src, []byte("package main\nfunc main() {}\n"), 0600); err != nil {

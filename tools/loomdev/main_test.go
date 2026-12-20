@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,24 +45,27 @@ func TestParent(t *testing.T) {
 		name, source string
 		args         []string
 		want         string
-		success      bool
+		verdict      string
 	}{
-		{"quick", good, []string{"verify", "quick"}, "SKIP fixture TestParent/skip", true},
-		{"format", good + "\n", []string{"verify", "quick"}, "fixture_test.go", false},
-		{"vet", good + "\nfunc TestVet(t *testing.T) { t.Errorf(\"%d\", \"s\") }\n", []string{"verify", "quick"}, "vet:", false},
-		{"literal", good, []string{"test", ".", "TestParent/a;$(false).*"}, "2 passed", true},
-		{"file", good, []string{"test", "./fixture_test.go", "TestParent"}, "package directory", false},
-		{"missing test", good, []string{"test", ".", "TestMissing"}, "no match", false},
-		{"missing child", good, []string{"test", ".", "TestParent/missing"}, "no match", false},
-		{"skip", good, []string{"test", ".", "TestParent/skip"}, "required test", false},
-		{"assertion", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"test", ".", "TestBad"}, "broken assertion", false},
+		{"quick", good, []string{"verify", "quick"}, "SKIP fixture TestParent/skip", "PASS verify quick"},
+		{"format", good + "\n", []string{"verify", "quick"}, "fixture_test.go", "FAIL verify quick"},
+		{"vet", good + "\nfunc TestVet(t *testing.T) { t.Errorf(\"%d\", \"s\") }\n", []string{"verify", "quick"}, "vet:", "FAIL verify quick"},
+		{"literal", good, []string{"test", ".", "TestParent/a;$(false).*"}, "1 package, 2 passed", "PASS test"},
+		{"file", good, []string{"test", "./fixture_test.go", "TestParent"}, "package directory", "FAIL test"},
+		{"missing test", good, []string{"test", ".", "TestMissing"}, "no match", "FAIL test"},
+		{"missing child", good, []string{"test", ".", "TestParent/missing"}, "no match", "FAIL test"},
+		{"skip", good, []string{"test", ".", "TestParent/skip"}, "required test", "FAIL test"},
+		{"assertion", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"test", ".", "TestBad"}, "broken assertion", "FAIL test"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			write(t, "fixture_test.go", tc.source)
-			var log strings.Builder
-			err := run(t.Context(), tc.args, &log, io.Discard)
-			if (err == nil) != tc.success || !strings.Contains(log.String()+fmt.Sprint(err), tc.want) {
-				t.Errorf("want success=%t and %q, got %v\n%s", tc.success, tc.want, err, log.String())
+			var log, summary strings.Builder
+			err := run(t.Context(), tc.args, &log, &summary)
+			if (err == nil) != strings.HasPrefix(tc.verdict, "PASS") || !strings.Contains(log.String(), tc.want) || !strings.HasSuffix(log.String(), tc.verdict+"\n") {
+				t.Errorf("want %q and %q, got %v\n%s", tc.want, tc.verdict, err, log.String())
+			}
+			if summary.Len() != 0 {
+				t.Errorf("unexpected stdout: %q", summary.String())
 			}
 			for name, want := range map[string]string{"fixture_test.go": tc.source, "coverage.out": "existing report", "nomad-loom.hcl": "existing settings"} {
 				if got, err := os.ReadFile(name); err != nil || string(got) != want {
@@ -82,8 +84,12 @@ func TestSetup(t *testing.T) {
 	write(t, "go.mod", "module fixture\n")
 	t.Run("missing tool", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		if err := run(t.Context(), []string{"doctor"}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "install go") {
-			t.Fatal(err)
+		for _, args := range [][]string{{"doctor"}, {"verify", "all"}} {
+			var log strings.Builder
+			err := run(t.Context(), args, &log, io.Discard)
+			if err == nil || !strings.Contains(log.String(), "install go") || !strings.HasSuffix(log.String(), "FAIL "+strings.Join(args, " ")+"\n") {
+				t.Errorf("missing setup diagnostic or verdict: %v\n%s", err, log.String())
+			}
 		}
 	})
 	t.Run("blocked cache", func(t *testing.T) {
@@ -92,6 +98,19 @@ func TestSetup(t *testing.T) {
 		t.Setenv("GOCACHE", file)
 		if err := run(t.Context(), []string{"doctor"}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "GOCACHE") {
 			t.Fatal(err)
+		}
+	})
+	t.Run("missing dependency", func(t *testing.T) {
+		t.Setenv("CGO_ENABLED", "1")
+		if err := os.Mkdir("scripts", 0700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, "scripts/coverage-summary.sh", "")
+		write(t, "fixture.go", "package fixture\nimport _ \"example.invalid/missing\"\n")
+		var log strings.Builder
+		err := run(t.Context(), []string{"doctor"}, &log, io.Discard)
+		if err == nil || !strings.Contains(log.String(), "RUN offline dependencies\n") || !strings.Contains(log.String(), "run go mod download") || !strings.HasSuffix(log.String(), "FAIL doctor\n") {
+			t.Errorf("unexpected dependency diagnostic: %v\n%s", err, log.String())
 		}
 	})
 	t.Run("race disabled", func(t *testing.T) {
@@ -134,8 +153,9 @@ func TestDeadline(t *testing.T) {
 
 func TestInvalidSelection(t *testing.T) {
 	for _, args := range [][]string{{"test", ".", ""}, {"test", ".", "Test.*"}, {"test", ".", "TestA//x"}, {"test", ".", "TestA/"}, {"test", "./...", "TestA"}, {"test", "-v", "TestA"}, {"test", "../other", "TestA"}, {"test", ".", "TestA", "TestB"}} {
-		if err := run(t.Context(), args, io.Discard, io.Discard); err == nil || strings.Contains(err.Error(), "repository root") {
-			t.Error(args)
+		var log strings.Builder
+		if err := run(t.Context(), args, &log, io.Discard); err == nil || strings.Contains(err.Error(), "repository root") || !strings.HasSuffix(log.String(), "FAIL test\n") {
+			t.Error(args, log.String())
 		}
 	}
 }

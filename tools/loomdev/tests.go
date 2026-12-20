@@ -77,7 +77,11 @@ func results(input io.Reader, expected []string, target string, log io.Writer, v
 	}
 	var failure error
 	defer func() {
-		fmt.Fprintf(log, "%d packages, %d passed, %d skipped, %d failed (including subtests)\n", packages, passed, skipped, failed)
+		unit := "packages"
+		if packages == 1 {
+			unit = "package"
+		}
+		fmt.Fprintf(log, "%d %s, %d passed, %d skipped, %d failed (including subtests)\n", packages, unit, passed, skipped, failed)
 	}()
 	scan := bufio.NewScanner(input)
 	for scan.Scan() {
@@ -168,7 +172,7 @@ func results(input io.Reader, expected []string, target string, log io.Writer, v
 		return errors.New("test failures")
 	}
 	if target != "" && !matched {
-		return fmt.Errorf("no match for exact test %q", target)
+		return fmt.Errorf("no match for exact test %q: check the package and test path", target)
 	}
 	if passed+skipped == 0 {
 		return errors.New("incomplete results: no tests ran")
