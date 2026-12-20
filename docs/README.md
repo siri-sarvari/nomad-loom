@@ -111,7 +111,7 @@ them when explaining a design constraint.
 
 | Document | Responsibility | Exclusions |
 | --- | --- | --- |
-| [OpenAPI contract](../api/openapi.yaml) | Registry paths, parameters, schemas, status codes and examples | API design rationale and contributor verification procedures |
+| [OpenAPI contract](../api/openapi.yaml) | Registry paths, parameters, schemas, status codes and examples | Configurable server defaults, API design rationale and contributor verification procedures |
 | [Annotated configuration](../nomad-loom.hcl.example) | Server settings, defaults and accepted values | Deployment procedures and architecture decisions |
 
 ### User-facing guide
