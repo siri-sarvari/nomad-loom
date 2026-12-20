@@ -3,11 +3,18 @@
 Nomad Loom is an open-source project that aims to let operators start and
 stop HashiCorp Nomad jobs without needing the jobspec or permission to edit
 it. Developers register job versions and declare their dependencies.
-Operators choose when to run them.
+Operators will choose when to run them.
 
-**Project status** — Nomad Loom is in early development. See the
-[MVP scope](docs/product/mvp.md) for planned capabilities, release
-requirements and the proposed delivery sequence.
+## Current status
+
+**For development only.** Loom provides a registry for versioned job
+definitions and serves health checks. It does not submit, start or stop
+jobs in Nomad. Removing a job from the registry does not check whether
+it is running.
+
+Anyone who can reach the server can read stored jobspecs and unmasked
+variable values. See the [MVP scope](docs/product/mvp.md) for planned
+access controls and workload operations.
 
 ## Why Loom?
 
@@ -15,10 +22,10 @@ An operator shuts down a test database on Friday. On Monday, they should
 be able to select the registered job and start it again without tracking
 down a `.nomad` file, asking for a new release, or making a Git commit.
 
-Loom keeps the job definitions and coordinates operator requests. **Nomad
+Loom stores job definitions and will coordinate operator requests. **Nomad
 runs the workloads and is the source of truth for runtime state.**
 
-## Example use case
+## Planned workflow
 
 Consider a photo library. The catalog API needs PostgreSQL, while the
 thumbnail worker needs both PostgreSQL and access to image storage.
@@ -31,11 +38,11 @@ flowchart LR
     Store[Image storage] -->|Ready| Worker
 ```
 
-When an operator starts all four jobs, Loom can start PostgreSQL and
-image storage in parallel. The catalog API can start as soon as
+When an operator selects all four jobs, Loom will start PostgreSQL and
+image storage in parallel. The catalog API will start as soon as
 PostgreSQL accepts connections. If the storage check times out, the API
-can still serve photo metadata while Loom shows the operator why the
-thumbnail worker is blocked.
+will still be able to serve photo metadata. Loom will show the operator
+why the thumbnail worker is blocked.
 
 ## Getting Started
 
