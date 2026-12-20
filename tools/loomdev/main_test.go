@@ -101,6 +101,20 @@ func TestSetup(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("missing module cache", func(t *testing.T) {
+		t.Setenv("GOMODCACHE", filepath.Join(t.TempDir(), "absent"))
+		if err := run(t.Context(), []string{"doctor"}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "GOMODCACHE") {
+			t.Fatal(err)
+		}
+	})
+	t.Run("incompatible Go version", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		write(t, "go.mod", "module fixture\n\ngo 1.999.0\n")
+		var log strings.Builder
+		if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil || !strings.Contains(log.String(), "1.999.0") || !strings.HasSuffix(log.String(), "FAIL doctor\n") {
+			t.Fatalf("%v\n%s", err, log.String())
+		}
+	})
 	t.Run("missing dependency", func(t *testing.T) {
 		t.Setenv("CGO_ENABLED", "1")
 		write(t, "fixture.go", "package fixture\nimport _ \"example.invalid/missing\"\n")
@@ -168,9 +182,32 @@ func TestIncompleteEvents(t *testing.T) {
 	if err := results(strings.NewReader(start+pass+done), []packageInfo{{ImportPath: "p"}, {ImportPath: "missing"}}, "", io.Discard, false); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatal(err)
 	}
-	for _, stream := range []string{"", start + "{", start + pass, start + done, pass + done, start + pass + done + "garbage", start + pass + done + done} {
+	for _, stream := range []string{"", start + "{", start + pass, start + done, pass + done, start + pass + done + "garbage", start + pass + done + done, start + pass + pass + done, start + pass + strings.Replace(pass, "pass", "skip", 1) + done, start + strings.Replace(pass, "pass", "fail", 1) + done} {
 		if err := results(strings.NewReader(stream), []packageInfo{{ImportPath: "p"}}, "TestA", io.Discard, false); err == nil {
 			t.Errorf("accepted %q", stream)
 		}
+	}
+}
+
+func TestInterleavedEvents(t *testing.T) {
+	const stream = `{"Action":"start","Package":"a"}
+{"Action":"run","Package":"a","Test":"TestA"}
+{"Action":"pause","Package":"a","Test":"TestA"}
+{"Action":"start","Package":"b"}
+{"Action":"run","Package":"b","Test":"TestA"}
+{"Action":"cont","Package":"a","Test":"TestA"}
+{"Action":"skip","Package":"b","Test":"TestA"}
+{"Action":"pass","Package":"b"}
+{"Action":"pass","Package":"a","Test":"TestA"}
+{"Action":"pass","Package":"a"}
+`
+	expected := []packageInfo{{ImportPath: "a"}, {ImportPath: "b"}}
+	var log strings.Builder
+	if err := results(strings.NewReader(stream), expected, "", &log, false); err != nil || !strings.Contains(log.String(), "2 packages, 1 passed, 1 skipped, 0 failed") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	skipped := strings.Replace(stream, `"pass","Package":"a","Test"`, `"skip","Package":"a","Test"`, 1)
+	if err := results(strings.NewReader(skipped), expected, "", io.Discard, false); err == nil || !strings.Contains(err.Error(), "all tests skipped") {
+		t.Fatal(err)
 	}
 }
