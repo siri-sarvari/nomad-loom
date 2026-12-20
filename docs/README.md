@@ -38,9 +38,6 @@ This guide defines where project information belongs and how to maintain it.
 
 ## Document Map
 
-The tables describe the intended scope of each document. Links point
-to current files while the layout is under review.
-
 ### Project entry points
 
 | Document | What belongs here | Where to put the details |
@@ -71,6 +68,8 @@ an open decision, link to the discussion from the release requirements.
 | What boundaries must the implementation preserve? | [Principles](architecture/principles.md) | Component responsibilities, dependency boundaries and constraints that apply across implementations. |
 | Which technologies do we use? | [Technology stack](architecture/tech-stack.md) | Accepted choices and their roles. Keep candidates under evaluation clearly separate. |
 | Why did we choose this design? | [Architecture decision records](architecture/decisions/README.md) | Context, alternatives, decision and consequences. Update the index and link the decision from the affected document. |
+| How should HTTP endpoints behave? | [HTTP conventions](architecture/api-conventions.md) | Versioning, resource names and error handling across endpoints. |
+| How are public identifiers named? | [Naming conventions](architecture/naming-conventions.md) | Names for executables, configuration, packages and services. |
 
 For example, the technology stack identifies the SQLite driver. The
 decision record explains why SQLite was chosen. The storage tests
@@ -89,17 +88,3 @@ when explaining a design constraint.
 ### User-facing guide
 
 See the [MVP documentation policy](product/mvp.md#development-policy-before-the-first-release).
-
-## Proposed engineering references
-
-Group conventions and verification requirements by subject. The paths
-below are proposed destinations relative to `docs/`. Until material moves,
-use the linked sources.
-
-| Proposed destination | Material in the current documents |
-| --- | --- |
-| `reference/api-conventions.md` | [HTTP conventions](architecture/api-conventions.md) shared across endpoints, including versioning, naming and error handling. |
-| `reference/naming-conventions.md` | [Public names and identifiers](architecture/naming-conventions.md) for the executable, configuration, packages and services. |
-| `reference/testing-principles.md` | [Testing principles](../CONTRIBUTING.md#testing-principles) for choosing test boundaries, dependencies and assertions. |
-| `reference/development.md` | [Change review and delivery rules](../CONTRIBUTING.md#issue-workflow), including branching, commits, pull requests and releases. |
-| `reference/verification.md` | [CI checks](../CONTRIBUTING.md#development), [coverage interpretation](../CONTRIBUTING.md#inspect-test-coverage), [registry contract checks](../CONTRIBUTING.md#validate-the-registry-api), [restart guarantees](../CONTRIBUTING.md#reproduce-the-registry-restart-workflow) and [restore test cases](../CONTRIBUTING.md#verify-database-restores). |
