@@ -17,17 +17,9 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check formatting
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "$unformatted"
-            exit 1
-          fi
-      - run: go build ./...
-      - run: go vet ./...
-      - run: go test -coverpkg=./... -coverprofile=coverage.out ./...
-      - run: go test -race ./...
-
-      - name: Summarize statement coverage
-        run: bash scripts/coverage-summary.sh coverage.out >> "$GITHUB_STEP_SUMMARY"
+      - name: Download Go dependencies
+        run: go mod download
+      - name: Test the verification toolkit
+        run: go test -count=1 -race ./tools/loomdev
+      - name: Verify and summarize statement coverage
+        run: go run ./tools/loomdev verify all >> "$GITHUB_STEP_SUMMARY"

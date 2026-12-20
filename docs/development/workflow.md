@@ -36,6 +36,9 @@ branch. Use a short, descriptive name such as `feat/dependency-engine`,
 
 ## Commit conventions
 
+Run [quick verification](verification.md#run-loomdev) before committing.
+Agents must wait for it to pass before every commit.
+
 Follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 Use a type, an optional scope in parentheses, and a short description of
 what the commit does.
@@ -53,8 +56,9 @@ documentation edits and changes by maintainers or coding agents.
 Do not push directly to `main`.
 
 Follow the [testing principles](testing-principles.md) when designing tests.
-Require the [CI checks](verification.md#reproduce-ci-checks) to pass
-before merging. Update the [local setup instructions](../../CONTRIBUTING.md)
+Run [full verification](verification.md#run-loomdev) on the final revision,
+repeat it after changes and require passing pull request CI before merging.
+Update the [local setup instructions](../../CONTRIBUTING.md)
 when prerequisites or build and run commands change.
 
 Use the [pull request template](../../.github/pull_request_template.md)

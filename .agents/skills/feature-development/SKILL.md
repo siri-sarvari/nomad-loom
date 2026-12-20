@@ -37,7 +37,9 @@ checkout and PR before continuing.
 ## Implement and review
 
 1. Establish the feature branch and record the base revision. Implement the
-   agreed feature, tests and affected documentation yourself. Apply the
+   agreed feature, tests and affected documentation yourself.
+   Record the passing [quick check](../../../docs/development/verification.md#run-loomdev)
+   for each commit. Disclose blocked checks and stop before committing. Apply the
    [testing principles](../../../docs/development/testing-principles.md)
    when designing tests. Avoid unrelated refactoring.
 2. Spawn one [reviewer](references/review.md) with fresh context and no
@@ -66,7 +68,8 @@ resolve unexplained deviations and confirm documentation matches behavior.
 Complete the [preservation review](../../../AGENTS.md#preserving-knowledge)
 before declaring readiness. Use the [verification guide](../../../docs/development/verification.md)
 to select applicable scenarios and run all required checks on the final
-revision. Report results, gaps and remaining risks. Return material
+revision. Record the full loomdev result with that revision. Report
+blocked checks, gaps and remaining risks. Return material
 changes through review.
 
 Prepare a draft PR using the [template](../../../.github/pull_request_template.md)

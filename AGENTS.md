@@ -122,6 +122,9 @@ definitions. Jobs can be operated independently.
   branches and commits. Submit every change through the
   [pull request workflow](docs/development/workflow.md#pull-requests). Avoid
   agent-specific branch prefixes.
+- Follow the [verification guide](docs/development/verification.md#run-loomdev).
+  Require a passing `loomdev verify quick` before each agent commit and
+  `loomdev verify all` on the final pull request revision.
 - Verify each logical change and review its diff. Immediately commit and
   push only task changes to the working branch, never directly to `main`.
   Stop and report divergence. Force-push only with explicit approval.
