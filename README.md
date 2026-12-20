@@ -10,17 +10,6 @@ state.
 We’re working toward the [minimum viable release](docs/product/mvp.md).
 Until the MVP ships, all builds are **for development only**.
 
-## Getting Started
-
-With [Go](https://go.dev/dl/) 1.27 or later and port 8080 available on
-localhost, run these commands from the repository root. No Nomad cluster
-is required.
-
-```sh
-go build -o nomad-loom .
-./nomad-loom
-```
-
 ## Documentation
 
 See the [product overview](docs/product/overview.md) for Loom’s goals and
@@ -31,8 +20,8 @@ product, architecture and development documentation.
 
 Feedback on real Nomad workflows is especially useful at this stage.
 What checks do you run before starting a dependent job? How do you recover
-when only part of a system starts? See the [contribution guide](CONTRIBUTING.md)
-for the pull request workflow.
+when only part of a system starts? See how to [build and run Loom locally](CONTRIBUTING.md)
+or follow the [contribution workflow](docs/development/workflow.md).
 
 ## License
 

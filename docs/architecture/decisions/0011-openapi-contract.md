@@ -34,4 +34,4 @@ Revisit generation if manual synchronization causes recurring defects.
 ## References
 
 [API conventions](../api-conventions.md) and
-[testing principles](../../../CONTRIBUTING.md#testing-principles)
+[testing principles](../../development/testing-principles.md)

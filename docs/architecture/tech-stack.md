@@ -8,7 +8,7 @@ below are committed for implementation.
 One active server runs as a [modular monolith](decisions/0005-modular-monolith.md)
 built in [Go](decisions/0006-go-backend.md). Follow the
 [architecture principles](principles.md) and
-[development workflow](../../CONTRIBUTING.md#development).
+[development workflow](../development/workflow.md).
 
 - **Configuration.** Use one HCL v2 file, conventionally `nomad-loom.hcl`,
   separate from job definitions. Group related settings in blocks. Accept
@@ -63,7 +63,7 @@ in place and increment `schemaVersion` in the
 databases would become incompatible. Test fresh initialization, reopening
 and rejection of incompatible files with `go test ./internal/storage/...`.
 See [storage configuration](../../nomad-loom.hcl.example) and
-[restore checks](../../CONTRIBUTING.md#verify-database-restores).
+[restore checks](../development/verification.md#verify-database-restores).
 
 ### Availability and coordination
 

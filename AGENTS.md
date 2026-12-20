@@ -63,7 +63,7 @@ definitions. Jobs can be operated independently.
 - Consult the [HTTP API conventions](docs/architecture/api-conventions.md)
   and [OpenAPI contract](api/openapi.yaml) when implementing or consuming
   registry endpoints. Follow the
-  [API validation workflow](CONTRIBUTING.md#validate-the-registry-api)
+  [API validation workflow](docs/development/verification.md#validate-the-registry-api)
   when changing the contract or handlers.
 - Read [the product overview](docs/product/overview.md) before making product
   or architectural decisions to understand the vision, scope, and non-goals.
@@ -99,15 +99,18 @@ definitions. Jobs can be operated independently.
 
 ## Development Workflow
 
-- Read `CONTRIBUTING.md` before making repository changes.
-- Follow the [testing principles](CONTRIBUTING.md#testing-principles)
+- Read the [development workflow](docs/development/workflow.md) before
+  making repository changes. See [Contributing](CONTRIBUTING.md) for
+  local setup.
+- Follow the [testing principles](docs/development/testing-principles.md)
   when writing or reviewing tests. Check whether existing tests
   already cover the behavior at the appropriate component boundary.
 - Resolve routine implementation details independently. Discuss changes
   to accepted architectural decisions or product scope before proceeding.
 - For issue-based work, read the assigned issue, its parent if present,
-  and relevant linked documentation. Follow the [issue workflow](CONTRIBUTING.md#issue-workflow)
-  in `CONTRIBUTING.md`. Verify the acceptance criteria and keep lasting
+  and relevant linked documentation. Follow the
+  [issue workflow](docs/development/workflow.md#issue-workflow).
+  Verify the acceptance criteria and keep lasting
   product and architecture decisions in the repository.
 - Before implementing an issue, assign it to the authenticated GitHub
   user if unassigned. If it is assigned to someone else, confirm ownership
@@ -116,7 +119,8 @@ definitions. Jobs can be operated independently.
 - Keep changes within the scope of the current branch. Suggest a separate
   branch for work outside that scope.
 - Follow the project's branching, commit, and pull request conventions in
-  `CONTRIBUTING.md`. Avoid agent-specific branch prefixes.
+  the [development workflow](docs/development/workflow.md). Avoid
+  agent-specific branch prefixes.
 - Verify each logical change and review its diff. Immediately commit and
   push only task changes to the working branch, never directly to `main`.
   Stop and report divergence. Force-push only with explicit approval.
