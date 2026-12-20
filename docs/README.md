@@ -63,6 +63,11 @@ demonstrate how Loom handles incompatible schemas.
 Keep exact values, schemas and examples in these files. Link to them
 when explaining a design constraint.
 
+### User-facing guide
+
+The user-facing guide is deferred until release preparation. See the
+[MVP development policy](product/mvp.md#development-policy-before-the-first-release).
+
 ## Proposed engineering references
 
 Group conventions and verification requirements by subject. The paths
