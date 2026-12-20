@@ -78,6 +78,8 @@ definitions. Jobs can be operated independently.
 
 ## Documentation and context
 
+- Before adding, modifying, moving, or removing project documentation,
+  consult and follow the [documentation guide](docs/README.md).
 - Keep project documentation portable and readable on GitHub and in
   standard Markdown editors. Use relative Markdown links and avoid
   editor-specific syntax or dependencies.

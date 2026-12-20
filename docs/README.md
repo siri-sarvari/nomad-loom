@@ -5,6 +5,37 @@ This guide defines where project information belongs and how to maintain it.
 
 ## Documentation principles
 
+1. **Single source of truth.** Search by subject before writing. If the
+   answer already exists, link to the authoritative document and explain
+   what readers will find there.
+2. **Single responsibility.** Use the [Document Map](#document-map) to
+   identify which document owns the information. Keep each document
+   focused on its stated purpose.
+3. **Progressive disclosure.** Keep introductions brief. Link to details
+   where readers are likely to need them.
+4. **Prefer existing documents.** Extend the document that already covers
+   the subject within its scope. For example, add a new restore failure
+   case alongside the other restore checks. Create a document only when
+   a distinct question falls outside the scope of existing documents.
+5. **Explicit status.** Distinguish implemented behavior, accepted
+   requirements, proposals and unresolved questions.
+6. **Preserve intent.** When implementation and documentation disagree,
+   investigate before changing either. An implementation defect must
+   never silently become a requirement.
+7. **Self-contained knowledge.** Record lasting decisions and their
+   rationale in the repository so readers can understand them without
+   access to past conversations, issue discussions or private context.
+8. **Conciseness.** Include only what serves the document's purpose.
+   Omit repetition, incidental implementation details and unrelated
+   development history.
+9. **Discoverability.** Name new documents for their subject, add them
+   to the Document Map and link them from likely entry points. Use
+   descriptive, relative Markdown links.
+10. **Maintain consistency.** Review affected documents and the Document
+    Map after each change. When moving or removing content, update incoming
+    links, including heading anchors. Leave a short pointer where readers
+    still need directions. Verify links and examples before submitting.
+
 ## Document Map
 
 The tables describe the intended scope of each document. Links point
@@ -72,22 +103,3 @@ use the linked sources.
 | `reference/testing-principles.md` | [Testing principles](../CONTRIBUTING.md#testing-principles) for choosing test boundaries, dependencies and assertions. |
 | `reference/development.md` | [Change review and delivery rules](../CONTRIBUTING.md#issue-workflow), including branching, commits, pull requests and releases. |
 | `reference/verification.md` | [CI checks](../CONTRIBUTING.md#development), [coverage interpretation](../CONTRIBUTING.md#inspect-test-coverage), [registry contract checks](../CONTRIBUTING.md#validate-the-registry-api), [restart guarantees](../CONTRIBUTING.md#reproduce-the-registry-restart-workflow) and [restore test cases](../CONTRIBUTING.md#verify-database-restores). |
-
-## Extend, link or create
-
-1. **Find the existing answer.** Search by subject and use the tables
-   above to identify which document owns the information.
-2. **Link** when the answer already exists. Include enough context for
-   the reader to decide whether to follow the link.
-3. **Extend** the existing document when the new material answers the
-   same question. A new restore failure case belongs alongside the
-   other restore checks.
-4. **Create** a document for a distinct product or engineering question
-   that no existing document covers without expanding its purpose.
-   Name it for the subject, add it to this guide and link it from the
-   place readers are likely to start.
-
-When moving material, update incoming links, including links to section
-headings. Replace the old text with a short pointer where readers still
-need directions. Use relative Markdown links and verify links and examples
-before submitting the change.
