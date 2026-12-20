@@ -8,15 +8,18 @@ selection and dependency rules.
 
 ## Versioning
 
-Loom versions its business API by major version in the URL path, starting
-with `/v1`. API versions are independent of Loom software releases.
+Loom versions its business API by major version in the URL path,
+starting with `/v1`. API versions are independent of Loom software
+releases.
 
-Keep backward-compatible additions under the current prefix. Breaking
-changes to a released API contract require a new major prefix, such as
-`/v2`.
+Before the first release, follow the
+[MVP development policy](../product/mvp.md#development-policy-before-the-first-release).
 
-The health endpoints `/health/live` and `/health/ready` remain unversioned
-and report health through the HTTP status alone.
+After the first release, keep backward-compatible additions under
+the current prefix. Breaking changes require a new major prefix.
+
+Health endpoints remain unversioned and report health through
+the HTTP status alone.
 
 ## Resources
 
