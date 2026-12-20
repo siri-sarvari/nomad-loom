@@ -118,8 +118,9 @@ definitions. Jobs can be operated independently.
 - Check the current branch and working tree before making changes.
 - Keep changes within the scope of the current branch. Suggest a separate
   branch for work outside that scope.
-- Follow the project's branching, commit, and pull request conventions in
-  the [development workflow](docs/development/workflow.md). Avoid
+- Follow the [development workflow](docs/development/workflow.md) for
+  branches and commits. Submit every change through the
+  [pull request workflow](docs/development/workflow.md#pull-requests). Avoid
   agent-specific branch prefixes.
 - Verify each logical change and review its diff. Immediately commit and
   push only task changes to the working branch, never directly to `main`.
@@ -128,12 +129,10 @@ definitions. Jobs can be operated independently.
   recommending a pull request for merge. Repeat it immediately before
   merging, including findings from subsequent discussions, reviews and
   corrections.
-- All changes must go through a pull request, including changes
-  made by maintainers and coding agents.
 
 ## Security
 
-- Follow the vulnerability reporting policy in `SECURITY.md`.
+- Follow the [vulnerability reporting policy](SECURITY.md#reporting-a-vulnerability).
 - Never commit credentials, secrets, tokens, or sensitive configuration.
 - Use synthetic data and placeholder credentials in examples and tests.
 - Consider security implications when introducing dependencies,
