@@ -19,5 +19,7 @@ jobs:
 
       - name: Download Go dependencies
         run: go mod download
+      - name: Test the verification toolkit
+        run: go test -count=1 -race ./tools/loomdev
       - name: Verify and summarize statement coverage
         run: go run ./tools/loomdev verify all >> "$GITHUB_STEP_SUMMARY"
