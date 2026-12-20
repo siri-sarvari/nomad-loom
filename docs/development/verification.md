@@ -33,6 +33,10 @@ A missing explicit path must fail even when the working directory contains
 a valid configuration. Exercise invalid configuration, startup, health checks,
 graceful shutdown and restart with a temporary SQLite database.
 
+When updating the shared HCL dependency, run
+`go test ./internal/config ./internal/nomad` to check both server
+configuration and jobspec evaluation.
+
 ## Validate the registry API
 
 Consult the [OpenAPI contract](../../api/openapi.yaml) before implementing or
@@ -100,6 +104,18 @@ Uncovered statements appear in red. To save the report instead, run
 
 To print the same Markdown table as CI, run
 `bash scripts/coverage-summary.sh coverage.out` from the repository root.
+
+## Verify SQLite schema changes
+
+During [MVP development](../architecture/decisions/0012-pre-mvp-schema.md),
+check that changes update the [embedded schema](../../internal/storage/sqlite/schema.sql)
+in place. If a change makes existing databases incompatible, verify that
+the [SQLite adapter](../../internal/storage/sqlite/sqlite.go) increments
+`schemaVersion`.
+
+Run `go test ./internal/storage/...` to check that Loom initializes an
+empty database, reopens a compatible database and rejects incompatible
+files without modifying them.
 
 ## Verify database restores
 

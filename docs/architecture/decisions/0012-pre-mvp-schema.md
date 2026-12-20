@@ -37,5 +37,5 @@ review how to preserve data across [release upgrades](../../product/mvp.md#opera
 ## References
 
 [SQLite backend](0008-sqlite-initial-backend.md) ·
-[Schema changes](../tech-stack.md#interfaces) ·
+[Schema checks](../../development/verification.md#verify-sqlite-schema-changes) ·
 [Storage configuration](../../../nomad-loom.hcl.example)
