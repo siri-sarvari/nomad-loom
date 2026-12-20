@@ -1,25 +1,31 @@
 # Documentation guide
 
-Choose a document by the question the reader needs answered. Use the
-subject to narrow the choice. For example, someone asking why Loom uses
-SQLite needs the [storage decision](architecture/decisions/0008-sqlite-initial-backend.md).
-Someone checking a restored database needs the
-[restore procedure](../CONTRIBUTING.md#verify-database-restores).
+This repository documents the design and development of Nomad Loom.
+Defer all guides for people who use Loom, including developers who
+register jobs and operators who run them. This applies to standalone
+guides and sections added to existing documents.
+
+Describe intended behavior in product specifications. For example, the
+[job model](product/job-model.md) explains how Loom selects a default
+version. Defer instructions for submitting a job or starting that version.
+
+Keep [CONTRIBUTING.md](../CONTRIBUTING.md) to a short list of prerequisites
+and commands for building and running Loom locally from source. Here,
+a contributor is someone working on Loom itself.
 
 ## Where to find and update information
 
-The links below point to the current documents. The
-[proposed layout](#proposed-layout-for-references-and-guides) shows where
-to move material that currently serves several purposes in one file.
+The tables describe the intended scope of each document. Links point
+to current files while the layout is under review.
 
 ### Project entry points
 
 | Document | What belongs here | Where to put the details |
 | --- | --- | --- |
-| [README](../README.md) | Why Loom exists, what works today, current limitations and a quick start | Link to the product overview for planned workflows and the configuration example for settings. |
-| [Contributing](../CONTRIBUTING.md) | How to set up a development environment, propose a change, verify it and submit it for review | Name the required checks and link to guides for detailed procedures. |
+| [README](../README.md) | Project purpose, current capabilities, limitations and links | Point contributors to CONTRIBUTING.md for local setup. |
+| [Contributing](../CONTRIBUTING.md) | Prerequisites and local build and run commands only | Keep development policies and verification details in engineering references. |
 | [Security policy](../SECURITY.md) | How to report a suspected vulnerability privately | Keep sensitive reports out of public documentation and issues. |
-| [Agent instructions](../AGENTS.md) | Rules that apply across agent tasks and when to consult other documents | Keep specialized workflows in [skills](../.agents/skills/) and shared contributor rules in the contribution guide. |
+| [Agent instructions](../AGENTS.md) | Rules that apply across agent tasks and when to consult other documents | Keep specialized workflows in [skills](../.agents/skills/) and shared engineering rules in the relevant reference. |
 | [Documentation guide](README.md) | Where information belongs and how to add or move it | Link to the documents that define the actual rules and procedures. |
 
 ### Product
@@ -44,8 +50,8 @@ an open decision, link to the discussion from the release requirements.
 | Why did we choose this design? | [Architecture decision records](architecture/decisions/README.md) | Context, alternatives, decision and consequences. Update the index and link the decision from the affected document. |
 
 For example, the technology stack identifies the SQLite driver. The
-decision record explains why SQLite was chosen. Instructions for changing
-and verifying the schema belong in a storage guide.
+decision record explains why SQLite was chosen. The storage tests
+demonstrate how Loom handles incompatible schemas.
 
 ### Contracts and configuration
 
@@ -54,24 +60,22 @@ and verifying the schema belong in a storage guide.
 | What requests and responses does the registry support? | [OpenAPI contract](../api/openapi.yaml) for paths, parameters, schemas, status codes and examples. |
 | Which server settings are available? | [Annotated configuration](../nomad-loom.hcl.example) for settings, defaults and accepted values. |
 
-Keep exact values and schemas in these files. A guide may show the
-specific request or setting needed to complete a task.
+Keep exact values, schemas and examples in these files. Link to them
+when explaining a design constraint.
 
-## Proposed layout for references and guides
+## Proposed engineering references
 
-Use **reference** for rules readers look up and **guides** for tasks
-they perform. Group related material by subject within each directory.
-The paths below are proposed destinations relative to `docs/`. Until a
-section moves, update it at the linked location.
+Group conventions and verification requirements by subject. The paths
+below are proposed destinations relative to `docs/`. Until material moves,
+use the linked sources.
 
 | Proposed destination | Material in the current documents |
 | --- | --- |
 | `reference/api-conventions.md` | [HTTP conventions](architecture/api-conventions.md) shared across endpoints, including versioning, naming and error handling. |
 | `reference/naming-conventions.md` | [Public names and identifiers](architecture/naming-conventions.md) for the executable, configuration, packages and services. |
 | `reference/testing-principles.md` | [Testing principles](../CONTRIBUTING.md#testing-principles) for choosing test boundaries, dependencies and assertions. |
-| `guides/testing.md` | [Run local checks and verify configuration examples](../CONTRIBUTING.md#development) and [inspect coverage](../CONTRIBUTING.md#inspect-test-coverage). |
-| `guides/registry.md` | [Validate the registry API](../CONTRIBUTING.md#validate-the-registry-api) and [reproduce the restart workflow](../CONTRIBUTING.md#reproduce-the-registry-restart-workflow). |
-| `guides/storage.md` | [Change and test the SQLite schema](architecture/tech-stack.md#interfaces) and [verify database restores](../CONTRIBUTING.md#verify-database-restores). |
+| `reference/development.md` | [Change review and delivery rules](../CONTRIBUTING.md#issue-workflow), including branching, commits, pull requests and releases. |
+| `reference/verification.md` | [CI checks](../CONTRIBUTING.md#development), [coverage interpretation](../CONTRIBUTING.md#inspect-test-coverage), [registry contract checks](../CONTRIBUTING.md#validate-the-registry-api), [restart guarantees](../CONTRIBUTING.md#reproduce-the-registry-restart-workflow) and [restore test cases](../CONTRIBUTING.md#verify-database-restores). |
 
 ## Extend, link or create
 
@@ -82,7 +86,7 @@ section moves, update it at the linked location.
 3. **Extend** the existing document when the new material answers the
    same question. A new restore failure case belongs alongside the
    other restore checks.
-4. **Create** a document when readers have a distinct question or task
+4. **Create** a document for a distinct product or engineering question
    that no existing document covers without expanding its purpose.
    Name it for the subject, add it to this guide and link it from the
    place readers are likely to start.
