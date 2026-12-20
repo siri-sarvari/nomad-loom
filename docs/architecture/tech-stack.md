@@ -64,9 +64,6 @@ requests to Nomad. Before supporting multiple active servers, define how
 workers establish ownership, handle lost ownership, and reconcile uncertain
 outcomes with Nomad. Reject unsupported deployment configurations at startup.
 
-Evaluate searchable execution history separately if it enters scope. Its
-retention, query, and write requirements may warrant a different store.
-
 ## Provisional technology choices
 
 | Area | Candidate | Rationale |
@@ -76,6 +73,7 @@ retention, query, and write requirements may warrant a different store.
 | CLI | Cobra | Organize commands and flags consistently. |
 | Web UI | React, TypeScript, Vite, server-sent events | Support interactive dependency views and live operation updates. |
 | Observability | Prometheus metrics | Expose operational metrics. |
+| [Execution history](../product/overview.md#persistent-execution-history) | Read-only Nomad event-stream consumer with configurable retention | Preserve records after Nomad garbage collection. Retention, query and write requirements may warrant a separate store. |
 | Testing | Integration tests against Nomad | Check actual scheduler behavior. |
 | Distribution | Go `embed`, OCI image | Ship the UI with the server and avoid a separate frontend runtime. |
 | Automation | GoReleaser | Produce repeatable release artifacts. |

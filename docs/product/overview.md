@@ -82,9 +82,6 @@ garbage-collected the relevant records. A searchable timeline could connect
 operator requests with job deployments, evaluations, allocations,
 scheduling failures, task failures, and restarts.
 
-One approach to investigate is a read-only component that consumes Nomad's
-event stream and stores records according to configurable retention policies.
-
 ## Scope and design principles
 
 - **Keep Nomad responsible for execution.** Nomad schedules and places

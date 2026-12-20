@@ -66,7 +66,7 @@ its scope ends.
 
 | Document | Responsibility | Exclusions |
 | --- | --- | --- |
-| [Overview](product/overview.md) | User needs, representative workflows and product boundaries | Detailed job semantics and release acceptance criteria |
+| [Overview](product/overview.md) | User needs, representative workflows and product boundaries | Detailed job semantics, release acceptance criteria, architectural proposals and implementation choices |
 | [Job model](product/job-model.md) | Agreed rules for identity, registration, versions, defaults and dependencies | Unresolved proposals and HTTP wire formats |
 | [MVP scope](product/mvp.md) | Release requirements, exclusions, constraints, acceptance criteria and a clearly marked provisional delivery sequence | Day-to-day issue tracking and detailed design rationale |
 | [Open questions](product/open-questions.md) | Unresolved scenarios, alternatives and clearly labeled proposals or preferences | Settled requirements and decisions |
