@@ -35,9 +35,11 @@ This guide defines where project information belongs and how to maintain it.
 9. **Conciseness.** Include only what serves the document's purpose.
    Omit repetition, incidental implementation details and unrelated
    development history.
-10. **Discoverability.** Name new documents for their subject, add them
-    to the Document Map and link them from likely entry points. Use
-    descriptive, relative Markdown links.
+10. **Discoverability.** Name documents for their subject and link them
+    from likely entry points. Represent each document in the Document Map
+    individually or through a collection with a shared responsibility.
+    Link supporting material from its owning document. Use descriptive,
+    relative Markdown links.
 11. **Maintain consistency.** Review affected documents and the Document
     Map after each change. When moving or removing content, update incoming
     links, including heading anchors. Leave a short pointer where readers
@@ -99,6 +101,7 @@ test, verify and deliver changes to Loom.
 | [Workflow](development/workflow.md) | Issues, branches, commits, pull requests and releases | Test design and commands for individual checks |
 | [Testing principles](development/testing-principles.md) | What to test, which component owns the behavior and when to use test doubles | Test commands and component-specific verification scenarios |
 | [Verification](development/verification.md) | Required checks, component-specific scenarios and how to interpret results | General test design principles and release scope |
+| [Agent skills](../.agents/skills/) | Specialized agent workflows and their supporting instructions | Repository-wide agent rules and copies of engineering standards |
 
 ### Contracts and configuration
 

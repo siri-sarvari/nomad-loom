@@ -57,7 +57,8 @@ Require the [CI checks](verification.md#reproduce-ci-checks) to pass
 before merging. Update the [local setup instructions](../../CONTRIBUTING.md)
 when prerequisites or build and run commands change.
 
-Describe the problem, what changed, and how you verified the result.
+Use the [pull request template](../../.github/pull_request_template.md)
+to describe the problem, what changed, and how you verified the result.
 Call out any checks you could not run. For documentation changes, check
 links and examples.
 
