@@ -13,8 +13,9 @@ specification and remove the resolved question here.
 ### Addressing job IDs through Nomad's HTTP API
 
 How should Loom handle IDs that pass Nomad validation but are difficult
-to address through its HTTP API? Before implementing workload operations,
-verify against a running Nomad server that a request for the job
+to address through its HTTP API?
+
+Verify against a running Nomad server that a request for the job
 `catalog/versions` reaches that job instead of listing versions of `catalog`.
 
 ## Job versions

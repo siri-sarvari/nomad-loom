@@ -72,8 +72,9 @@ its scope ends.
 | [Open questions](product/open-questions.md) | Unresolved scenarios, alternatives and clearly labeled proposals or preferences | Settled requirements and decisions |
 
 When a product question is resolved, record the outcome in the relevant
-specification and remove the resolved question. If the MVP depends on
-an open decision, link to the discussion from the release requirements.
+specification and remove the resolved question. When the MVP depends on
+an unresolved decision or investigation, link to it from the MVP and
+specify when it must be addressed.
 
 ### Architecture
 

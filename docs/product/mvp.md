@@ -5,7 +5,8 @@ Nomad service jobs. A **developer** registers versions and declares
 dependencies. An **operator** can bring the services up and down without
 editing jobspecs or following a startup runbook.
 
-See the [open decisions](#open-decisions) for unresolved MVP requirements.
+See the [open decisions and investigations](#open-decisions-and-investigations)
+for unresolved MVP requirements.
 
 ## Development policy before the first release
 
@@ -153,8 +154,8 @@ A permitted action in Loom can still be denied by Nomad. Loom must
 report that denial and must never retry with elevated privileges.
 
 Keep the initial Loom permission model limited to the actions needed for
-this workflow. See the [open decisions](#open-decisions) and the
-[permission scenarios](open-questions.md#permissions).
+this workflow. See the [open decisions](#open-decisions-and-investigations)
+and the [permission scenarios](open-questions.md#permissions).
 
 ## Orchestration
 
@@ -171,8 +172,8 @@ job, the conflicting requirements and the running version when relevant.
 
 Independent branches can start in parallel. Each job waits only for its
 own prerequisites to become ready. Stop dependents first within the set
-of jobs being stopped. The [open decisions](#open-decisions) cover which
-jobs to include.
+of jobs being stopped. The [open decisions](#open-decisions-and-investigations)
+cover which jobs to include.
 
 ## Failure handling
 
@@ -221,19 +222,21 @@ Defer the following capabilities.
   advanced dashboards and advanced observability.
 - **Recovery.** Automatic resumption of interrupted operations.
 
-## Open decisions
+## Open decisions and investigations
 
-Resolve these questions during MVP development. Use the working interface
-from phase 4 and the [ten-job reference workflow](#reference-workflow)
+Make these decisions and complete these investigations during MVP
+development. Use the working interface from phase 4 and the
+[ten-job reference workflow](#reference-workflow)
 to evaluate which jobs to include in Start and Stop requests.
 
-| Decision | When to decide |
+| Decision or investigation | When to address |
 | --- | --- |
 | [Starting prerequisites](open-questions.md#starting-dependencies) | After trying the initial lifecycle controls |
 | [Stopping shared dependencies](open-questions.md#stopping-dependencies) | During orchestration design |
 | [Readiness signals and timeouts](open-questions.md#readiness) | During orchestration design |
 | [Job-level authorization](open-questions.md#job-level-authorization) | During authorization design |
 | [Nomad request identity](open-questions.md#nomad-request-identity) | Before Nomad integration |
+| [Nomad job ID routing](open-questions.md#addressing-job-ids-through-nomads-http-api) | Before implementing workload operations |
 | [Dependency permissions](open-questions.md#dependency-permissions) | During authorization and orchestration design |
 
 ## Delivery plan
