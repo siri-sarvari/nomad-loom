@@ -24,8 +24,13 @@ data migrations for hypothetical consumers. Follow
 databases.
 
 Keep documentation proportional to the current development stage.
-Defer comprehensive user and operational guides until release preparation
-unless explicitly required.
+Defer all user-facing guides until the MVP is feature-complete and its
+behavior has stabilized. This includes guides for developers registering
+jobs and operators managing workloads.
+
+During MVP development, maintain product specifications, architectural
+decisions, engineering references, and a minimal contributor guide for
+building and running Loom locally.
 
 ## Reference workflow
 
