@@ -32,10 +32,10 @@ settings, defaults and accepted values.
 The [Nomad integration](../../internal/nomad) evaluates native HCL with
 separate JSON variable values and jobspec defaults. It returns only the
 effective namespace, job ID and region to the registry. The parser handles
-syntax, decoding, variable checks and expressions. Loom enforces the
+syntax, decoding, variable checks and expressions. Loom performs local
+structural validation and enforces the
 [single-region service job scope](../product/mvp.md#release-requirements)
-and checks job identity, datacenter names, task groups, counts, task names
-and driver presence. These local checks avoid importing Nomad's agent.
+without importing Nomad's agent.
 Nomad remains responsible for full validation, driver support and placement.
 
 [SQLite](decisions/0008-sqlite-initial-backend.md) is the initial adapter.
@@ -47,8 +47,8 @@ must block removal, even under concurrent writes.
 
 The [SQLite adapter](../../internal/storage/sqlite) uses `database/sql`
 with [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) to keep
-builds independent of cgo. It uses a single connection and an immediate
-transaction to initialize empty databases from the embedded
+builds independent of cgo. It initializes empty databases atomically
+from the embedded
 [SQLite schema](../../internal/storage/sqlite/schema.sql). SQLite's
 [application_id and user_version pragmas](https://sqlite.org/pragma.html)
 identify Loom files and their schema version. See the

@@ -84,7 +84,7 @@ its implementation must preserve and the reasons behind design choices.
 | Document | Responsibility | Exclusions |
 | --- | --- | --- |
 | [Principles](architecture/principles.md) | Component responsibilities, dependency boundaries and constraints across implementations | Library choices and verification commands |
-| [Technology stack](architecture/tech-stack.md) | Accepted technologies, their roles and architectural constraints, with candidates clearly separated | Detailed decision histories, configuration settings and defaults, implementation procedures and verification instructions |
+| [Technology stack](architecture/tech-stack.md) | Accepted technologies, their roles and architectural constraints, with candidates clearly separated | Detailed decision histories, configuration settings and defaults, implementation procedures, implementation details that can change without revisiting an architectural decision or guarantee, and verification instructions |
 | [Architecture decision records](architecture/decisions/README.md) | Context, alternatives, decisions and consequences | Routine implementation instructions and task status |
 | [HTTP conventions](architecture/api-conventions.md) | Versioning, resource names and error handling across endpoints | Endpoint-specific schemas and examples owned by the API contract |
 | [Naming conventions](architecture/naming-conventions.md) | Public names for executables, configuration, packages and services | Internal code style and configuration values |
