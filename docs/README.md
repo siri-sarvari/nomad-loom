@@ -3,7 +3,9 @@
 This repository documents the design and development of Nomad Loom.
 This guide defines where project information belongs and how to maintain it.
 
-## Where to find and update information
+## Documentation principles
+
+## Document Map
 
 The tables describe the intended scope of each document. Links point
 to current files while the layout is under review.
