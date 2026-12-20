@@ -13,14 +13,19 @@ import (
 func TestDoctorCompiler(t *testing.T) {
 	passingModule(t)
 	var log strings.Builder
-	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err != nil || !strings.Contains(log.String(), "PASS offline dependencies\n") || !strings.HasSuffix(log.String(), "PASS race build\nPASS doctor\n") {
+	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err != nil ||
+		!strings.Contains(log.String(), "PASS offline dependencies\n") ||
+		!strings.HasSuffix(log.String(), "PASS race build\nPASS doctor\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 	missing := filepath.Join(t.TempDir(), "missing-cc")
 	t.Setenv("CC", missing)
 	log.Reset()
 	err := run(t.Context(), []string{"doctor"}, &log, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), "race build") || !strings.HasSuffix(log.String(), "FAIL doctor\n") {
+	if err == nil ||
+		!strings.Contains(err.Error(), missing) ||
+		!strings.Contains(err.Error(), "race build") ||
+		!strings.HasSuffix(log.String(), "FAIL doctor\n") {
 		t.Fatalf("expected compiler failure, got %v\n%s", err, log.String())
 	}
 }
@@ -28,7 +33,9 @@ func TestDoctorCompiler(t *testing.T) {
 func TestFullVerification(t *testing.T) {
 	passingModule(t)
 	var log, table strings.Builder
-	if err := run(t.Context(), []string{"verify", "all"}, &log, &table); err != nil || !strings.HasSuffix(log.String(), "PASS verify all\n") || !strings.Contains(table.String(), "| **Product** | 100.0% |") {
+	if err := run(t.Context(), []string{"verify", "all"}, &log, &table); err != nil ||
+		!strings.HasSuffix(log.String(), "PASS verify all\n") ||
+		!strings.Contains(table.String(), "| **Product** | 100.0% |") {
 		t.Fatalf("%v\n%s%s", err, log.String(), table.String())
 	}
 	for _, stage := range []string{"formatting", "build", "vet", "coverage", "race"} {
@@ -54,7 +61,12 @@ func TestRaceOnly(t *testing.T) { t.Fatal("race-only failure") }
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), "race:") || !strings.Contains(log.String(), "race-only failure") || !strings.Contains(log.String(), "PASS coverage\n") || !strings.HasSuffix(log.String(), "FAIL verify all\n") || table.Len() != 0 {
+			if err == nil ||
+				!strings.Contains(err.Error(), "race:") ||
+				!strings.Contains(log.String(), "race-only failure") ||
+				!strings.Contains(log.String(), "PASS coverage\n") ||
+				!strings.HasSuffix(log.String(), "FAIL verify all\n") ||
+				table.Len() != 0 {
 				t.Fatalf("%v\n%s%s", err, log.String(), table.String())
 			}
 		})

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,10 +21,34 @@ func write(t *testing.T, name, content string) {
 	}
 }
 
-func TestWorkflows(t *testing.T) {
+func fixtureModule(t *testing.T) {
+	t.Helper()
 	t.Chdir(t.TempDir())
+	write(t, "go.mod", "module fixture\n\ngo 1.27.0\n")
+}
+
+func checkWorkspace(t *testing.T) {
+	t.Helper()
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
+	files := map[string]string{"coverage.out": "existing report", "nomad-loom.hcl": "existing settings"}
+	for name, content := range files {
+		write(t, name, content)
+	}
+	t.Cleanup(func() {
+		for name, want := range files {
+			if got, err := os.ReadFile(name); err != nil || string(got) != want {
+				t.Errorf("%s changed: %q, %v", name, got, err)
+			}
+		}
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+			t.Errorf("temporary files: %v, %v", entries, err)
+		}
+	})
+}
+
+func TestWorkflows(t *testing.T) {
+	fixtureModule(t)
 	t.Setenv("GOFLAGS", "-run=Nothing")
 	const good = `package fixture
 
@@ -34,9 +59,6 @@ func TestParent(t *testing.T) {
 	t.Run("skip", func(t *testing.T) { t.Skip("optional") })
 }
 `
-	write(t, "go.mod", "module fixture\n\ngo 1.27.0\n")
-	write(t, "coverage.out", "existing report")
-	write(t, "nomad-loom.hcl", "existing settings")
 	if err := os.Mkdir("empty", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +81,7 @@ func TestParent(t *testing.T) {
 		{"assertion", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"test", ".", "TestBad"}, "broken assertion", "FAIL test"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			checkWorkspace(t)
 			write(t, "fixture_test.go", tc.source)
 			var log, summary strings.Builder
 			err := run(t.Context(), tc.args, &log, &summary)
@@ -68,21 +91,15 @@ func TestParent(t *testing.T) {
 			if summary.Len() != 0 {
 				t.Errorf("unexpected stdout: %q", summary.String())
 			}
-			for name, want := range map[string]string{"fixture_test.go": tc.source, "coverage.out": "existing report", "nomad-loom.hcl": "existing settings"} {
-				if got, err := os.ReadFile(name); err != nil || string(got) != want {
-					t.Errorf("%s changed: %q, %v", name, got, err)
-				}
-			}
-			if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
-				t.Errorf("temporary files: %v, %v", entries, err)
+			if got, err := os.ReadFile("fixture_test.go"); err != nil || string(got) != tc.source {
+				t.Errorf("test source changed: %q, %v", got, err)
 			}
 		})
 	}
 }
 
 func TestSetup(t *testing.T) {
-	t.Chdir(t.TempDir())
-	write(t, "go.mod", "module fixture\n")
+	fixtureModule(t)
 	t.Run("missing tool", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 		for _, args := range [][]string{{"doctor"}, {"verify", "all"}} {
@@ -132,11 +149,16 @@ func TestSetup(t *testing.T) {
 	})
 }
 
-func TestDeadline(t *testing.T) {
+func TestExitStatus124(t *testing.T) {
 	r := runner{t.Context(), t.TempDir(), io.Discard}
-	if err := r.command(io.Discard, "sh", "-c", "exit 124"); err == nil || !strings.Contains(err.Error(), "exit status 124") || errors.Is(err, context.DeadlineExceeded) {
+	err := r.command(io.Discard, "sh", "-c", "exit 124")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 124 || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
+}
+
+func TestDeadlineStopsDescendants(t *testing.T) {
 	// A surviving descendant would keep its copy of stdout open.
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -146,7 +168,7 @@ func TestDeadline(t *testing.T) {
 	defer writer.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	r.ctx = ctx
+	r := runner{ctx, t.TempDir(), io.Discard}
 	if err := r.command(writer, "sh", "-c", "sleep 10 & echo started; wait"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
@@ -163,10 +185,31 @@ func TestDeadline(t *testing.T) {
 }
 
 func TestInvalidSelection(t *testing.T) {
-	for _, args := range [][]string{{"test", ".", ""}, {"test", ".", "Test.*"}, {"test", ".", "TestA//x"}, {"test", ".", "TestA/"}, {"test", "./...", "TestA"}, {"test", "-v", "TestA"}, {"test", "../other", "TestA"}, {"test", ".", "TestA", "TestB"}} {
+	for _, target := range []string{"", "Test.*", "TestA//x", "TestA/"} {
+		if err := validate(".", target); err == nil {
+			t.Errorf("accepted target %q", target)
+		}
+	}
+	for _, pkg := range []string{"./...", "-v", "../other"} {
+		if err := validate(pkg, "TestA"); err == nil {
+			t.Errorf("accepted package %q", pkg)
+		}
+	}
+}
+
+func TestInvalidArguments(t *testing.T) {
+	fixtureModule(t)
+	for _, tc := range []struct {
+		args    []string
+		verdict string
+	}{
+		{[]string{"test", ".", "TestA", "TestB"}, "FAIL test"},
+		{[]string{"test", ".", "Test.*"}, "FAIL test"},
+		{[]string{"verify", "unknown"}, "FAIL loomdev"},
+	} {
 		var log strings.Builder
-		if err := run(t.Context(), args, &log, io.Discard); err == nil || strings.Contains(err.Error(), "repository root") || !strings.HasSuffix(log.String(), "FAIL test\n") {
-			t.Error(args, log.String())
+		if err := run(t.Context(), tc.args, &log, io.Discard); err == nil || !strings.HasSuffix(log.String(), tc.verdict+"\n") {
+			t.Error(tc.args, log.String())
 		}
 	}
 }
@@ -179,13 +222,34 @@ func TestIncompleteEvents(t *testing.T) {
 `
 	const done = `{"Action":"pass","Package":"p"}
 `
-	if err := results(strings.NewReader(start+pass+done), []packageInfo{{ImportPath: "p"}, {ImportPath: "missing"}}, "", io.Discard, false); err == nil || !strings.Contains(err.Error(), "missing") {
-		t.Fatal(err)
-	}
-	for _, stream := range []string{"", start + "{", start + pass, start + done, pass + done, start + pass + done + "garbage", start + pass + done + done, start + pass + pass + done, start + pass + strings.Replace(pass, "pass", "skip", 1) + done, start + strings.Replace(pass, "pass", "fail", 1) + done} {
-		if err := results(strings.NewReader(stream), []packageInfo{{ImportPath: "p"}}, "TestA", io.Discard, false); err == nil {
-			t.Errorf("accepted %q", stream)
+	const skip = `{"Action":"skip","Package":"p","Test":"TestA"}
+`
+	const fail = `{"Action":"fail","Package":"p","Test":"TestA"}
+`
+	t.Run("missing package", func(t *testing.T) {
+		expected := []packageInfo{{ImportPath: "p"}, {ImportPath: "missing"}}
+		if err := results(strings.NewReader(start+pass+done), expected, "", io.Discard, false); err == nil || !strings.Contains(err.Error(), "missing") {
+			t.Fatal(err)
 		}
+	})
+	for _, tc := range []struct{ name, stream, category string }{
+		{"empty", "", "incomplete"},
+		{"malformed JSON", start + "{", "malformed"},
+		{"missing package completion", start + pass, "incomplete"},
+		{"missing test completion", start + done, "incomplete"},
+		{"missing start", pass + done, "invalid"},
+		{"trailing garbage", start + pass + done + "garbage", "malformed"},
+		{"duplicate package completion", start + pass + done + done, ""},
+		{"duplicate test completion", start + pass + pass + done, ""},
+		{"skip after pass", start + pass + skip + done, ""},
+		{"package passed after failed test", start + fail + done, "test failures"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := results(strings.NewReader(tc.stream), []packageInfo{{ImportPath: "p"}}, "TestA", io.Discard, false)
+			if err == nil || (tc.category != "" && !strings.Contains(err.Error(), tc.category)) {
+				t.Fatalf("expected failure (category %q), got %v", tc.category, err)
+			}
+		})
 	}
 }
 

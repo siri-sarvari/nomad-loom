@@ -10,12 +10,9 @@ import (
 )
 
 func TestVerifyCoverage(t *testing.T) {
-	t.Chdir(t.TempDir())
+	fixtureModule(t)
 	t.Setenv("CGO_ENABLED", "0")
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	write(t, "go.mod", "module fixture\n\ngo 1.27.0\n")
-	write(t, "coverage.out", "existing report")
+	checkWorkspace(t)
 	for _, dir := range []string{"child", "tools/dev"} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
@@ -57,17 +54,10 @@ func TestChild(t *testing.T) {child.B()}
 	if table.String() != want {
 		t.Errorf("want:\n%sgot:\n%s", want, table.String())
 	}
-	if data, err := os.ReadFile("coverage.out"); err != nil || string(data) != "existing report" {
-		t.Errorf("existing report changed: %q, %v", data, err)
-	}
-	if files, err := os.ReadDir(tmp); err != nil || len(files) > 0 {
-		t.Errorf("temporary files: %v, %v", files, err)
-	}
 }
 
 func TestInvalidCoverageProfile(t *testing.T) {
-	t.Chdir(t.TempDir())
-	write(t, "go.mod", "module fixture\n\ngo 1.27.0\n")
+	fixtureModule(t)
 	write(t, "root.go", "package fixture\n")
 	r := runner{t.Context(), t.TempDir(), io.Discard}
 	for _, profile := range []string{"", "mode: set\n", "mode: invalid\nfixture/root.go:1.1,1.2 1 1\n", "mode: set\nfixture/root.go:broken\n"} {
