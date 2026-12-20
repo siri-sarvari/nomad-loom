@@ -12,7 +12,8 @@ working C compiler. No running server or cluster is needed.
 Provision module dependencies once with `go mod download` and repeat
 when dependencies change. Start with doctor on a new checkout or when
 troubleshooting. It checks full prerequisites, including offline dependency
-resolution and a race build. Go itself must be able to launch the tool.
+resolution and a race build that compiles fresh C code with the configured
+compiler. Go itself must be able to launch the tool.
 If launch fails, check `go version`, `go env GOCACHE GOMODCACHE` and
 sandbox permissions first. A blocked cache write can resemble a build error.
 
@@ -43,8 +44,15 @@ Only exit status zero means success. loomdev ends its stderr output with
 a command verdict such as `PASS verify all` or `FAIL test`. On failure,
 read the preceding diagnostics for the failed check, setup errors,
 timeouts or incomplete results. Counts include subtests.
-Broad checks report skips and allow packages without tests. Review skips
-for gaps in relevant scenarios. Tests run fresh. Child commands use the
+Each broad suite requires at least one passing test across the module.
+Individual skips are reported and allowed. Review them for gaps.
+Packages without runnable tests are allowed. If a package reports no
+test runs, loomdev checks the active test files for tests, fuzz targets
+and executable examples. Check that `TestMain` calls `m.Run()` if any
+were found. This detects a silent package, but cannot prove that every
+test in a partially executed package ran.
+
+Tests run fresh. Child commands use the
 local toolchain and module cache offline, override GOFLAGS, disable workspace
 mode and have a 15-minute deadline each. Go caches may grow. loomdev removes
 temporary output, including coverage profiles, on completion or cancellation.

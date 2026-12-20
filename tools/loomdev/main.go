@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -172,7 +173,13 @@ func (r runner) setup(command string) error {
 			return fmt.Errorf("%w (if modules are missing, run go mod download)", err)
 		}
 		src := filepath.Join(r.dir, "probe.go")
-		if err := os.WriteFile(src, []byte("package main\nfunc main() {}\n"), 0600); err != nil {
+		// Vary the source so a cached build cannot hide a broken compiler.
+		probe := `package main
+// static int check(void) { return 1; }
+import "C"
+func main() { C.check() }
+` + "// " + rand.Text()
+		if err := os.WriteFile(src, []byte(probe), 0600); err != nil {
 			return err
 		}
 		if err := r.step("race build", "go", "build", "-race", "-o", filepath.Join(r.dir, "probe"), src); err != nil {

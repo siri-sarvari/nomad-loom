@@ -165,11 +165,11 @@ func TestIncompleteEvents(t *testing.T) {
 `
 	const done = `{"Action":"pass","Package":"p"}
 `
-	if err := results(strings.NewReader(start+pass+done), []string{"p", "missing"}, "", io.Discard, false); err == nil || !strings.Contains(err.Error(), "missing") {
+	if err := results(strings.NewReader(start+pass+done), []packageInfo{{ImportPath: "p"}, {ImportPath: "missing"}}, "", io.Discard, false); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatal(err)
 	}
 	for _, stream := range []string{"", start + "{", start + pass, start + done, pass + done, start + pass + done + "garbage", start + pass + done + done} {
-		if err := results(strings.NewReader(stream), []string{"p"}, "TestA", io.Discard, false); err == nil {
+		if err := results(strings.NewReader(stream), []packageInfo{{ImportPath: "p"}}, "TestA", io.Discard, false); err == nil {
 			t.Errorf("accepted %q", stream)
 		}
 	}

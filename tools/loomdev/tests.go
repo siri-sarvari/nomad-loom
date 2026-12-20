@@ -5,10 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/doc"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -44,8 +51,23 @@ func (r runner) tests(label, pkg, target string, flags ...string) error {
 	}
 	fmt.Fprintln(r.log, "RUN", label, pkg, target, "(fresh)")
 	var list strings.Builder
-	if err := r.command(&list, "go", "list", pkg); err != nil {
+	discovery := []string{"go", "list", "-json=ImportPath,Dir,TestGoFiles,XTestGoFiles"}
+	if slices.Contains(flags, "-race") {
+		discovery = append(discovery, "-race")
+	}
+	if err := r.command(&list, append(discovery, pkg)...); err != nil {
 		return fmt.Errorf("%s package discovery: %w", label, err)
+	}
+	var expected []packageInfo
+	dec := json.NewDecoder(strings.NewReader(list.String()))
+	for {
+		var info packageInfo
+		if err := dec.Decode(&info); err == io.EOF {
+			break
+		} else if err != nil {
+			return fmt.Errorf("%s package discovery: %w", label, err)
+		}
+		expected = append(expected, info)
 	}
 	file, err := os.CreateTemp(r.dir, "events-")
 	if err != nil {
@@ -56,7 +78,7 @@ func (r runner) tests(label, pkg, target string, flags ...string) error {
 	if _, err := file.Seek(0, 0); err != nil {
 		return err
 	}
-	evidence := results(file, strings.Fields(list.String()), target, r.log, status != nil)
+	evidence := results(file, expected, target, r.log, status != nil)
 	if status != nil || evidence != nil {
 		return fmt.Errorf("%s: %w", label, errors.Join(status, evidence))
 	}
@@ -64,16 +86,59 @@ func (r runner) tests(label, pkg, target string, flags ...string) error {
 	return nil
 }
 
+type packageInfo struct {
+	ImportPath, Dir           string
+	TestGoFiles, XTestGoFiles []string
+}
+
+var testName = regexp.MustCompile(`^(Test|Fuzz)($|[^\p{Ll}])`)
+
+// Only inspect silent packages. Even go test -list runs TestMain, which
+// can exit successfully without calling m.Run. Go selects files and
+// validates signatures. Benchmarks and examples without output don't run.
+func (pkg packageInfo) checkSilent() error {
+	for _, name := range slices.Concat(pkg.TestGoFiles, pkg.XTestGoFiles) {
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(pkg.Dir, name), nil, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		missing := func(test string) error {
+			return fmt.Errorf("incomplete results for %s: no tests ran despite %s; check that TestMain calls m.Run()", pkg.ImportPath, test)
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !testName.MatchString(fn.Name.Name) {
+				continue
+			}
+			if fn.Name.Name == "TestMain" && len(fn.Type.Params.List) == 1 {
+				// TestMain(*testing.T) is an ordinary test.
+				arg := fn.Type.Params.List[0].Type
+				if typ := types.ExprString(arg); strings.HasSuffix(typ, ".M") || typ == "*M" {
+					continue
+				}
+			}
+			return missing(fn.Name.Name)
+		}
+		for _, ex := range doc.Examples(f) {
+			if ex.Output != "" || ex.EmptyOutput {
+				return missing("Example" + ex.Name)
+			}
+		}
+	}
+	return nil
+}
+
 type event struct{ Action, Package, Test, Output, FailedBuild string }
 
-func results(input io.Reader, expected []string, target string, log io.Writer, verbose bool) error {
+func results(input io.Reader, expected []packageInfo, target string, log io.Writer, verbose bool) error {
 	// A package and its tests have independent lifetimes in interleaved streams.
 	type key struct{ pkg, test string }
 	states := map[key]string{}
 	var passed, skipped, failed, packages int
+	ran := make(map[string]bool)
 	var matched bool
 	for _, pkg := range expected {
-		states[key{pkg: pkg}] = "pending"
+		states[key{pkg: pkg.ImportPath}] = "pending"
 	}
 	var failure error
 	defer func() {
@@ -111,6 +176,7 @@ func results(input io.Reader, expected []string, target string, log io.Writer, v
 				return fmt.Errorf("unexpected package start: %+v", e)
 			}
 		case "run":
+			ran[e.Package] = true
 			if e.Test == "" || states[k] != "" {
 				return fmt.Errorf("invalid start: %+v", e)
 			}
@@ -173,6 +239,18 @@ func results(input io.Reader, expected []string, target string, log io.Writer, v
 	}
 	if target != "" && !matched {
 		return fmt.Errorf("no match for exact test %q: check the package and test path", target)
+	}
+	if target == "" {
+		for _, pkg := range expected {
+			if !ran[pkg.ImportPath] {
+				if err := pkg.checkSilent(); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if passed == 0 && skipped > 0 {
+		return errors.New("all tests skipped: check skip conditions")
 	}
 	if passed+skipped == 0 {
 		return errors.New("incomplete results: no tests ran")
