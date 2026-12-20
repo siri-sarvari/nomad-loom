@@ -52,6 +52,7 @@ func TestParent(t *testing.T) {
 		{"format", good + "\n", []string{"verify", "quick"}, "fixture_test.go", false},
 		{"vet", good + "\nfunc TestVet(t *testing.T) { t.Errorf(\"%d\", \"s\") }\n", []string{"verify", "quick"}, "vet:", false},
 		{"literal", good, []string{"test", ".", "TestParent/a;$(false).*"}, "2 passed", true},
+		{"file", good, []string{"test", "./fixture_test.go", "TestParent"}, "package directory", false},
 		{"missing test", good, []string{"test", ".", "TestMissing"}, "no match", false},
 		{"missing child", good, []string{"test", ".", "TestParent/missing"}, "no match", false},
 		{"skip", good, []string{"test", ".", "TestParent/skip"}, "required test", false},
@@ -106,11 +107,28 @@ func TestDeadline(t *testing.T) {
 	if err := r.command(io.Discard, "sh", "-c", "exit 124"); err == nil || !strings.Contains(err.Error(), "exit status 124") || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	// A surviving descendant would keep its copy of stdout open.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 	r.ctx = ctx
-	if err := r.command(io.Discard, "sh", "-c", "sleep 30 & wait"); !errors.Is(err, context.DeadlineExceeded) {
+	if err := r.command(writer, "sh", "-c", "sleep 10 & echo started; wait"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(reader)
+	if err != nil || string(data) != "started\n" {
+		t.Fatalf("expected startup and EOF after cancellation, got %q, %v", data, err)
 	}
 }
 

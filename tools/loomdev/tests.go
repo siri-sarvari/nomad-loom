@@ -17,6 +17,14 @@ func validate(pkg, target string) error {
 	if pkg != "." && (!strings.HasPrefix(pkg, "./") || !fs.ValidPath(pkg[2:]) || strings.Contains(pkg, "..") || strings.ContainsAny(pkg, "\\@:*?[] ") || pkg == "./.") {
 		return errors.New("select one local package (. or ./path), patterns are unsupported")
 	}
+	// Go treats a named .go file as a synthetic package, bypassing its siblings.
+	info, err := os.Stat(pkg)
+	if err != nil {
+		return fmt.Errorf("check package directory: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("select a package directory, not a file")
+	}
 	name, _, _ := strings.Cut(target, "/")
 	if !regexp.MustCompile(`^Test([A-Z0-9_][a-zA-Z0-9_]*)?$`).MatchString(name) || strings.IndexFunc(target, unicode.IsSpace) >= 0 || strings.HasSuffix(target, "/") || strings.Contains(target, "//") {
 		return errors.New("use a literal TestName[/child] as printed by Go, without empty segments or patterns")

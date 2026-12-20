@@ -29,7 +29,7 @@ go run ./tools/loomdev verify all
   [Pull request CI](../../.github/workflows/ci.yml) runs this on every revision.
   Follow the [workflow](workflow.md#pull-requests) for final verification.
 - **Focused tests** use `go run ./tools/loomdev test PACKAGE TEST`. Choose
-  one local package (`.` or `./path`) and one literal ASCII Go test name
+  one local package directory (`.` or `./path`) and one literal ASCII Go test name
   such as `TestRegistryRestart`, optionally followed by `/child` segments
   as printed by Go. Quote shell metacharacters. Globs and regular expressions
   are unsupported. Subtest punctuation matches literally. Go can run parents
@@ -136,5 +136,5 @@ the [SQLite adapter](../../internal/storage/sqlite/sqlite.go) increments
 `schemaVersion`.
 
 Use the storage tests in [quick verification](#run-loomdev) to check that
-Loom initializes an empty database, reopens a compatible database and rejects incompatible
-files without modifying them.
+Loom initializes an empty database, reopens a compatible database and
+rejects incompatible files without modifying them.
