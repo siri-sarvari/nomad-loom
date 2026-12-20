@@ -1,17 +1,7 @@
 # Documentation guide
 
 This repository documents the design and development of Nomad Loom.
-Defer all guides for people who use Loom, including developers who
-register jobs and operators who run them. This applies to standalone
-guides and sections added to existing documents.
-
-Describe intended behavior in product specifications. For example, the
-[job model](product/job-model.md) explains how Loom selects a default
-version. Defer instructions for submitting a job or starting that version.
-
-Keep [CONTRIBUTING.md](../CONTRIBUTING.md) to a short list of prerequisites
-and commands for building and running Loom locally from source. Here,
-a contributor is someone working on Loom itself.
+This guide defines where project information belongs and how to maintain it.
 
 ## Where to find and update information
 
@@ -65,8 +55,7 @@ when explaining a design constraint.
 
 ### User-facing guide
 
-The user-facing guide is deferred until release preparation. See the
-[MVP development policy](product/mvp.md#development-policy-before-the-first-release).
+See the [MVP documentation policy](product/mvp.md#development-policy-before-the-first-release).
 
 ## Proposed engineering references
 
