@@ -53,8 +53,8 @@ transaction to initialize empty databases from the embedded
 [application_id and user_version pragmas](https://sqlite.org/pragma.html)
 identify Loom files and their schema version. See the
 [pre-MVP schema policy](decisions/0012-pre-mvp-schema.md) for compatibility
-and migration decisions. See [storage verification](../development/verification.md#verify-sqlite-schema-changes)
-for schema and restore checks.
+and migration decisions. For schema changes, see the
+[SQLite checks](../development/verification.md#verify-sqlite-schema-changes).
 
 ### Availability and coordination
 

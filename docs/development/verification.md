@@ -116,15 +116,3 @@ the [SQLite adapter](../../internal/storage/sqlite/sqlite.go) increments
 Run `go test ./internal/storage/...` to check that Loom initializes an
 empty database, reopens a compatible database and rejects incompatible
 files without modifying them.
-
-## Verify database restores
-
-When changing backup or restore behavior, test with the built executable
-and the SQLite CLI. Use a temporary backup path and a fresh destination
-directory for each case.
-
-| Backup | Expected result |
-| --- | --- |
-| Missing file | Copy fails, no database appears and Loom never starts. |
-| Empty file, invalid bytes or unrelated SQLite database | The command sequence exits nonzero before Loom starts. |
-| Closed Loom database containing a synthetic test row | Loom starts successfully and the restored row matches the original. |
