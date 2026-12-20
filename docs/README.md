@@ -49,7 +49,7 @@ These documents orient readers and direct them to the relevant project resources
 
 | Document | Responsibility | Exclusions |
 | --- | --- | --- |
-| [README](../README.md) | Project purpose, current capabilities, limitations and links | Local setup, API details and configuration instructions |
+| [README](../README.md) | Project purpose, overall release status and links | Local setup, API details and configuration instructions |
 | [Contributing](../CONTRIBUTING.md) | Prerequisites and commands to build and run Loom locally | Workflows and verification procedures covered under [Development](#development) |
 | [Security policy](../SECURITY.md) | How to report suspected vulnerabilities privately | Sensitive details of individual reports |
 | [Agent instructions](../AGENTS.md) | Rules across agent tasks and when to consult other documents | Specialized workflows maintained in [skills](../.agents/skills/) |
