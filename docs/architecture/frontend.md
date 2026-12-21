@@ -1,0 +1,177 @@
+# Frontend architecture
+
+This is the accepted design for the [web interface](../product/web-interface.md).
+It describes how the [browser application](decisions/0013-browser-application.md)
+connects to Loom. See the [technology stack](tech-stack.md#frontend) for
+library choices and [conditional integrations](tech-stack.md#conditional-frontend-choices).
+
+## Application boundary
+
+The browser loads the application and reads and writes registry data
+through the same Go server. Opening a page and submitting a change follow
+different paths.
+
+```text
+Browser                                               Go server
+Direct visit or reload -----------------------------> Embedded UI
+Link or history -> URL module -> loader -+
+                                         +-> API ---> HTTP handlers
+User action -> feature handler ----------+   module        |
+                    |                                    Registry
+               Local draft                              /        \
+                                                  Evaluation    Storage
+```
+
+A direct visit or reload must reach the same selection as an in-app link.
+A loader may refresh metadata at any time. Only an explicit user action
+can submit a change. The browser never evaluates Nomad HCL, resolves the
+dependency graph or calls Nomad directly. The server decides whether an
+operation is permitted and valid when it receives the request.
+
+## Ownership and dependencies
+
+Organize features around Jobs, job inspection and registration. Compose
+them in the application shell. These boundaries apply regardless of the
+directory layout.
+
+| Owner | Responsibility | Boundary |
+| --- | --- | --- |
+| Application shell | Route composition, navigation, appearance and page announcements | Holds no registration draft or source data. |
+| URL module | Build links and recover selections from escaped browser URLs | Supplies raw identifiers to loaders and features. |
+| Route loaders | Read registry metadata and refresh affected views | Never fetch source or initiate writes. |
+| Features | Coordinate user actions, drafts, conflicts and section state | Call application operations through the API module. |
+| Shared controls | Consistent interaction, focus and presentation | Receive values and actions from features. No registry transport. |
+| API module | Translate application operations to HTTP and responses to typed results | Owns wire types, request encoding and error interpretation. No navigation or rendering. |
+
+Features can share controls and URL helpers
+without importing each other's page state. Keep generated types and
+transport imports inside the [API boundary](decisions/0016-browser-api-client.md).
+Use lint restrictions to enforce these boundaries as the shared modules
+become available.
+
+## Navigation and reads
+
+The [route table](../product/web-interface.md#routes-and-history) defines
+the public addresses. Apply [ADR-0014](decisions/0014-browser-identity.md)
+at both ends of a navigation. The URL module parses the escaped pathname.
+The API module takes raw IDs and encodes them for the API independently.
+Never pass a pre-escaped browser segment or a router-decoded parameter
+through as an API identity. Reject malformed escapes before loading data.
+Keep list search local to the browser.
+
+| View | Read plan |
+| --- | --- |
+| Jobs | Discover populated namespaces independently of listing jobs in the active namespace. Filter the list locally. |
+| Overview | Read job metadata, then fetch the exact default version it names. Use that same version for the summary and its links. |
+| Versions | Read job metadata, history and the exact selected version. A default change invalidates badges without changing the route. |
+| Relationships | Take outgoing pins from version metadata. Read all direct incoming references once per job snapshot and filter by required version for the selected view. |
+| Registration review | Look up the evaluated job and list candidates in its namespace. Load version choices for the chosen prerequisite jobs. |
+| Source viewer | Request both original inputs for the selected version only when the user opens the viewer. |
+
+Do not scan other jobs to infer namespaces or reverse references. Reuse
+the job-wide reference result across version changes. Refresh it after
+relevant changes. A failure in a secondary read must leave unrelated
+sections usable.
+
+Associate each result with its request and resource, including namespace
+and version where applicable. Discard superseded responses even if a user
+returns to the same URL. Keep a previous snapshot during refresh only
+for the same resource. When the default changes, replace the summary
+and its links together. Never combine one version's heading with another
+version's relationships.
+
+## Drafts and writes
+
+Keep simple controls in local React state. Use a reducer for transitions
+in a registration draft. Use context sparingly for values shared across
+a subtree. Keep the appearance preference separate from registry state.
+
+The [registration workflow](../product/web-interface.md#register-a-version)
+uses one draft across both steps. Track which revision of the active HCL
+and variables produced the reviewed identity. Edits invalidate that result.
+A late evaluation cannot advance a newer draft. Label and dependency edits
+do not affect evaluation.
+
+1. Evaluate the active inputs. On success, use the returned target for
+   lookup and prerequisite selection. Only a confirmed job-not-found
+   response establishes the new-job state.
+2. Keep the reviewed target and concrete pins separate from refreshed
+   metadata. Submit the original inputs and the target assertion described
+   in [ADR-0015](decisions/0015-registration-review.md). Omit default
+   promotion and the modification index unless the developer explicitly
+   promotes a version of an existing job.
+3. On success, navigate using the identity and version in the response.
+   Refresh metadata to learn the actual default. Another registration
+   may have occurred since the lookup.
+
+For [protected writes](api-conventions.md#concurrent-edits), capture the
+index with the facts the user reviewed. A background refresh must never
+silently replace that index in a pending edit or confirmation. On conflict,
+refresh the relevant facts and return control to the user. On success,
+refresh affected metadata, history and relationships. After removal,
+also refresh the job list and namespace choices.
+
+Distinguish confirmed rejection from an unknown write outcome. Losing a
+response does not cancel a server commit. Neither a loader refresh nor
+a transport retry may repeat a write. See [recovery behavior](../product/web-interface.md#registration-recovery).
+
+## API and input handling
+
+The [OpenAPI contract](../../api/openapi.yaml) owns wire formats. Generate
+types from it and keep generated declarations out of version control.
+Map status and stable error codes centrally. Features use structured
+fields to target errors and never extract locations from message text.
+
+The design requires additions to the current contract. These include
+populated namespace discovery, job-wide direct incoming references,
+read-only jobspec evaluation, safe field diagnostics and a reviewed
+identity assertion on registration. Until those operations exist, the
+browser cannot supply equivalent guarantees locally.
+
+Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
+throughout the editor, transport and viewer.
+
+- Retain uploaded UTF-8 bytes separately from the preview. Preserve the
+  original text across encoding and download, including line endings and
+  any byte order mark. Reject invalid UTF-8 instead of replacing bytes.
+- Keep variable input as text. Use lossless parsing and serialization for
+  both evaluation and registration. Read source responses as text before
+  lossless parsing. Ordinary metadata can use native JSON handling.
+- Clear viewer data and revoke download URLs on close or navigation.
+  Keep inputs out of logs, error reports and persistent editor history.
+
+## Components and styling
+
+Follow [ADR-0018](decisions/0018-interface-components.md) for the boundary
+between standard controls and shared Loom behavior.
+
+- Compose one version details component in summary and full modes. Both
+  receive an exact version and its relationships. The containing feature
+  owns version selection, history, mutations and source retrieval.
+- Share the namespace selector, exact version links, confirmation dialog
+  and incoming references table across their consumers. Keep confirmation
+  focus behavior in the dialog and eligibility checks in the feature using server data.
+- Only the shared editor imports CodeMirror. It presents editable inputs,
+  read-only previews and diagnostics. Local syntax feedback cannot certify
+  a jobspec. Keep syntax extensions and editor styling inside this boundary.
+- Define semantic colors, spacing, typography, focus and control defaults
+  in one theme. Restrict feature-level styling to layout using theme values.
+  Put repeated styles in shared controls or the theme. Derive editor colors
+  from the active scheme. Use the same components and state at every width.
+
+## Serving and verification boundaries
+
+Follow [ADR-0017](decisions/0017-embedded-interface.md) for distribution.
+In development the frontend server proxies API calls to Go. The embedded
+server serves HTML only for recognized browser routes on GET and HEAD.
+Revalidate HTML and cache content-hashed assets as immutable. Unknown
+routes and missing assets return 404. Preserve API and health responses
+independently of browser routing. API-only builds expose no UI routes.
+
+Apply the [testing principles](../development/testing-principles.md) at
+the boundary that owns each behavior. Check URL conversion, serialization
+and draft transitions in isolation. Exercise interactions through rendered
+controls. Verify transport against real Go handlers and navigation through
+the assembled executable. For identity-sensitive actions check both the
+displayed selection and the actual target of the request. Keep business
+rule coverage in the server packages.
