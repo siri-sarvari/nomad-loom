@@ -1,4 +1,4 @@
-import { parse, stringify } from "lossless-json";
+import { isLosslessNumber, parse, stringify } from "lossless-json";
 import type { components, operations, paths } from "./schema";
 
 type Schema = components["schemas"];
@@ -124,19 +124,28 @@ export const getVersion = (target: Exact) =>
 export async function getSource(target: Exact) {
   const url = resource("/v1/jobs/{job_id}/versions/{version}/source", target);
   const source = await request<Schema["Source"]>(url, "GET", undefined, parse);
+  if (
+    typeof source.jobspec !== "string" ||
+    !source.jobspec ||
+    !isVariablesObject(source.variables)
+  )
+    throw failure(false, 200);
   return { jobspec: source.jobspec, variables: stringify(source.variables)! };
+}
+
+function isVariablesObject(value: unknown): value is Schema["Variables"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !isLosslessNumber(value)
+  );
 }
 
 function variablesObject(text: string) {
   try {
     const value = parse(text);
-    if (
-      value &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      text.trimStart().startsWith("{")
-    )
-      return value as Schema["Variables"];
+    if (isVariablesObject(value)) return value;
   } catch {
     // Parser diagnostics may contain developer inputs.
   }
@@ -157,7 +166,9 @@ export async function registerJob({ variables, ...fields }: Registration) {
   if (
     typeof result.job_id !== "string" ||
     !result.job_id ||
-    !result.namespace ||
+    /^\.{1,3}$/.test(result.job_id) ||
+    typeof result.namespace !== "string" ||
+    !/^[a-zA-Z0-9-]{1,128}$/.test(result.namespace) ||
     !Number.isSafeInteger(result.version) ||
     result.version < 1
   )

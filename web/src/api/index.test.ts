@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { registerJob } from "./index";
+import { getSource, registerJob } from "./index";
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -45,3 +45,29 @@ it.each(["1", "[]", '{"secret": invalid}'])(
     expect(send).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  {},
+  { jobspec: "job", variables: 1 },
+  { jobspec: "job", variables: [] },
+])("rejects malformed source responses", async (body) => {
+  vi.stubGlobal("fetch", async () => Response.json(body));
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 1 }),
+  ).rejects.toMatchObject({ status: 200, outcome: "failed" });
+});
+
+it("treats an invalid returned identity as an unknown outcome", async () => {
+  const send = vi.fn(async () =>
+    Response.json(
+      { namespace: 42, job_id: "catalog", version: 1 },
+      { status: 201 },
+    ),
+  );
+  vi.stubGlobal("fetch", send);
+  await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+    status: 201,
+    outcome: "unknown",
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+});
