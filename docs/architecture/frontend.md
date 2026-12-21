@@ -108,12 +108,14 @@ do not affect evaluation.
    Refresh metadata to learn the actual default. Another registration
    may have occurred since the lookup.
 
-For [protected writes](api-conventions.md#concurrent-edits) that depend on
-multiple reads, acquire the job modification index before loading the
-information presented for review. Retain that index throughout the edit
-or confirmation. Never pair an older label or other cached detail with a
-newer index. If the index becomes stale, reload in the same order and
-require fresh review before retrying.
+For all [protected writes](api-conventions.md#concurrent-edits), retain
+the modification index associated with the information the user reviewed.
+Background refreshes must never silently replace that index.
+
+When multiple reads are required, acquire the modification index before
+loading the information presented for review. Never pair older cached
+details with a newer index. If the index becomes stale, reload in the
+same order and require fresh review before retrying.
 
 After success, refresh affected metadata, history and relationships.
 After removal, also refresh the job list and namespace choices.
