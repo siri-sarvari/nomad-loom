@@ -5,6 +5,15 @@ These boundaries guide implementation without prescribing a package layout.
 
 - **Separate operations from transport.** A handler translates requests
   and responses. Registration rules must be testable without an HTTP server.
+- **Keep business rules on the server.** All clients use the same
+  [HTTP contract](../../api/openapi.yaml). The [browser](frontend.md#application-boundary)
+  owns presentation and draft state. The server enforces permissions
+  and validates each change independently of earlier client checks.
+- **Separate reads from writes.** Navigation, inspection
+  and refresh must never change registered definitions, start or stop
+  workloads, or replay a write whose outcome is uncertain. See
+  [runtime authority](decisions/0001-nomad-runtime-authority.md) and
+  [client handling of writes](frontend.md#drafts-and-writes).
 - **Keep storage replaceable.** Define small interfaces where callers
   need them. Select the adapter from configuration at startup. Keep
   queries, schema management, driver types and backend errors inside

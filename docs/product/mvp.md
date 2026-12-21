@@ -92,10 +92,23 @@ remain available for the next start.
 
 ### Web interface
 
-Operators can search the job list and filter by namespace and runtime
-status. For each job, show its prerequisites and the jobs that depend
-on it. Operators can select several jobs for one Start or Stop request
-and see live progress updates for each job without refreshing the page.
+The [web interface specification](web-interface.md) defines the screens
+and interactions for these release requirements.
+
+- Developers can [review the evaluated target](web-interface.md#register-a-version)
+  before registering a version, correct rejected inputs and
+  [manage registered definitions](web-interface.md#manage-registered-definitions)
+  from the browser.
+- Users can search jobs by ID, filter by namespace and runtime status,
+  and [inspect exact versions](web-interface.md#inspect-a-job). Show
+  direct dependencies in both directions for each version, including
+  historical versions. Distinguish selection from the default and
+  identify the running version when known.
+- Operators can select several jobs for one Start or Stop request and
+  see live progress for each job without refreshing the page.
+- Support all workflows on desktop, tablet and mobile in light and dark
+  modes. Follow the [accessibility and interaction requirements](web-interface.md#interaction-across-screens)
+  with WCAG 2.2 Level AA as the design target.
 
 ## Operational constraints
 
@@ -250,7 +263,7 @@ each phase as it lands.
 | --- | --- |
 | 1. Project foundation and architecture | A contributor can run the service and verify its configuration and storage connection. |
 | 2. Job registry and version management | A developer can register and retrieve durable versions through the API. |
-| 3. Initial web interface | A developer can register a job in the browser and inspect its versions. |
+| 3. Initial web interface | A developer can manage the registry and inspect exact dependencies in the browser without a Nomad connection. |
 | 4. Nomad integration and lifecycle | An operator can start, stop, and inspect a single service from the browser and API. |
 | 5. Authentication and authorization | Two users can exercise distinct permissions through both interfaces. |
 | 6. Dependency orchestration | An operator can run the ten-job workflow and identify blocked work. |
@@ -291,7 +304,11 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
 - **Discovery.** Search for a registered job, filter by namespace and
   runtime status and inspect its versions. Verify that both Worker and
   Catalog API list Database as a prerequisite and Database lists both
-  as dependents.
+  as dependents. Make a second Database version the default and follow
+  an existing prerequisite link. It must still open the version the consumer requires.
+- **Browser access.** Complete registration and version inspection by
+  keyboard. Verify that controls, errors and status remain accessible
+  on narrow screens and in both color schemes.
 - **Coordinated operation.** Select Web and Reports together. Bring up
   all ten jobs without manual sequencing. Watch per-job progress update
   live. Verify the database starts once and each dependent waits for
