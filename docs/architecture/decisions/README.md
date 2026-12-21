@@ -18,8 +18,10 @@ a specific decision.
 | Concurrent registry edits | [0010 — Job modification index](0010-job-modification-index.md) |
 | HTTP schema and verification | [0011 — OpenAPI contract](0011-openapi-contract.md) |
 | Development database compatibility | [0012 — Pre-MVP SQLite schema](0012-pre-mvp-schema.md) |
-| Browser application and component boundaries | [0013 — React application](0013-browser-application.md) |
+| Rendering and state ownership | [0013 — React application](0013-browser-application.md) |
 | Navigation and exact version links | [0014 — Browser identity](0014-browser-identity.md) |
 | Evaluation and registration safeguards | [0015 — Registration review](0015-registration-review.md) |
-| Generated types and numeric precision | [0016 — Browser API client](0016-browser-api-client.md) |
+| Generated types and transport ownership | [0016 — Browser API client](0016-browser-api-client.md) |
 | Frontend distribution and independent Go builds | [0017 — Embedded interface](0017-embedded-interface.md) |
+| Shared controls, styling and editor ownership | [0018 — Interface components](0018-interface-components.md) |
+| Sensitive drafts and source fidelity | [0019 — Browser inputs](0019-browser-inputs.md) |

@@ -6,54 +6,39 @@ Accepted. React Router adoption depends on verifying identity preservation.
 
 ## Context
 
-A link to a prerequisite must keep opening the pinned version after a
-default change. A job ID can contain a slash or literal escape text.
-Decoding twice can direct an edit or removal to a different job.
+A copied prerequisite link must survive a default change. A job ID can
+contain a slash or literal escape text. If routing collapses two such
+IDs, a developer can inspect one job and inadvertently remove another.
 
 ## Decision
 
-Open Jobs in the default namespace when no namespace is supplied. Keep one
-namespace in the URL and preserve the optional job search across navigation.
-Use ordinary links so copied addresses and browser history retain selection.
+Make the URL authoritative for the selected namespace, job and optional
+exact version. An unversioned job link follows the current default.
+An exact link stays pinned even if that version becomes unavailable.
 
-| Example | Meaning |
-| --- | --- |
-| `/ui/jobs?namespace=dev&q=cat` | Filtered list |
-| `/ui/jobs/catalog?namespace=dev` | Overview of the current default |
-| `/ui/jobs/catalog/versions/2?namespace=dev` | Version 2, even if the default changes |
-| `/ui/register` | Registration outside the job ID space |
-
-A missing exact version is an error. Never substitute the default. Keep
-the list search parameter out of API requests.
-
-One URL module builds links from raw IDs and reads the escaped pathname.
-Split before decoding each segment once. Encode each raw ID once when
-constructing a browser or API path. Do not use router-decoded parameters
-as job identities. Reject malformed escapes before issuing a job request.
+Give one browser routing module responsibility for translating between
+escaped paths and raw IDs. Apply the [API segment rules](../api-conventions.md#resources)
+to browser links as well. Derive identity from the escaped path before
+router transformations can erase distinctions.
 
 ## Alternatives considered
 
-Keeping selection in component state loses it on reload. Using a router's
-decoded parameters directly is convenient but can collapse distinct IDs
-when the router treats encoded slashes specially.
+Selection held only in memory disappears on reload. Using decoded router
+parameters directly is simpler, but a second decoding pass can make
+the literal ID `a%2Fversions` indistinguishable from `a/versions`.
 
 ## Consequences
 
-The browser, Go server and API client must agree on segment boundaries.
-For example, `a/versions` becomes `a%2Fversions` and literal `a%2Fversions`
-becomes `a%252Fversions`. Neither denotes the versions collection for `a`.
-
-Require integration tests in development and embedded builds for links,
-direct entry, reload and history traversal. Verify the displayed identity
-and actual read and write targets, including literal percent signs, query
-and fragment delimiters, Unicode and dotted IDs. Keep the existing exclusion
-of whole-segment `.` and `..`.
+The browser, embedded server and API client must preserve the same
+identity through navigation, reads and writes. This constrains router
+selection and upgrades even when the displayed address looks correct.
 
 ## Conditions for reconsideration
 
-Replace React Router if the pinned version cannot preserve distinct
-identities through navigation. Keep the identity guarantee on upgrades.
+Replace the router if it cannot preserve distinct identities. Revisit
+the URL representation if the registry's identity model changes.
 
 ## References
 
-[Job identity](0002-job-identity.md) and [HTTP conventions](../api-conventions.md)
+[Job identity](0002-job-identity.md) and
+[immutable versions](0003-immutable-job-versions.md)
