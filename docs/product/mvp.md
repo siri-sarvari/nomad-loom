@@ -121,7 +121,7 @@ and interactions for these release requirements.
   registered even after Nomad removes its runtime record.
 - Treat Nomad as authoritative for runtime state. Refreshing status
   must leave workloads and registered definitions untouched.
-- Preserve the [storage boundary](../architecture/tech-stack.md#interfaces)
+- Preserve the [storage boundary](../architecture/decisions/0007-replaceable-storage.md)
   so a future deployment can use highly available storage. The MVP
   requires one durable backend, [SQLite](../architecture/decisions/0008-sqlite-initial-backend.md).
 
