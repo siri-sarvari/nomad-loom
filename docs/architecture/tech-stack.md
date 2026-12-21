@@ -11,7 +11,7 @@ Linked decision records explain the choices and trade-offs.
 | Technology | Role and scope |
 | --- | --- |
 | [Go](decisions/0006-go-backend.md) | Server and operation coordination in a [modular monolith](decisions/0005-modular-monolith.md) with one active server. |
-| HCL v2 | [Server configuration](../../nomad-loom.hcl.example) in a single file, separate from job definitions. Environment overrides, merging and live reload are deferred. |
+| Nomad's HCL v2 variant | Shared by jobspec evaluation and [server configuration](../../nomad-loom.hcl.example). Configuration uses one file separate from job definitions. Environment overrides, merging and live reload are deferred. |
 | `log/slog` | Structured diagnostics on stderr. Exclude credentials, sensitive configuration and job inputs. The deployment environment handles collection and rotation. Tracing and audit logging are deferred. |
 
 ### Interfaces
@@ -20,7 +20,7 @@ Linked decision records explain the choices and trade-offs.
 | --- | --- |
 | Go `net/http` | Serve the registry API, health endpoints and embedded web interface. Native TLS is deferred. |
 | [OpenAPI](../../api/openapi.yaml) | Shared registry contract for [handwritten Go handlers](decisions/0011-openapi-contract.md) and [generated browser types](decisions/0016-browser-api-client.md). See the [HTTP conventions](api-conventions.md). |
-| Nomad `jobspec2` | [Local evaluation](decisions/0009-jobspec-evaluation.md) of native HCL and separate JSON variables for [registration review](decisions/0015-registration-review.md), registration and submission. Nomad owns runtime validation and placement. |
+| Nomad `jobspec2` | [Local evaluation](decisions/0009-jobspec-evaluation.md) of native HCL and separate JSON variables for [registration review](decisions/0015-registration-review.md), registration and submission. |
 | [SQLite](decisions/0008-sqlite-initial-backend.md) | Initial [registry backend](decisions/0007-replaceable-storage.md). Migration between backends remains undecided. See [concurrent edits](decisions/0010-job-modification-index.md) and [schema compatibility](decisions/0012-pre-mvp-schema.md). |
 | Go `database/sql` and `modernc.org/sqlite` | SQL access within the SQLite adapter without requiring cgo. |
 

@@ -103,6 +103,11 @@ registering a version. Each prerequisite identifies an exact, previously
 registered version of another job in the same namespace. A job may stand
 alone. These references form a directed acyclic graph.
 
+Every prerequisite version must still exist when registration commits.
+If registration and removal of a prerequisite race, only one can succeed.
+If removal succeeds first, registration fails because the version is
+missing. If registration succeeds first, the new reference blocks removal.
+
 Loom rejects any path back to the registering job, even through an older
 version. Multiple paths may require the same prerequisite version. If
 they require different versions of one job, registration fails and

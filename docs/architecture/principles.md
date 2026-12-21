@@ -12,6 +12,16 @@ These boundaries guide implementation without prescribing a package layout.
   unchanged. See the [storage guarantees](decisions/0007-replaceable-storage.md).
 - **Isolate Nomad integration.** Keep client calls and client-specific
   types behind a boundary so tests can simulate Nomad responses locally.
+  Loom checks jobspec structure locally without importing Nomad's agent.
+  Nomad remains responsible for full validation, driver support and placement.
+- **Keep coordination separate from storage.** Replicated storage alone
+  cannot prevent conflicting requests to Nomad. Before supporting multiple
+  active servers, define how workers acquire ownership of operations,
+  respond to loss of ownership and reconcile uncertain outcomes with Nomad.
+- **Give logs enough context to trace an operation.** Include relevant
+  component, namespace, job, version and operation identifiers in structured
+  logs. Keep routine entries concise and reserve verbose diagnostics for
+  `DEBUG`.
 - **Make dependencies explicit.** Pass dependencies to components at
   construction time. Avoid mutable globals and hidden initialization.
 

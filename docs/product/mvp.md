@@ -123,6 +123,7 @@ the last recoverable backup may be lost. Automatic failover is deferred.
 
 Validate configuration, initialize logging and open or initialize compatible
 storage before starting components and accepting requests.
+Reject unsupported deployment configurations at startup.
 On a required startup failure, explain the error and exit with nonzero status.
 
 A Nomad outage must leave startup and independent registry operations
