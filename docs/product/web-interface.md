@@ -1,0 +1,314 @@
+# Web interface
+
+This specification describes the intended [MVP interface](mvp.md#web-interface).
+The initial registry interface is for development. It works without a
+Nomad connection and offers no workload actions, runtime indicators or
+access control guarantees. Sections marked **At MVP** describe the
+completed experience. See [frontend architecture](../architecture/frontend.md)
+for component responsibilities and data flow.
+
+## Jobs
+
+Open Jobs even on a new installation. Keep registration within reach of
+the namespace selector and search. The examples below use fictional data.
+
+```text
+Jobs                                                Register job
+
+Namespace [ development v ]     Search jobs [ cat       ]  Clear
+
+Job ID                         Default version         Versions
+catalog-api                    v2                      3
+catalog-worker                 v1                      1
+```
+
+- Show one namespace at a time. Honor an explicit namespace in the URL.
+  Otherwise open `default`, even when empty. Always list it first, once,
+  then list other populated namespaces alphabetically.
+- Support keyboard search and exact manual namespace entry. If discovery
+  fails, keep manual entry available and offer Retry.
+- List job IDs alphabetically as links. Filter by case-insensitive
+  substring as the user types. Preserve the search across namespace
+  changes. Clearing it restores the list in the current namespace.
+
+| What is known | What to offer |
+| --- | --- |
+| The registry is empty | Register the first job. |
+| Selected namespace is empty, other namespaces contain jobs or are unknown | Choose another namespace or register a job. |
+| Jobs exist but none match | Clear filters while keeping the namespace. |
+| The list failed to load | Retry the list request. Keep the current filters. |
+
+**At MVP**, add runtime status filtering, multi-selection and Start and
+Stop actions for the selection. Clearing filters resets search and status.
+Apply [authorization](mvp.md#authorization) to available actions.
+
+## Routes and history
+
+| Address | Selection |
+| --- | --- |
+| `/ui/jobs?namespace=dev&q=cat` | Jobs in `dev` matching `cat` |
+| `/ui/jobs/catalog-api?namespace=dev` | Overview following the current default |
+| `/ui/jobs/catalog-api/versions/2?namespace=dev` | Versions with v2 selected |
+| `/ui/register` | Register a new job or another version |
+
+Redirect `/` and `/ui` to `/ui/jobs?namespace=default`. A job named
+`register` remains addressable under Jobs. Follow the [exact identity
+rules](../architecture/decisions/0014-browser-identity.md) for all links,
+including IDs with slashes, literal percent escapes, Unicode, `?` or `#`.
+
+Use links that support copying, middle-click and opening a new tab.
+Carry optional search text in `q` through job and version links and back
+to Jobs. Typing or clearing search replaces the current history entry.
+Switching namespaces, opening jobs, changing versions, following pins and
+opening registration add entries. Back, Forward and refresh restore the
+URL selection. A missing version offers a link to the job. A missing job
+offers a return to Jobs.
+
+## Inspect a job
+
+Keep the namespace, job ID and action menu visible on both tabs.
+Overview opens first from Jobs. Its Versions link opens the exact default
+shown on screen. Selecting a version updates the address. Returning via
+browser history restores that selection.
+
+```text
+development / catalog-api                              Actions v
+[Overview]  Versions (3)
+
+Default version   v2   stable   15 Dec 2026         View version
+Depends on                         Required by
+  database v1                        gateway v1
+
+> Incoming references across all versions (2)
+```
+
+Overview summarizes the default. Expand the incoming references section
+to see every direct reference, including those to historical versions.
+Show the consumer job, its version and the version it requires. Link both
+ends. Show totals only once they are known.
+
+```text
+development / catalog-api                              Actions v
+ Overview  [Versions (3)]
+
+History                    Selected version v3
+> v3   18 Dec 2026         Add label             Make default
+  v2   15 Dec 2026
+       stable  Default     Depends on (1)        Required by (0)
+  v1   10 Dec 2026           database v2           None
+
+                           Source may contain unmasked values.
+                           View source
+```
+
+List versions newest first. Show each number and registration date,
+omitting the label line when unset. Mark the selection with a background,
+left border and accessible current-item indication. Show **Default**
+independently of selection. Historical versions remain selectable.
+
+**Depends on** lists the exact versions this version directly requires.
+**Required by** lists exact versions that directly require this one.
+Each list has its own count, empty state and retry. Following either link
+opens that exact version. For example, promoting database v2 leaves a
+consumer pinned to database v1 visible under v1 and in the job-wide list,
+and absent from v2's Required by list.
+
+**At MVP**, show runtime status, health and the identifiable running
+version on Overview. Explain any known discrepancy with the default.
+Show **Running** in history only when the version is identifiable.
+One row can carry both badges. Keep lifecycle actions in the job header.
+
+## Register a version
+
+Use the same two steps for first and later registrations. Both steps
+stay at the registration address. Registration starts no workloads.
+
+### 1. Job definition
+
+```text
+[1 Job definition]     2 Review and register
+
+Jobspec     [Upload file]   Paste HCL
+            Choose a file or drop it here
+
+> Variables (optional JSON object)
+
+Cancel                                  Evaluate and continue
+```
+
+Start in Upload file. Show a read-only preview with Replace and Remove.
+Paste HCL opens a separate editable draft. Both show line numbers. Switching
+modes preserves both drafts and submits only the active one.
+
+Allow typing and pasting variables as a JSON object. Highlight syntax
+and underline invalid JSON with a text explanation. Blank means omitted.
+There is no variables file upload. Preserve numeric values exactly.
+
+**Evaluate and continue** checks the active jobspec and variables
+without registering anything. Prevent duplicate requests while pending.
+On failure, keep the draft, focus a safe error summary and mark the
+affected field and location when known. Expand Variables for related
+errors. For example, a missing required value can be supplied before
+trying again. Never include raw inputs in error messages.
+
+### 2. Review and register
+
+```text
+ 1 Job definition     [2 Review and register]
+
+New job             development / catalog-api        Region east
+Version label       [ stable                                  ]
+[x] Make this version the default                            (i)
+
+Depends on
+Job [ database v ]    Version [ v1 (Default) v ]          Remove
++ Add dependency
+
+Registration does not start workloads.
+Back to edit                                      Register version
+```
+
+Show the evaluated namespace, job ID and region read-only. For an existing
+job show the version count and current default. Never predict the next
+version number. If lookup fails, explain the failure and offer Retry.
+Until the lookup succeeds or confirms absence, keep the default choice
+unavailable.
+
+| Job at review | Make this version the default |
+| --- | --- |
+| New | Checked and disabled. On hover explain “The first version of a job automatically becomes the default.” Offer the same explanation through an adjacent focusable, touch-accessible information control. |
+| Existing | Unchecked and editable. The developer can explicitly request promotion. |
+
+The optional label can change without another evaluation. Start with zero
+dependency rows. A standalone registration can proceed even if dependency
+choices fail to load.
+
+- **Add dependency** adds one removable row. Offer only other registered
+  jobs in the evaluated namespace, alphabetically and searchable by
+  case-insensitive substring. Disable jobs used in other rows with an
+  “Already added” explanation. Re-enable them when released.
+- Enable the version selector after job selection. Preselect the current
+  default as a concrete number and mark it Default. Allow any exact
+  version. A later default change never moves an existing selection.
+- Require every added row to be complete. Focus the first incomplete row
+  and explain how to complete or remove it. Preserve all other rows.
+
+**Back to edit** keeps both steps in memory. Reuse an unchanged evaluation.
+After input changes, evaluate again. Retain the label. Keep pins unless
+a successful evaluation changes the namespace, job ID or region. In that
+case clear the pins and explain why. Warn before discarding modified
+inputs on cancellation or navigation, including reload and close where
+the browser permits. Clear the draft after confirmed discard or success.
+
+**Register version** submits once. On success, open the returned exact
+version and announce the registered version and that no workloads started.
+Show the actual default, which may have changed during review.
+
+### Registration recovery
+
+Keep rejected drafts available for correction. The server applies the
+[reviewed identity check](../architecture/decisions/0015-registration-review.md)
+and [dependency rules](job-model.md#reproducible-definitions-and-dependencies).
+
+| Outcome | User experience |
+| --- | --- |
+| Invalid inputs or request too large | Identify the affected input or configured limit and offer correction. |
+| Evaluation capacity exhausted or confirmed timeout before commit | Explain the rejection and allow a later manual retry. |
+| Evaluated target changed | Require fresh evaluation and review before submission. |
+| Invalid dependency declaration | Show the server’s explanation above Depends on and retain the rows for correction. |
+| Missing prerequisite | Refresh the choices. Keep a confirmed missing pin visible until explicitly replaced or removed. Distinguish a failed lookup from absence. |
+| Conflicting requirements | Show the server’s message as plain text above Depends on and keep the selected dependencies available for correction. |
+| Concurrent edit | Refresh and show previous and current defaults when known. Reset promotion to unchecked for an existing job. Require a fresh choice. If removal is confirmed, show the new-job state. |
+| Lost response, client timeout or internal server error | Stay on review. Warn persistently that another submission could create a duplicate version. Offer **View version history** in a new tab and require confirmation for **Submit again**. The latest version alone cannot establish success. |
+
+## Manage registered definitions
+
+### Change the default or label
+
+Offer **Make default** only for a non-default version. Confirm the
+namespace, job ID, current default and proposed version. Explain the
+effect on future starts. Existing pins and running workloads stay
+unchanged. After success move the badge and refresh Overview while
+keeping the selected version and address.
+
+Use inline **Add label** or **Edit** with Save and Cancel. Reject blank
+or whitespace-only labels. Only **Remove label** clears an existing
+label. Enter saves and Escape cancels. On a concurrent edit preserve the
+draft, show refreshed information and require a new explicit save.
+A stale default change likewise requires fresh confirmation.
+
+### View and download source
+
+Warn that original inputs may contain unmasked sensitive values. Keep
+the namespace, job ID and version visible. **View source** retrieves
+both inputs on demand. A failure leaves version details usable.
+
+Open an inline read-only viewer on Jobspec. Switch locally between
+Jobspec and Variables. **Hide source** closes both, as does leaving the
+selection. Follow the [source fidelity rules](../architecture/decisions/0019-browser-inputs.md).
+
+Download the active input separately. For example, use
+`production_catalog-api_v3.nomad` and
+`production_catalog-api_v3.variables.json`. Escape unsafe filename
+characters and literal percent signs distinctly. Keep comments, Unicode
+and line endings intact. If no separate values were supplied, explain
+this and offer `{}` for download. Defaults declared in HCL stay in the
+jobspec. There is no resolved export.
+
+### Unregister a job
+
+Keep **Unregister job** in the header overflow menu on both tabs,
+separate from workload actions. Check eligibility when opened.
+
+- Show all known blockers together, including incoming links from every
+  version. A historical reference still blocks removal. Offer Retry for
+  failed checks. Never remove consumers or stop workloads automatically.
+- If eligible, name the namespace, job and version count. Warn that
+  removal permanently deletes every registered version and its inputs.
+  Focus Cancel first. Require an explicit **Unregister job** confirmation.
+- In the initial registry interface, warn that Loom cannot check running
+  state and removal does not stop workloads. **At MVP**, show running or
+  unverified runtime state as applicable and enforce [removal eligibility](mvp.md#registry).
+- After a concurrent change, refresh eligibility and require fresh
+  confirmation. If a new reference blocks removal, replace confirmation
+  with the updated blockers.
+
+On success return to Jobs with the search and namespace intact. Announce
+the removed job and namespace. Keep a newly empty namespace selected for
+this view. Omit it from subsequent populated lists unless it is `default`.
+
+## Interaction across screens
+
+- **Feedback.** Use local placeholders for initial reads and subtle
+  progress for refreshes. Keep unaffected controls available. Mark stale
+  data and offer scoped retries. Never present failed reads as empty or
+  safe. Show progress on the active button and prevent duplicate submits.
+  Never replay writes automatically.
+- **Messages.** Keep errors, warnings and uncertain outcomes visible in
+  context. Announce important changes once. Success notices are dismissible
+  and last about five seconds, pausing on hover or focus.
+- **Keyboard.** Provide a skip link, logical tab order and visible focus.
+  Focus the heading after navigation. Preserve focus during filtering and
+  refresh. Allow Tab to leave editors. Trap focus only in modal dialogs,
+  support Escape to cancel and restore focus on close. Make tooltips
+  available on focus and dismissible with Escape. Preserve browser
+  shortcuts. Use no custom global shortcuts.
+- **Appearance.** Offer System, Light and Dark in the header. Start with
+  System and remember the choice across visits and tabs. Only System
+  follows OS changes. Apply the scheme to editors and dialogs too. Use
+  compact neutral surfaces, subtle dividers, one accent for primary
+  actions and selection, and text alongside status colors.
+- **Accessibility.** Target WCAG 2.2 AA. Provide persistent labels,
+  associated errors, accessible names for icon controls and adequate
+  contrast. Respect reduced motion and zoom. Maintain comfortable touch
+  targets and keyboard access to pickers and menus.
+- **Narrow screens.** Preserve all actions. Stack filters and dependency
+  rows, use labeled job lists and move history into an expandable list
+  above version details. Wrap identifiers and scroll code locally. Use
+  compact step indicators and near-full-width dialogs. Keep bulk actions
+  accessible in a sticky bar when available.
+
+**At MVP**, show live progress for each requested job, including blocked
+and uncertain outcomes. Keep operation results separate from current
+runtime state. Follow [failure handling](mvp.md#failure-handling) for
+interrupted operations and links to Nomad.

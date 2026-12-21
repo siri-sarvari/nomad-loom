@@ -60,6 +60,11 @@ definitions. Jobs can be operated independently.
   version selection, and dependency rules.
 - Follow the [architecture principles](docs/architecture/principles.md)
   when implementing or modifying components.
+- Before implementing or modifying the web interface, consult the
+  [web interface specification](docs/product/web-interface.md) for
+  expected behavior and the
+  [frontend architecture](docs/architecture/frontend.md) for component
+  boundaries, data flow and state ownership.
 - Consult the [HTTP API conventions](docs/architecture/api-conventions.md)
   and [OpenAPI contract](api/openapi.yaml) when implementing or consuming
   registry endpoints. Follow the

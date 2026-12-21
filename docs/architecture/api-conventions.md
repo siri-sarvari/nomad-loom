@@ -24,9 +24,11 @@ the HTTP status alone.
 ## Resources
 
 Use plural collection names. Nest versions under their job and identify
-each version by its integer ID. Scope each request to one namespace.
+each version by its integer ID. Scope job operations to one namespace.
+Planned namespace discovery lists populated namespaces across the registry.
 For registration, derive the [job identity](../product/job-model.md#job-identity)
-from the evaluated jobspec. The URL cannot override it.
+from the evaluated jobspec. Neither the URL nor a client assertion can
+override it.
 
 Encode each job ID as a single URL path segment. Split the escaped path
 before decoding each segment once. Otherwise an encoded slash in an ID
@@ -42,14 +44,40 @@ Use JSON for registry request bodies and return resources directly.
 Reject undeclared, empty or repeated query parameters. Reject unknown
 JSON fields outside the caller-supplied variables object.
 
-Report registry errors with the appropriate HTTP status, a stable
-`code` and a human-readable `message`. Validation errors may name the
-affected field but must never echo jobspec content or supplied values.
-
 Keep original jobspecs and variable values out of metadata responses.
 Only the source endpoint returns these inputs. The contract describes
 current access to source. The [MVP registry requirements](../product/mvp.md#registry)
 define the separate permission required for release.
+
+## Evaluation and registration
+
+The [registration review decision](decisions/0015-registration-review.md)
+describes the planned evaluation and identity checks.
+Apply the same input semantics, evaluation limits and target restrictions
+to read-only evaluation and registration. Evaluation has no registry or
+workload side effects. A successful evaluation does not reserve a job,
+version or prerequisite.
+
+An optional reviewed target guards against a change in evaluated identity.
+It is independent of the [modification index](#concurrent-edits), which
+guards against concurrent registry edits. Reject a target mismatch without
+writing, even when the supplied index is current.
+
+## Errors and diagnostics
+
+Report registry errors with the appropriate HTTP status, a stable
+`code` and a human-readable `message`. Clients use the status and code
+for recovery. Never parse message text to identify a field or location.
+
+The planned evaluation and registration diagnostics may identify the
+affected input separately from the message. Include a line and column
+only when they reliably locate the error in the submitted input. Clients
+must handle errors without a location or without a diagnostic. Never
+echo jobspec content, supplied variable values or raw parser output.
+
+Distinguish a confirmed rejection before commit from a request whose
+outcome is unknown. A lost response or client timeout does not establish
+that a write failed. Clients must not automatically repeat such writes.
 
 ## Concurrent edits
 
