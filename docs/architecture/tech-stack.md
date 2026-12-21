@@ -29,6 +29,7 @@ Linked decision records explain the choices and trade-offs.
 | Technology | Role and scope |
 | --- | --- |
 | [React](decisions/0013-browser-application.md) | Render the single-page application and manage local interaction state. |
+| [React Router](decisions/0014-browser-identity.md) | Browser history and navigation. Parse the escaped pathname independently and verify exact identity on upgrades. |
 | TypeScript in strict mode | Type checking for browser components, application logic and tests. |
 | [Material UI](decisions/0018-interface-components.md) and Emotion | Shared controls and centralized styling for light and dark themes. |
 | [CodeMirror 6](decisions/0018-interface-components.md) | Editing and read-only previews through the shared Loom editor. |
@@ -58,7 +59,6 @@ Linked decision records explain the choices and trade-offs.
 
 | Candidate | Intended scope and adoption condition |
 | --- | --- |
-| React Router | Navigation and route data loading, subject to preserving [exact job and version identity](decisions/0014-browser-identity.md). |
 | openapi-fetch | HTTP transport inside the [browser API module](decisions/0016-browser-api-client.md), subject to integration tests with Go handlers for exact paths, lossless inputs and response handling. |
 
 ## Provisional technology choices

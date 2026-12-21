@@ -1,0 +1,53 @@
+import { useId, type ReactNode } from "react";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+} from "@mui/material";
+
+type Props = {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  action: string;
+  pending?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  action,
+  pending,
+  onCancel,
+  onConfirm,
+}: Props) {
+  const label = useId();
+  const description = useId();
+  return (
+    <Dialog
+      open={open}
+      aria-labelledby={label}
+      aria-describedby={description}
+      onClose={onCancel}
+      fullWidth
+      maxWidth="sm"
+      slotProps={{ paper: { sx: { m: 2, width: "calc(100% - 32px)" } } }}
+    >
+      <DialogTitle id={label}>{title}</DialogTitle>
+      <DialogContent id={description}>{children}</DialogContent>
+      <DialogActions>
+        <Button autoFocus onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="contained" loading={pending} onClick={onConfirm}>
+          {action}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

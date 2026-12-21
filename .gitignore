@@ -23,6 +23,7 @@ coverage.html
 coverage/
 node_modules/
 dist/
+/web/src/api/schema.d.ts
 *.tsbuildinfo
 
 # Local SQLite storage and sidecars
