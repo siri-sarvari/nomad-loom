@@ -24,7 +24,8 @@ and report any verification gaps. Return findings to the lead.
 Trace each acceptance criterion and approved constraint through behavior
 and tests. Check component boundaries against the
 [architecture principles](../../../../docs/architecture/principles.md).
-Review Go idioms, scope, maintainability and documentation accuracy.
+Review language and framework conventions applicable to the changed
+components, along with scope, maintainability and documentation accuracy.
 Examine error paths, edge cases, concurrency, reliability, security and
 data integrity.
 
