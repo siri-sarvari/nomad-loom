@@ -18,7 +18,8 @@ Keep original inputs separate from both shared registry metadata and
 editor presentation. Scope drafts to the active registration and fetch
 stored source only on explicit request. Release the viewer's copy when
 it closes or the selection changes. Keep these inputs out of URLs,
-persistent browser storage and shared caches.
+persistent browser storage, shared caches, logs, error reports and
+persistent editor history.
 
 Use the original uploaded HCL and preserve JSON numeric tokens through
 evaluation, registration and export. Derive previews from those inputs

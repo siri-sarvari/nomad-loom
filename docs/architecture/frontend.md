@@ -134,14 +134,12 @@ browser cannot supply equivalent guarantees locally.
 Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
 throughout the editor, transport and viewer.
 
-- Retain uploaded UTF-8 bytes separately from the preview. Preserve the
-  original text across encoding and download, including line endings and
-  any byte order mark. Reject invalid UTF-8 instead of replacing bytes.
+- Reject invalid UTF-8 during upload. Preserve any byte order mark and
+  original line endings when decoding the file.
 - Keep variable input as text. Use lossless parsing and serialization for
   both evaluation and registration. Read source responses as text before
   lossless parsing. Ordinary metadata can use native JSON handling.
-- Clear viewer data and revoke download URLs on close or navigation.
-  Keep inputs out of logs, error reports and persistent editor history.
+- Revoke download URLs on close or navigation.
 
 ## Components and styling
 
