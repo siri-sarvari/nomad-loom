@@ -12,12 +12,17 @@ remain possible without Node or previously compiled frontend assets.
 
 ## Decision
 
-Use Go's `embed` package to include the complete browser application and
-its runtime assets in the production executable. Serve the interface
+Build the React application with Vite. Use Go's `embed` package to include
+the application and all runtime assets in the executable. Serve the interface
 and API from the same origin. Select embedding explicitly at build time
 so the default Go build remains API-only regardless of local assets.
 
 ## Alternatives considered
+
+Webpack can also produce a static bundle, but requires more configuration
+to combine React development, asset handling and a production HTML entry
+point. Vite provides a development server and builds the HTML and assets
+that Go embeds without requiring a JavaScript runtime in production.
 
 A separate static host adds deployment and origin configuration. Loading
 assets from disk requires coordinating file installation with server

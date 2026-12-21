@@ -40,7 +40,7 @@ Linked decision records explain the choices and trade-offs.
 | Technology | Role and scope |
 | --- | --- |
 | Node.js and npm | Frontend development, dependency management, builds and tests. |
-| Vite | Frontend development server and production asset build. |
+| [Vite](decisions/0017-embedded-interface.md) | Frontend development server and production asset build. |
 | [Go `embed`](decisions/0017-embedded-interface.md) | Package the web interface and its runtime assets in the Loom executable while preserving independent Go builds. |
 
 ### Frontend quality tools
