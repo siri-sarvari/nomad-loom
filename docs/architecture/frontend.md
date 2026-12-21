@@ -69,9 +69,13 @@ Keep list search local to the browser.
 | Source viewer | Request both original inputs for the selected version only when the user opens the viewer. |
 
 Do not scan other jobs to infer namespaces or reverse references. Reuse
-the job-wide reference result across version changes. Refresh it after
-relevant changes. A failure in a secondary read must leave unrelated
-sections usable.
+the job-wide reference result across version changes and refresh it
+after relevant writes. When opening
+[Unregister job](../product/web-interface.md#unregister-a-job), refresh
+incoming references even if the job's modification index is unchanged.
+Registering or removing a consumer can change those references without
+changing the prerequisite's index. A failure in a secondary read must
+leave unrelated sections usable.
 
 Associate each result with its request and resource, including namespace
 and version where applicable. Discard superseded responses even if a user
