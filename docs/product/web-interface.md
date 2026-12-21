@@ -217,7 +217,7 @@ and [dependency rules](job-model.md#reproducible-definitions-and-dependencies).
 | Evaluated target changed | Require fresh evaluation and review before submission. |
 | Invalid dependency declaration | Show the server’s explanation above Depends on and retain the rows for correction. |
 | Missing prerequisite | Refresh the choices. Keep a confirmed missing pin visible until explicitly replaced or removed. Distinguish a failed lookup from absence. |
-| Conflicting requirements | Show the reported job and incompatible versions above Depends on. Offer exact links for inspection in new tabs. Do not guess which row caused a transitive conflict. |
+| Conflicting requirements | Show the server’s message as plain text above Depends on and keep the selected dependencies available for correction. |
 | Concurrent edit | Refresh and show previous and current defaults when known. Reset promotion to unchecked for an existing job. Require a fresh choice. If removal is confirmed, show the new-job state. |
 | Lost response, client timeout or internal server error | Stay on review. Warn persistently that another submission could create a duplicate version. Offer **View version history** in a new tab and require confirmation for **Submit again**. The latest version alone cannot establish success. |
 
