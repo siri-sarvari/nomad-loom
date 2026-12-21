@@ -63,7 +63,7 @@ Keep list search local to the browser.
 | --- | --- |
 | Jobs | Discover populated namespaces independently of listing jobs in the active namespace. Filter the list locally. |
 | Overview | Read job metadata, then fetch the exact default version it names. Use that same version for the summary and its links. |
-| Versions | Read job metadata, history and the exact selected version. A default change invalidates badges without changing the route. |
+| Versions | Read job metadata first, then history and the exact selected version. A default change invalidates badges without changing the route. |
 | Relationships | Take outgoing pins from version metadata. Read all direct incoming references once per job snapshot and filter by required version for the selected view. |
 | Registration review | Look up the evaluated job and list candidates in its namespace. Load version choices for the chosen prerequisite jobs. |
 | Source viewer | Request both original inputs for the selected version only when the user opens the viewer. |
@@ -104,12 +104,15 @@ do not affect evaluation.
    Refresh metadata to learn the actual default. Another registration
    may have occurred since the lookup.
 
-For [protected writes](api-conventions.md#concurrent-edits), capture the
-index with the facts the user reviewed. A background refresh must never
-silently replace that index in a pending edit or confirmation. On conflict,
-refresh the relevant facts and return control to the user. On success,
-refresh affected metadata, history and relationships. After removal,
-also refresh the job list and namespace choices.
+For [protected writes](api-conventions.md#concurrent-edits) that depend on
+multiple reads, acquire the job modification index before loading the
+information presented for review. Retain that index throughout the edit
+or confirmation. Never pair an older label or other cached detail with a
+newer index. If the index becomes stale, reload in the same order and
+require fresh review before retrying.
+
+After success, refresh affected metadata, history and relationships.
+After removal, also refresh the job list and namespace choices.
 
 Distinguish confirmed rejection from an unknown write outcome. Losing a
 response does not cancel a server commit. Neither a loader refresh nor
