@@ -158,12 +158,34 @@ func TestSilentDeclarations(t *testing.T) {
 	}
 }
 
+func executableModule(t *testing.T) {
+	t.Helper()
+	fixtureModule(t)
+	write(t, "fixture.go", `package main
+
+func Value() int { return 1 }
+
+func main() {}
+`)
+	write(t, "fixture_test.go", `package main
+
+import "testing"
+
+func TestValue(t *testing.T) {
+	if Value() != 1 {
+		t.Fatal("unexpected value")
+	}
+}
+`)
+}
+
 func profileFixture(t *testing.T) {
 	t.Helper()
-	passingModule(t)
+	executableModule(t)
 	isolateGit(t)
 	trackDocs(t)
 	fakeWeb(t)
+	commitFixture(t)
 }
 
 func TestQuickProfile(t *testing.T) {
@@ -189,6 +211,12 @@ func TestQuickProfile(t *testing.T) {
 						t.Fatal(log.String())
 					}
 				}
+				if strings.Contains(log.String(), "RUN go build\n") || strings.Contains(log.String(), "RUN npm ci\n") || strings.Contains(log.String(), "RUN npm run build\n") {
+					t.Errorf("quick verification built the executable: %s", log.String())
+				}
+				if _, err := os.Stat(filepath.Join("web", "dist")); !os.IsNotExist(err) {
+					t.Errorf("quick web verification bundled assets: %v", err)
+				}
 			} else if !strings.HasSuffix(log.String(), "FAIL verify quick\n") {
 				t.Fatal(log.String())
 			}
@@ -201,10 +229,23 @@ func TestHelp(t *testing.T) {
 	if err := run(t.Context(), []string{"--help"}, io.Discard, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify docs", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
+	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify docs", "build", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
 		if !strings.Contains(out.String(), cmd) {
 			t.Errorf("missing %s in %s", cmd, out.String())
 		}
+	}
+}
+
+func TestDoctorRequiresCommit(t *testing.T) {
+	passingModule(t)
+	isolateGit(t)
+	trackDocs(t)
+	fakeWeb(t)
+	t.Setenv("CGO_ENABLED", "0")
+	var log strings.Builder
+	err := run(t.Context(), []string{"doctor"}, &log, io.Discard)
+	if err == nil || !strings.Contains(log.String(), "FAIL doctor build\n") || !strings.Contains(log.String(), "PASS doctor docs\n") || !strings.Contains(err.Error(), "Git checkout with a commit") {
+		t.Fatalf("%v\n%s", err, log.String())
 	}
 }
 
@@ -219,7 +260,7 @@ func TestDoctorBlockedTemp(t *testing.T) {
 	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil {
 		t.Fatal(log.String())
 	}
-	for _, want := range []string{"temporary directory", "FAIL doctor go", "FAIL doctor web", "PASS doctor docs", "FAIL doctor\n"} {
+	for _, want := range []string{"temporary directory", "FAIL doctor go", "FAIL doctor web", "PASS doctor docs", "FAIL doctor build", "FAIL doctor\n"} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("missing %q in %s", want, log.String())
 		}
