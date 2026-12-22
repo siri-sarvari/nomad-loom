@@ -7,6 +7,7 @@ require (
 	github.com/hashicorp/hcl/v2 v2.20.2-nomad-1
 	github.com/hashicorp/nomad/api v0.0.0-20260814142628-f3fe893c53d2
 	github.com/hashicorp/nomad/jobspec2 v0.0.0-20261203142733-d7d6b9c28442
+	github.com/yuin/goldmark v1.8.7
 	github.com/zclconf/go-cty v1.19.0
 	modernc.org/sqlite v1.64.0
 )

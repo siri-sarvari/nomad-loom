@@ -19,10 +19,12 @@ sandbox permissions first. A blocked cache write can resemble a build error.
 
 ```sh
 go run ./tools/loomdev doctor
+go run ./tools/loomdev verify docs
 go run ./tools/loomdev verify quick
 go run ./tools/loomdev verify all
 ```
 
+- **Docs** runs the standalone [documentation checks](#check-documentation).
 - **Quick** checks formatting, compilation, vet and ordinary module tests
   before committing. Format any listed files and retry.
 - **Coverage** runs fresh module tests with cross-package instrumentation
@@ -60,6 +62,33 @@ temporary output, including coverage profiles, on completion or cancellation.
 Keep integration tests in the module suite. Test the
 [storage guarantees](../architecture/decisions/0007-replaceable-storage.md)
 against each adapter as operations are introduced.
+
+## Check documentation
+
+Run `go run ./tools/loomdev verify docs` from the repository root with Git
+available. After module download this read-only check runs offline. It runs
+separately from quick, all and CI.
+
+Git lists tracked `.md` and `.markdown` files, including skills and templates.
+The check reads their working-tree contents, so stage new files for discovery.
+Relative Markdown links and images must match tracked files or directories
+with exact case. Paths outside the checkout and symlinks are unsupported.
+Markdown fragments use GitHub-style heading IDs. Other targets only need
+to exist. Goldmark parses Markdown with tables and strikethrough. Raw HTML
+links, custom anchors and exact rendering parity with GitHub are outside
+scope.
+
+The first column of tables in the [Document Map](../README.md#document-map)
+must cover root and `docs/` Markdown files and the agent skills directory.
+Templates and test fixtures need no rows. The
+[ADR index](../architecture/decisions/README.md) represents individual
+decisions. Link each decision once in its table and match the four-digit
+number in the filename, first level-one heading (`ADR-0001`) and link label
+(`0001`). Numbers may have gaps.
+
+Fix reported paths, headings or index entries and rerun the command.
+Review external links, writing quality, duplication and whether each link
+leads to the intended explanation separately.
 
 ## Check configuration and server lifecycle
 

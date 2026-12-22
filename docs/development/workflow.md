@@ -63,8 +63,9 @@ when prerequisites or build and run commands change.
 
 Use the [pull request template](../../.github/pull_request_template.md)
 to describe the problem, what changed, and how you verified the result.
-Call out any checks you could not run. For documentation changes, check
-links and examples.
+Call out any checks you could not run. For documentation changes, follow the
+[documentation verification procedure](verification.md#check-documentation)
+and review examples manually.
 
 Maintainers squash merge pull requests. Use the same Conventional Commits
 format for the final commit so each change is clear in the history of `main`.
