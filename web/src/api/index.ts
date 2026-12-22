@@ -1,0 +1,244 @@
+import { isLosslessNumber, parse, stringify } from "lossless-json";
+import { writes, writeOutcome, type WriteOperation } from "./writeOutcomes";
+import type { components, operations, paths } from "./schema";
+
+type Schema = components["schemas"];
+type ResponseBody<T> = T extends { content: { "application/json": infer Body } }
+  ? Body
+  : void;
+type Read<Path extends keyof paths> = paths[Path] extends {
+  get: { responses: { 200: infer R } };
+}
+  ? ResponseBody<R>
+  : never;
+type Target = { namespace: string; id: string };
+type Exact = Target & { version: number };
+type Registration = Omit<Schema["Registration"], "variables"> & {
+  variables?: string;
+};
+
+export class RegistryError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly outcome: "failed" | "rejected" | "unknown",
+  ) {
+    super(message);
+  }
+}
+
+type Operation = "GET" | WriteOperation;
+
+function failure(operation: Operation, status = 0, error?: Schema["Error"]) {
+  const outcome =
+    operation === "GET"
+      ? "failed"
+      : writeOutcome(operation, status, error?.code);
+  return new RegistryError(
+    status,
+    error?.code ?? "invalid_response",
+    outcome === "unknown"
+      ? "The change may have succeeded. Check the registry before trying again."
+      : (error?.message ?? "Registry request failed."),
+    outcome,
+  );
+}
+
+async function readUtf8(response: Response) {
+  return new TextDecoder("utf-8", { fatal: true }).decode(
+    await response.arrayBuffer(),
+  );
+}
+
+async function request<T>(
+  url: string,
+  operation: Operation,
+  body?: string,
+  decode: (response: Response) => Promise<unknown> = (response) =>
+    response.json(),
+): Promise<T> {
+  const method = operation === "GET" ? "GET" : writes[operation].method;
+  let status = 0;
+  try {
+    const response = await fetch(url, {
+      method,
+      body,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      cache: "no-store",
+      redirect: "error",
+    });
+    status = response.status;
+    if (!response.ok) {
+      const mediaType = response.headers
+        .get("content-type")
+        ?.split(";", 1)[0]
+        .trim()
+        .toLowerCase();
+      if (mediaType !== "application/json") throw failure(operation, status);
+      const error = JSON.parse(await readUtf8(response));
+      if (
+        typeof error?.code === "string" &&
+        typeof error.message === "string" &&
+        error.message.length > 0 &&
+        Object.keys(error).length === 2
+      )
+        throw failure(operation, status, error);
+      throw failure(operation, status);
+    }
+    const expected = method === "GET" ? 200 : method === "POST" ? 201 : 204;
+    if (status !== expected) throw failure(operation, status);
+    if (status === 204) return undefined as T;
+    const value = await decode(response);
+    if (!value || typeof value !== "object") throw failure(operation, status);
+    return value as T;
+  } catch (error) {
+    if (error instanceof RegistryError) throw error;
+    throw failure(operation, status);
+  }
+}
+
+const jobs = "/v1/jobs";
+function resource(
+  path: keyof paths,
+  target: Target & { version?: number },
+  index?: number,
+) {
+  const { id, namespace, version } = target;
+  if (!id || /^\.{1,3}$/.test(id)) throw new Error("Invalid job ID");
+  if (
+    path.includes("{version}") &&
+    (!Number.isSafeInteger(version) || !version || version < 1)
+  )
+    throw new Error("Invalid version");
+  const query = new URLSearchParams({ namespace });
+  if (index !== undefined) query.set("modify_index", String(index));
+  return (
+    path
+      .replace("{job_id}", encodeURIComponent(id))
+      .replace("{version}", String(version)) +
+    "?" +
+    query
+  );
+}
+function get<P extends keyof paths>(path: P, target: Target) {
+  return request<Read<P>>(resource(path, target), "GET");
+}
+export async function listJobs(namespace: string) {
+  const result = await request<Read<typeof jobs>>(
+    jobs + "?" + new URLSearchParams({ namespace }),
+    "GET",
+  );
+  if (
+    !Array.isArray(result) ||
+    result.some((job) => job?.namespace !== namespace)
+  )
+    throw failure("GET", 200);
+  return result;
+}
+
+export async function getJob(target: Target) {
+  const { namespace, id } = target;
+  const job = await get("/v1/jobs/{job_id}", target);
+  if (job.namespace !== namespace || job.job_id !== id)
+    throw failure("GET", 200);
+  return job;
+}
+
+export async function listVersions(target: Target) {
+  const versions = await get("/v1/jobs/{job_id}/versions", target);
+  if (!Array.isArray(versions)) throw failure("GET", 200);
+  return versions;
+}
+
+export async function getVersion(target: Exact) {
+  const { namespace, id, version } = target;
+  const detail = await get("/v1/jobs/{job_id}/versions/{version}", target);
+  if (
+    detail.namespace !== namespace ||
+    detail.job_id !== id ||
+    detail.version !== version
+  )
+    throw failure("GET", 200);
+  return detail;
+}
+
+export async function getSource(target: Exact) {
+  const url = resource("/v1/jobs/{job_id}/versions/{version}/source", target);
+  const source = await request<Schema["Source"]>(
+    url,
+    "GET",
+    undefined,
+    async (response) => parse(await readUtf8(response)),
+  );
+  if (
+    typeof source.jobspec !== "string" ||
+    !source.jobspec ||
+    !isVariablesObject(source.variables)
+  )
+    throw failure("GET", 200);
+  return { jobspec: source.jobspec, variables: stringify(source.variables)! };
+}
+
+function isVariablesObject(value: unknown): value is Schema["Variables"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !isLosslessNumber(value)
+  );
+}
+
+function variablesObject(text: string) {
+  try {
+    const value = parse(text);
+    if (isVariablesObject(value)) return value;
+  } catch {
+    // Parser diagnostics may contain developer inputs.
+  }
+  throw new RegistryError(
+    0,
+    "invalid_variables",
+    "Enter a JSON object.",
+    "rejected",
+  );
+}
+
+export async function registerJob({ variables, ...fields }: Registration) {
+  const payload: Schema["Registration"] = { ...fields };
+  if (variables?.trim()) payload.variables = variablesObject(variables);
+  const result = await request<
+    ResponseBody<operations["registerJob"]["responses"][201]>
+  >(jobs, "registerJob", stringify(payload));
+  if (
+    typeof result.job_id !== "string" ||
+    !result.job_id ||
+    /^\.{1,3}$/.test(result.job_id) ||
+    typeof result.namespace !== "string" ||
+    !/^[a-zA-Z0-9-]{1,128}$/.test(result.namespace) ||
+    !Number.isSafeInteger(result.version) ||
+    result.version < 1
+  )
+    throw failure("registerJob", 201);
+  return result;
+}
+export function setDefault(target: Target, update: Schema["DefaultUpdate"]) {
+  return request<void>(
+    resource("/v1/jobs/{job_id}/default", target),
+    "setDefaultVersion",
+    JSON.stringify(update),
+  );
+}
+export function setLabel(target: Exact, update: Schema["LabelUpdate"]) {
+  return request<void>(
+    resource("/v1/jobs/{job_id}/versions/{version}/label", target),
+    "setVersionLabel",
+    JSON.stringify(update),
+  );
+}
+export function unregisterJob(target: Target, index: number) {
+  return request<void>(
+    resource("/v1/jobs/{job_id}", target, index),
+    "unregisterJob",
+  );
+}

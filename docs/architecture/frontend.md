@@ -59,6 +59,12 @@ Never pass a pre-escaped browser segment or a router-decoded parameter
 through as an API identity. Reject malformed escapes before loading data.
 Keep list search local to the browser.
 
+Before returning job or version details, the API module checks the
+response against the requested namespace, raw job ID and, for version
+details, exact version. Collection reads require arrays. Every job in
+a job list must belong to the requested namespace. Treat a mismatch
+as a failed read and discard the whole response.
+
 | View | Read plan |
 | --- | --- |
 | Jobs | Discover populated namespaces independently of listing jobs in the active namespace. Filter the list locally. |
@@ -128,8 +134,16 @@ a transport retry may repeat a write. See [recovery behavior](../product/web-int
 
 The [OpenAPI contract](../../api/openapi.yaml) owns wire formats. Generate
 types from it and keep generated declarations out of version control.
-Map status and stable error codes centrally. Features use structured
-fields to target errors and never extract locations from message text.
+The API module classifies each operation as a read or a write. For each
+write, it maps every documented error status and code to a recovery
+outcome. Generated types check that the mapping stays complete as the
+contract changes.
+
+After dispatch, report rejection only when a valid registry error matches
+the operation, status and code and guarantees that no change committed.
+Treat malformed, unexpected or ambiguous responses as unknown. Features
+use the outcome to guide recovery and structured fields to target errors.
+They never extract locations from message text.
 
 The design requires additions to the current contract. These include
 populated namespace discovery, job-wide direct incoming references,
@@ -141,7 +155,9 @@ Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
 throughout the editor, transport and viewer.
 
 - Reject invalid UTF-8 during upload. Preserve any byte order mark and
-  original line endings when decoding the file.
+  original line endings when decoding the file. On retrieval, fail the
+  source read if the response contains invalid UTF-8. Replacing malformed
+  bytes would silently change the original inputs.
 - Keep variable input as text. Use lossless parsing and serialization for
   both evaluation and registration. Read source responses as text before
   lossless parsing. Ordinary metadata can use native JSON handling.

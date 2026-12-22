@@ -1,0 +1,209 @@
+import { afterEach, it, expect, vi } from "vitest";
+import {
+  getJob,
+  getSource,
+  getVersion,
+  listJobs,
+  listVersions,
+  registerJob,
+  setDefault,
+  setLabel,
+  unregisterJob,
+} from "./index";
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  [400, "invalid_jobspec", "rejected"],
+  [400, "dependency_conflict", "unknown"],
+  [404, "job_not_found", "unknown"],
+  [409, "dependency_conflict", "rejected"],
+  [409, "job_referenced", "unknown"],
+  [409, "constructor", "unknown"],
+  [413, "request_too_large", "rejected"],
+  [415, "unsupported_media_type", "rejected"],
+  [503, "unrecognized", "unknown"],
+  [503, "registration_timeout", "rejected"],
+  [503, "evaluation_busy", "rejected"],
+  [500, "internal_error", "unknown"],
+  [502, "proxy_error", "unknown"],
+  [201, "invalid", "unknown"],
+  [0, "lost", "unknown"],
+] as const)(
+  "classifies %s %s without replaying registration",
+  async (status, code, outcome) => {
+    const send = vi.fn(async () => {
+      if (!status) throw new TypeError("disconnected");
+      return Response.json({ code, message: "Request failed" }, { status });
+    });
+    vi.stubGlobal("fetch", send);
+    await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+      status,
+      outcome,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      "/v1/jobs",
+      expect.objectContaining({
+        method: "POST",
+        redirect: "error",
+        body: '{"jobspec":"job"}',
+      }),
+    );
+  },
+);
+it.each(["1", "[]", '{"secret": invalid}'])(
+  "rejects malformed or non-object variables safely",
+  async (variables) => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await expect(
+      registerJob({ jobspec: "job", variables }),
+    ).rejects.toMatchObject({
+      message: "Enter a JSON object.",
+      outcome: "rejected",
+    });
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  {},
+  { jobspec: "job", variables: 1 },
+  { jobspec: "job", variables: [] },
+])("rejects malformed source responses", async (body) => {
+  vi.stubGlobal("fetch", async () => Response.json(body));
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 1 }),
+  ).rejects.toMatchObject({ status: 200, outcome: "failed" });
+});
+
+it("rejects invalid UTF-8 inside an otherwise valid source response", async () => {
+  const bytes = new TextEncoder().encode('{"jobspec":"X","variables":{}}');
+  bytes[bytes.indexOf("X".charCodeAt(0))] = 0xff;
+  vi.stubGlobal("fetch", async () => new Response(bytes));
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 1 }),
+  ).rejects.toMatchObject({
+    status: 200,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+});
+
+it("preserves valid Unicode including a literal replacement character", async () => {
+  const jobspec = "\uFEFF# 雪 \uFFFD\r\n";
+  vi.stubGlobal("fetch", async () => Response.json({ jobspec, variables: {} }));
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 1 }),
+  ).resolves.toEqual({ jobspec, variables: "{}" });
+});
+
+it("treats an invalid returned identity as an unknown outcome", async () => {
+  const send = vi.fn(async () =>
+    Response.json(
+      { namespace: 42, job_id: "catalog", version: 1 },
+      { status: 201 },
+    ),
+  );
+  vi.stubGlobal("fetch", send);
+  await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+    status: 201,
+    outcome: "unknown",
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [404, "Not found", "text/plain"],
+  [400, '{"code":"invalid_jobspec","message":"bad"}', "text/plain"],
+  [409, "{}"],
+  [400, "{"],
+  [400, '{"code":"invalid_jobspec"}'],
+  [400, '{"code":"invalid_jobspec","message":42}'],
+  [400, '{"code":"invalid_jobspec","message":""}'],
+  [400, '{"code":"invalid_jobspec","message":"bad","unexpected":true}'],
+] as const)(
+  "keeps malformed %s registration errors uncertain",
+  async (status, body, mediaType: string = "application/json") => {
+    const send = vi.fn(
+      async () =>
+        new Response(body, { status, headers: { "Content-Type": mediaType } }),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+      status,
+      outcome: "unknown",
+      code: "invalid_response",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("interprets the same error in the context of each write", async () => {
+  const target = { namespace: "dev", id: "catalog", version: 1 };
+  const send = vi.fn(async () =>
+    Response.json(
+      { code: "version_not_found", message: "Version missing." },
+      { status: 404 },
+    ),
+  );
+  vi.stubGlobal("fetch", send);
+  await expect(
+    setDefault(target, { version: 1, modify_index: 1 }),
+  ).rejects.toMatchObject({ outcome: "rejected", code: "version_not_found" });
+  await expect(
+    setLabel(target, { label: "first", modify_index: 1 }),
+  ).rejects.toMatchObject({ outcome: "rejected", code: "version_not_found" });
+  await expect(unregisterJob(target, 1)).rejects.toMatchObject({
+    outcome: "unknown",
+    message: expect.stringContaining("may have succeeded"),
+  });
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+const target = { namespace: "dev", id: "a%2Fb", version: 2 };
+const identity = { namespace: "dev", job_id: "a%2Fb", version: 2 };
+
+it.each([
+  [
+    "getJob namespace",
+    () => getJob(target),
+    { ...identity, namespace: "other" },
+  ],
+  ["getJob raw ID", () => getJob(target), { ...identity, job_id: "a/b" }],
+  [
+    "getVersion namespace",
+    () => getVersion(target),
+    { ...identity, namespace: "other" },
+  ],
+  [
+    "getVersion raw ID",
+    () => getVersion(target),
+    { ...identity, job_id: "a/b" },
+  ],
+  ["getVersion number", () => getVersion(target), { ...identity, version: 1 }],
+  ["getVersion type", () => getVersion(target), { ...identity, version: "2" }],
+  ["listJobs shape", () => listJobs("dev"), {}],
+  [
+    "listJobs namespace",
+    () => listJobs("dev"),
+    [identity, { ...identity, namespace: "other" }],
+  ],
+  ["listJobs missing entry", () => listJobs("dev"), [null]],
+  ["listVersions shape", () => listVersions(target), {}],
+] as const)("fails a metadata read with invalid %s", async (_, read, body) => {
+  vi.stubGlobal("fetch", async () => Response.json(body));
+  await expect(read()).rejects.toMatchObject({
+    status: 200,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+});
+
+it("accepts empty metadata collections", async () => {
+  vi.stubGlobal("fetch", async () => Response.json([]));
+  await expect(listJobs("dev")).resolves.toEqual([]);
+  await expect(listVersions(target)).resolves.toEqual([]);
+});

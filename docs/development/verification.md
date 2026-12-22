@@ -159,3 +159,37 @@ the [SQLite adapter](../../internal/storage/sqlite/sqlite.go) increments
 Use the storage tests in [quick verification](#run-loomdev) to check that
 Loom initializes an empty database, reopens a compatible database and
 rejects incompatible files without modifying them.
+
+## Verify the frontend
+
+With the [local prerequisites](../../CONTRIBUTING.md#develop-the-browser-application)
+installed, run from the repository root in a fresh checkout
+
+```sh
+cd web
+npm ci
+npm run check
+npm run integration
+```
+
+The frontend CI job runs these checks separately from loomdev.
+`npm run check` checks formatting, runs ESLint and Vitest, regenerates API
+types, type checks the project and builds production assets. Use
+`npm run format` to apply Prettier and `npm test` for unit and component
+tests alone.
+
+When changing registry operations or errors, run `npm run typecheck` in
+`web/` to regenerate types and check the
+[write outcome mapping](../../web/src/api/writeOutcomes.ts).
+Classify new operations and review each affected write against the
+[commit guarantees](../architecture/api-conventions.md#errors-and-diagnostics).
+Type checking catches missing or obsolete entries but cannot detect a
+change in meaning behind an unchanged code. Test recovery outcomes in the
+API module, including unexpected responses and the absence of retries.
+
+The integration test builds the Go executable and starts it with temporary
+storage on an ephemeral loopback port. It checks registry operations,
+escaped identities, source fidelity and stale writes against the real
+handlers. No running server is required. Router tests exercise links and
+history in jsdom. Testing direct visits through the embedded server awaits
+the embedded build.
