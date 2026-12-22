@@ -53,7 +53,7 @@ func (r runner) webSetup(command string) error {
 
 func (r runner) installWeb() error {
 	fmt.Fprintln(r.log, "RUN npm ci")
-	if err := r.webCommand(io.Discard, "", "npm", "ci", "--include=dev", "--prefer-offline", "--no-audit"); err != nil {
+	if err := r.webCommand(io.Discard, "", "npm", "ci", "--include=dev", "--no-dry-run", "--prefer-offline", "--no-audit"); err != nil {
 		return fmt.Errorf("npm ci: check registry access and web/package-lock.json: %w", err)
 	}
 	fmt.Fprintln(r.log, "PASS npm ci")
@@ -64,7 +64,7 @@ func (r runner) checkWebDependencies() error {
 	// Ask npm to compare the installed tree with the lock without changing it.
 	var out bytes.Buffer
 	var delta struct{ Added, Changed, Removed *int }
-	if err := r.webCommand(&out, "", "npm", "ci", "--include=dev", "--dry-run", "--offline", "--no-audit", "--json"); err != nil ||
+	if err := r.webCommand(&out, "", "npm", "ci", "--include=dev", "--dry-run", "--ignore-scripts", "--offline", "--no-audit", "--json"); err != nil ||
 		json.Unmarshal(out.Bytes(), &delta) != nil || delta.Added == nil || delta.Changed == nil || delta.Removed == nil ||
 		*delta.Added != 0 || *delta.Changed != 0 || *delta.Removed != 0 {
 		return errors.New("missing or stale web dependencies: run npm ci in web/")

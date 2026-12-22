@@ -26,7 +26,11 @@ func fakeWeb(t *testing.T) {
 echo 'private fixture' >&2
 case "$1" in
  --version) echo 11.1.0; exit;;
- ci) case "$*" in *--dry-run*) echo '{"added":0,"changed":0,"removed":0}'; exit;; esac;;
+ ci) case "$*" in
+   *--dry-run*--ignore-scripts*) echo '{"added":0,"changed":0,"removed":0}'; exit;;
+   *--no-dry-run*) ;;
+   *) exit 1;;
+ esac;;
 esac
 echo "$1 $2" >> calls
 echo 'private fixture'
