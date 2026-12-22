@@ -13,34 +13,25 @@ verification and doctor also need a race-supported platform, cgo and a
 working C compiler. No running server or cluster is needed.
 
 Provision module dependencies once with `go mod download` and repeat
-when dependencies change. Start with doctor on a new checkout or when
-troubleshooting. It checks full prerequisites, including offline dependency
-resolution and a race build that compiles fresh C code with the configured
-compiler. Go itself must be able to launch the tool.
-If launch fails, check `go version`, `go env GOCACHE GOMODCACHE` and
-sandbox permissions first. A blocked cache write can resemble a build error.
+when dependencies change. From the repository root, use
+`go run ./tools/loomdev <command>` with one command from the table.
 
-```sh
-go run ./tools/loomdev doctor
-go run ./tools/loomdev verify docs
-go run ./tools/loomdev verify quick
-go run ./tools/loomdev verify all
-```
+| Command | When to use |
+| --- | --- |
+| `doctor` | Check prerequisites on a new checkout or troubleshoot setup. |
+| `verify quick` | Check Go formatting, compilation, vet and ordinary module tests before committing. |
+| `verify all` | Run the Go checks with coverage and a separate race suite for [final PR verification](workflow.md#pull-requests). |
+| `verify docs` | [Check documentation links and indexes](#check-documentation). |
+| `verify coverage` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
+| `test PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
-- **Docs** runs the standalone [documentation checks](#check-documentation).
-- **Quick** checks Go formatting, compilation, vet and ordinary module tests
-  before committing. Format any listed files and retry.
-- **All** runs the quick checks with coverage enabled during ordinary tests,
-  then the race suite and the coverage summary.
-  [Pull request CI](../../.github/workflows/ci.yml) runs this on every revision.
-  Follow the [workflow](workflow.md#pull-requests) for final verification.
-- **Coverage** runs the [coverage check](#inspect-test-coverage) on its own.
-- **Focused tests** use `go run ./tools/loomdev test PACKAGE TEST`. Choose
-  one local package directory (`.` or `./path`) and one literal ASCII Go test name
-  such as `TestRegistryRestart`, optionally followed by `/child` segments
-  as printed by Go. Quote shell metacharacters. Globs and regular expressions
-  are unsupported. Subtest punctuation matches literally. Go can run parents
-  and descendants.
+Doctor checks offline dependency resolution and a race build that compiles
+fresh C code with the configured compiler. If Go cannot launch loomdev,
+check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
+A blocked cache write can resemble a build error.
+
+[Pull request CI](../../.github/workflows/ci.yml) runs `verify all` on every
+revision. For formatting failures, format the listed files and retry.
 
 Read the final verdict on stderr, such as `PASS verify all` or `FAIL test`.
 See [result guarantees](loomdev.md#results) for exit status, exact test
@@ -62,6 +53,14 @@ temporary output, including coverage profiles, on completion or cancellation.
 Keep integration tests in the module suite. Test the
 [storage guarantees](../architecture/decisions/0007-replaceable-storage.md)
 against each adapter as operations are introduced.
+
+### Run a focused Go test
+
+Choose one local package directory (`.` or `./path`) and one literal ASCII
+Go test name, as in the [registry restart example](#reproduce-the-registry-restart-workflow).
+Append `/child` segments as printed by Go to select a subtest. Quote shell
+metacharacters. Globs and regular expressions are unsupported. Subtest
+punctuation matches literally. Go can run parents and descendants.
 
 ## Check documentation
 
