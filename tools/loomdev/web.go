@@ -28,11 +28,17 @@ func (r runner) webTools() []error {
 	for _, tool := range []struct{ name, major string }{{"node", "v24"}, {"npm", "11"}} {
 		var out strings.Builder
 		err := r.webCommand(&out, "", tool.name, "--version")
+		if ctxErr := r.contextError(err); ctxErr != nil {
+			return []error{ctxErr}
+		}
 		if err != nil || !regexp.MustCompile("^"+tool.major+`\.[0-9]+\.[0-9]+$`).MatchString(strings.TrimSpace(out.String())) {
 			problems = append(problems, fmt.Errorf("install %s %s.x and check PATH", tool.name, tool.major))
 		} else {
 			fmt.Fprintln(r.log, "PASS", tool.name, tool.major+".x")
 		}
+	}
+	if r.ctx.Err() != nil {
+		return []error{r.ctx.Err()}
 	}
 	return problems
 }
@@ -68,24 +74,31 @@ func (r runner) webSetup(command string) error {
 
 func (r runner) installWeb() error {
 	fmt.Fprintln(r.log, "RUN npm ci")
-	if err := r.webCommand(io.Discard, "", "npm", "ci", "--include=dev", "--no-dry-run", "--prefer-offline", "--no-audit"); err != nil {
+	err := r.webCommand(io.Discard, "", "npm", "ci", "--include=dev", "--no-dry-run", "--prefer-offline", "--no-audit")
+	if ctxErr := r.contextError(err); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil {
 		return fmt.Errorf("npm ci: check registry access and web/package-lock.json: %w", err)
 	}
 	fmt.Fprintln(r.log, "PASS npm ci")
-	return nil
+	return r.ctx.Err()
 }
 
 func (r runner) checkWebDependencies() error {
 	// Ask npm to compare the installed tree with the lock without changing it.
 	var out bytes.Buffer
 	var delta struct{ Added, Changed, Removed *int }
-	if err := r.webCommand(&out, "", "npm", "ci", "--include=dev", "--dry-run", "--ignore-scripts", "--offline", "--no-audit", "--json"); err != nil ||
-		json.Unmarshal(out.Bytes(), &delta) != nil || delta.Added == nil || delta.Changed == nil || delta.Removed == nil ||
+	err := r.webCommand(&out, "", "npm", "ci", "--include=dev", "--dry-run", "--ignore-scripts", "--offline", "--no-audit", "--json")
+	if ctxErr := r.contextError(err); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil || json.Unmarshal(out.Bytes(), &delta) != nil || delta.Added == nil || delta.Changed == nil || delta.Removed == nil ||
 		*delta.Added != 0 || *delta.Changed != 0 || *delta.Removed != 0 {
 		return errors.New("missing or stale web dependencies: run npm ci in web/")
 	}
 	fmt.Fprintln(r.log, "PASS web dependencies")
-	return nil
+	return r.ctx.Err()
 }
 
 func (r runner) web(command string, args []string) error {

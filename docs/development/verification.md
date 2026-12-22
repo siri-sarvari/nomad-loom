@@ -325,7 +325,9 @@ exercises the production executable with embedded assets and never uses the
 Vite development server. It needs downloaded Go modules, a Git checkout
 with a commit, locked frontend dependencies, Playwright packages, browser
 binaries and host prerequisites. [Install those prerequisites explicitly](../../CONTRIBUTING.md#develop-the-browser-application);
-loomdev and doctor never install browsers, packages or system libraries.
+loomdev and doctor never install Playwright browser binaries or system
+libraries. Standalone `verify web`, `verify browser` and `build` provision
+locked npm packages with `npm ci`.
 
 A standalone run clears `web/dist`, provisions locked dependencies with
 `npm ci`, generates OpenAPI declarations, type-checks and builds a fresh

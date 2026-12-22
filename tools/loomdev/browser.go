@@ -61,6 +61,9 @@ func (r runner) browser(command string, reuseExecutable bool) error {
 			return err
 		}
 	default:
+		if _, _, err := r.sourceState(); err != nil {
+			return err
+		}
 		if err := clearWebDist(); err != nil {
 			return fmt.Errorf("prepare web bundle: %w", err)
 		}
@@ -152,8 +155,14 @@ func (r runner) checkBrowserPrerequisites() error {
 	}
 	var problems []error
 	for _, check := range checks {
+		if r.ctx.Err() != nil {
+			return r.ctx.Err()
+		}
 		fmt.Fprintln(r.log, "RUN", check.name)
 		err := check.probe()
+		if ctxErr := r.contextError(err); ctxErr != nil {
+			return ctxErr
+		}
 		if err == nil {
 			fmt.Fprintln(r.log, "PASS", check.name)
 			continue
@@ -169,7 +178,11 @@ func (r runner) checkBrowserPrerequisites() error {
 
 func (r runner) checkBrowserPackages() error {
 	var out strings.Builder
-	if err := r.webCommand(&out, "", "node", "browser/inspect.mjs", "packages"); err != nil {
+	err := r.webCommand(&out, "", "node", "browser/inspect.mjs", "packages")
+	if ctxErr := r.contextError(err); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil {
 		return errors.New("run npm ci in web/ with Node.js v24.x and npm 11.x to install pinned Playwright and axe-core packages")
 	}
 	var versions map[string]string
@@ -181,12 +194,16 @@ func (r runner) checkBrowserPackages() error {
 			return fmt.Errorf("install pinned packages with npm ci in web/ (missing %s)", name)
 		}
 	}
-	return nil
+	return r.ctx.Err()
 }
 
 func (r runner) checkBrowserBinaries() error {
 	var out strings.Builder
-	if err := r.webCommand(&out, "", "node", "browser/inspect.mjs", "binaries"); err != nil {
+	err := r.webCommand(&out, "", "node", "browser/inspect.mjs", "binaries")
+	if ctxErr := r.contextError(err); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil {
 		return errors.New("with browser packages installed, run npx playwright install chromium firefox webkit in web/")
 	}
 	var binaries map[string]struct {
@@ -206,15 +223,19 @@ func (r runner) checkBrowserBinaries() error {
 	if len(missing) > 0 {
 		return fmt.Errorf("install missing browsers explicitly with (cd web && npx playwright install chromium firefox webkit): %s", strings.Join(missing, ", "))
 	}
-	return nil
+	return r.ctx.Err()
 }
 
 func (r runner) checkBrowserHost() error {
 	var out bytes.Buffer
-	if err := r.webCommand(&out, "", "node", "node_modules/@playwright/test/cli.js", "install-deps", "--dry-run", "chromium", "firefox", "webkit"); err != nil {
+	err := r.webCommand(&out, "", "node", "node_modules/@playwright/test/cli.js", "install-deps", "--dry-run", "chromium", "firefox", "webkit")
+	if ctxErr := r.contextError(err); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil {
 		return errors.New("with browser packages installed, run npx playwright install-deps chromium firefox webkit in web/")
 	}
-	return nil
+	return r.ctx.Err()
 }
 
 func (r runner) taggedServing() error {
@@ -249,7 +270,7 @@ func (r runner) browserSuite() error {
 		return fmt.Errorf("browser: missing Playwright report; rerun %s in web/ for local diagnostics", script)
 	}
 	if reportErr != nil {
-		return fmt.Errorf("browser: %w", reportErr)
+		return fmt.Errorf("browser: %w; rerun %s in web/ for local diagnostics", reportErr, script)
 	}
 	fmt.Fprintln(r.log, "PASS browser tests")
 	return nil

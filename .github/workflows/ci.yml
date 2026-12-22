@@ -46,6 +46,7 @@ jobs:
           name: web-bundle
           path: web/dist
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 1
 
   browser:

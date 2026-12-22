@@ -95,6 +95,7 @@ func browserFixture(t *testing.T) string {
 /web/calls
 /web/build.pid
 /web/browser.pid
+/web/deps.pid
 `)
 	write(t, "main.go", "package main\n\nfunc main() {}\n")
 	isolateGit(t)
@@ -527,6 +528,46 @@ func TestDoctorBrowser(t *testing.T) {
 	}
 }
 
+func waitForPath(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", path)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func assertProcessGone(t *testing.T, pidFile string) {
+	t.Helper()
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := strings.TrimSpace(string(data))
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if err := exec.Command("kill", "-0", pid).Run(); err != nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("child process %s still running", pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func assertTempEmpty(t *testing.T, dir string) {
+	t.Helper()
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("temporary files left after cancellation: %v, %v", entries, err)
+	}
+}
+
 func TestBrowserCancellation(t *testing.T) {
 	browserFixture(t)
 	tmp := t.TempDir()
@@ -539,19 +580,7 @@ func TestBrowserCancellation(t *testing.T) {
 	go func() {
 		done <- run(ctx, []string{"verify", "browser"}, &log, io.Discard)
 	}()
-	pidFile := filepath.Join("web", "browser.pid")
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := os.Stat(pidFile); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			cancel()
-			<-done
-			t.Fatal("browser verification did not start the browser command")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitForPath(t, filepath.Join("web", "browser.pid"))
 	cancel()
 	var err error
 	select {
@@ -562,22 +591,104 @@ func TestBrowserCancellation(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || !strings.HasSuffix(log.String(), "FAIL verify browser\n") || !strings.Contains(log.String(), "RUN npm run browser\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
-	data, err := os.ReadFile(pidFile)
+	assertProcessGone(t, filepath.Join("web", "browser.pid"))
+	assertTempEmpty(t, tmp)
+}
+
+func TestBrowserPrerequisiteCancellation(t *testing.T) {
+	browserFixture(t)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("FIXTURE_FAILURE", "browser-prereq-sleep")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var log strings.Builder
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"verify", "browser"}, &log, io.Discard)
+	}()
+	waitForPath(t, filepath.Join("web", "browser.pid"))
+	cancel()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("browser verification did not stop after cancellation")
+	}
+	if !errors.Is(err, context.Canceled) || !strings.HasSuffix(log.String(), "FAIL verify browser\n") ||
+		!strings.Contains(log.String(), "RUN browser packages\n") ||
+		strings.Contains(log.String(), "RUN browser binaries\n") || strings.Contains(log.String(), "RUN browser host prerequisites\n") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if calls, err := os.ReadFile(filepath.Join("web", "calls")); err == nil && strings.Contains(string(calls), "run browser") {
+		t.Fatalf("ran browser suite after cancellation: %q", calls)
+	}
+	assertProcessGone(t, filepath.Join("web", "browser.pid"))
+	assertTempEmpty(t, tmp)
+}
+
+func TestBrowserReuseDependencyCancellation(t *testing.T) {
+	browserFixture(t)
+	if err := run(t.Context(), []string{"build"}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join("web", "calls")); err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("FIXTURE_FAILURE", "deps-sleep")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var log strings.Builder
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"verify", "browser", "--reuse"}, &log, io.Discard)
+	}()
+	waitForPath(t, filepath.Join("web", "deps.pid"))
+	cancel()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("browser reuse did not stop after cancellation")
+	}
+	if !errors.Is(err, context.Canceled) || !strings.HasSuffix(log.String(), "FAIL verify browser --reuse\n") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	for _, absent := range []string{"RUN browser packages", "RUN npm run browser", "PASS web bundle (reused)"} {
+		if strings.Contains(log.String(), absent) {
+			t.Errorf("unexpected %q after cancelled dependency check: %s", absent, log.String())
+		}
+	}
+	assertProcessGone(t, filepath.Join("web", "deps.pid"))
+	assertTempEmpty(t, tmp)
+}
+
+func TestBrowserSourcePrerequisite(t *testing.T) {
+	browserFixture(t)
+	if err := os.MkdirAll(filepath.Join("web", "dist"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join("web", "dist", "old.txt"), "old")
+	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pid := strings.TrimSpace(string(data))
-	deadline = time.Now().Add(2 * time.Second)
-	for {
-		if err := exec.Command("kill", "-0", pid).Run(); err != nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("child process %s still running", pid)
-		}
-		time.Sleep(10 * time.Millisecond)
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
-		t.Fatalf("temporary files left after cancellation: %v, %v", entries, err)
+	t.Setenv("PATH", filepath.Dir(node)+":"+filepath.Dir(goBin))
+	var log strings.Builder
+	err = run(t.Context(), []string{"verify", "browser"}, &log, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "Git checkout with a commit") || !strings.HasSuffix(log.String(), "FAIL verify browser\n") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if _, err := os.Stat(filepath.Join("web", "dist", "old.txt")); err != nil {
+		t.Fatalf("cleared stale bundle before checking source prerequisites: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join("web", "calls")); !os.IsNotExist(err) {
+		t.Fatalf("ran npm before checking source prerequisites: %v", err)
 	}
 }

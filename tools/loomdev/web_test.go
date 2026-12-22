@@ -26,6 +26,7 @@ case "$1" in
 browser/inspect.mjs)
   case "$2" in
   packages)
+    if [ "$FIXTURE_FAILURE" = browser-prereq-sleep ]; then sleep 10 & echo $! > browser.pid; wait; exit 1; fi
     [ "$FIXTURE_FAILURE" = browser-packages ] && exit 1
     echo '{"@playwright/test":"1.66.1","@axe-core/playwright":"4.14.1","axe-core":"4.14.1"}';;
   binaries)
@@ -49,7 +50,9 @@ echo 'private fixture' >&2
 case "$1" in
  --version) echo 11.1.0; exit;;
  ci) case "$*" in
-   *--dry-run*--ignore-scripts*) echo '{"added":0,"changed":0,"removed":0}'; exit;;
+   *--dry-run*--ignore-scripts*)
+     if [ "$FIXTURE_FAILURE" = deps-sleep ]; then sleep 10 & echo $! > deps.pid; wait; exit 1; fi
+     echo '{"added":0,"changed":0,"removed":0}'; exit;;
    *--no-dry-run*) ;;
    *) exit 1;;
  esac;;

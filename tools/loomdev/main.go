@@ -294,6 +294,19 @@ func main() { C.check() }
 	return nil
 }
 
+func (r runner) contextError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if r.ctx.Err() != nil {
+		return r.ctx.Err()
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return nil
+}
+
 func (r runner) step(name string, args ...string) error {
 	fmt.Fprintln(r.log, "RUN", name)
 	if err := r.command(io.Discard, args...); err != nil {
