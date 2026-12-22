@@ -22,18 +22,25 @@ project documentation.
 
 Go development and scoped Go verification work without Node.js.
 Both repository-wide [verification profiles](docs/development/verification.md#run-loomdev)
-require Git and the [frontend prerequisites](#develop-the-browser-application).
+require Git and the [frontend prerequisites](#develop-the-browser-application);
+full verification and browser checks also need installed Playwright browsers.
 After installing those tools, run these commands from the repository root.
 
 ```sh
 go mod download
 (cd web && npm ci)
+(cd web && npx playwright install chromium firefox webkit)
 go run ./tools/loomdev doctor
 go run ./tools/loomdev verify quick
 ```
 
 Doctor and full verification also require cgo and a working C compiler
-on a race-supported platform.
+on a race-supported platform. Doctor reports browser packages, browser
+binaries and host prerequisites separately. Install browser binaries only
+with the explicit command above; loomdev and doctor never install them.
+On Linux, install host libraries with
+`(cd web && npx playwright install-deps chromium firefox webkit)`.
+`verify web`, `verify quick` and Go checks work without browsers.
 
 ## Develop the browser application
 
@@ -44,7 +51,8 @@ provides navigation and appearance controls. Registry screens are planned.
 Use Node.js 24 and npm 11 for frontend development and verification.
 Run `go mod download` for the Go-backed integration test. The
 [frontend checks](docs/development/verification.md#verify-the-frontend)
-need no browser installation.
+need no browser installation; [browser checks](docs/development/verification.md#verify-in-browsers)
+use the production executable.
 
 Leave the Go server running on its default
 loopback address for API requests. In another terminal, from the repository
@@ -64,6 +72,38 @@ Development startup and builds generate local TypeScript declarations
 from [OpenAPI](api/openapi.yaml). Run `npm run generate` after contract
 edits during development. See [frontend checks](docs/development/verification.md#verify-the-frontend)
 for the full verification sequence.
+
+### Run Playwright smoke tests
+
+Build the embedded executable first with `go run ./tools/loomdev build`
+(or run `go run ./tools/loomdev verify browser`, which builds it). Playwright
+tests run against that production executable with Vite stopped. From
+`web/`, run:
+
+```sh
+npm run browser
+```
+
+The Playwright fixtures start the executable from the repository root, or
+`LOOM_BROWSER_EXECUTABLE` when set, in a temporary directory with an
+ephemeral port and isolated SQLite store. They restart the server on the
+same store when a test requests it and stop it and remove the temporary
+directory during teardown. Traces and screenshots on failure go to
+`web/test-results`.
+
+For native debugging, run the same tests directly from `web/`:
+
+```sh
+npx playwright test --project=chromium --headed
+npx playwright test --project=chromium --debug
+npx playwright test --project=firefox browser/smoke.spec.ts -g "@focused"
+npx playwright show-trace test-results/PATH/trace.zip
+```
+
+Use `npx playwright test --help` for project, line and UI controls. The
+browser projects run full Chromium coverage and focused Firefox and WebKit
+checks. See [browser verification](docs/development/verification.md#verify-in-browsers)
+for standalone and reused-bundle behavior.
 
 ## Build the embedded executable
 

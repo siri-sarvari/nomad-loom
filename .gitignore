@@ -24,6 +24,8 @@ coverage/
 node_modules/
 dist/
 /web/src/api/schema.d.ts
+/web/test-results/
+/web/playwright-report/
 *.tsbuildinfo
 
 # Local SQLite storage and sidecars

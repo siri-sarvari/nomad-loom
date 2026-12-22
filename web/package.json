@@ -16,7 +16,9 @@
     "react-router": "^7.18.8"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
     "@types/node": "^24.19.5",
@@ -42,6 +44,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "integration": "vitest run --config integration.config.ts",
+    "browser": "playwright test",
     "check:base": "npm run format:check && npm run lint && npm test",
     "check:quick": "npm run check:base && npm run typecheck",
     "check": "npm run check:base && npm run build"

@@ -253,6 +253,93 @@ func readBundleFiles(dir string) ([]bundleFile, error) {
 	return files, nil
 }
 
+func loadBundleManifest(dir string) (bundleManifest, error) {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return bundleManifest{}, errors.New("missing web bundle")
+		}
+		return bundleManifest{}, err
+	}
+	if !info.IsDir() {
+		return bundleManifest{}, fmt.Errorf("web bundle path %s is not a directory", dir)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, webManifest))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return bundleManifest{}, errors.New("missing web bundle manifest")
+		}
+		return bundleManifest{}, err
+	}
+	var manifest bundleManifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return bundleManifest{}, fmt.Errorf("invalid web bundle manifest: %w", err)
+	}
+	if manifest.Format != webFormat {
+		return bundleManifest{}, fmt.Errorf("unsupported web bundle format %q", manifest.Format)
+	}
+	if manifest.Entry != webEntryName {
+		return bundleManifest{}, fmt.Errorf("unexpected web bundle entry %q", manifest.Entry)
+	}
+	if !commitPattern.MatchString(manifest.Commit) {
+		return bundleManifest{}, fmt.Errorf("invalid web bundle revision %q", manifest.Commit)
+	}
+	if len(manifest.Files) == 0 {
+		return bundleManifest{}, errors.New("web bundle manifest lists no files")
+	}
+	return manifest, nil
+}
+
+var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// validateBundle verifies a reusable bundle against its manifest and the
+// revision under test before the bundle is embedded into the executable.
+func validateBundle(dir, expectedCommit string) (bundleManifest, error) {
+	manifest, err := loadBundleManifest(dir)
+	if err != nil {
+		return bundleManifest{}, err
+	}
+	if manifest.Commit != expectedCommit {
+		return bundleManifest{}, fmt.Errorf("web bundle revision %s does not match checked-out revision %s", manifest.Commit, expectedCommit)
+	}
+	files, err := verifyWebBundle(dir)
+	if err != nil {
+		return bundleManifest{}, err
+	}
+	listed := make(map[string]string, len(manifest.Files))
+	for _, file := range manifest.Files {
+		if file.Path == "" || !fs.ValidPath(file.Path) || file.Path == webManifest {
+			return bundleManifest{}, fmt.Errorf("invalid web bundle manifest path %q", file.Path)
+		}
+		if !digestPattern.MatchString(file.SHA256) {
+			return bundleManifest{}, fmt.Errorf("invalid web bundle manifest digest for %q", file.Path)
+		}
+		if _, duplicate := listed[file.Path]; duplicate {
+			return bundleManifest{}, fmt.Errorf("duplicate web bundle manifest path %q", file.Path)
+		}
+		listed[file.Path] = file.SHA256
+	}
+	for _, file := range files {
+		digest, ok := listed[file.Path]
+		if !ok {
+			return bundleManifest{}, fmt.Errorf("web bundle has unexpected file %q", file.Path)
+		}
+		if digest != file.SHA256 {
+			return bundleManifest{}, fmt.Errorf("web bundle file %q does not match its manifest digest", file.Path)
+		}
+		delete(listed, file.Path)
+	}
+	if len(listed) > 0 {
+		var missing []string
+		for path := range listed {
+			missing = append(missing, path)
+		}
+		slices.Sort(missing)
+		return bundleManifest{}, fmt.Errorf("web bundle is missing manifest file %q", missing[0])
+	}
+	return manifest, nil
+}
+
 func writeBundleManifest(dir string, manifest bundleManifest) error {
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {

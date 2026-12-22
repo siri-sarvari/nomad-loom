@@ -25,7 +25,14 @@ function restrictImports(...patterns) {
 }
 
 export default [
-  { ignores: ["dist/**", "src/api/schema.d.ts"] },
+  {
+    ignores: [
+      "dist/**",
+      "src/api/schema.d.ts",
+      "test-results/**",
+      "playwright-report/**",
+    ],
+  },
   js.configs.recommended,
   ...ts.configs.recommended,
   {

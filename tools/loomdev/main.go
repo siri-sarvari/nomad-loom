@@ -38,6 +38,7 @@ const usage = `usage: loomdev COMMAND
   verify quick | verify all
   verify go [--quick]
   verify web [--quick]
+  verify browser [--reuse]
   verify docs
   build
   coverage go
@@ -56,13 +57,18 @@ func parseCommand(args []string) string {
 		}
 		if args[0] == "verify" {
 			switch args[1] {
-			case "quick", "all", "go", "web", "docs":
+			case "quick", "all", "go", "web", "browser", "docs":
 				return "verify " + args[1]
 			}
 		}
 	case 3:
-		if args[0] == "verify" && (args[1] == "go" || args[1] == "web") && args[2] == "--quick" {
-			return "verify " + args[1] + " --quick"
+		if args[0] == "verify" {
+			if (args[1] == "go" || args[1] == "web") && args[2] == "--quick" {
+				return "verify " + args[1] + " --quick"
+			}
+			if args[1] == "browser" && args[2] == "--reuse" {
+				return "verify browser --reuse"
+			}
 		}
 	case 4:
 		if args[0] == "test" && (args[1] == "go" || args[1] == "web") {
@@ -84,15 +90,13 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 		command = "loomdev"
 		err = errors.New(usage)
 	case "verify quick", "verify all":
-		checks := []string{"verify go", "verify web", "verify docs"}
-		if command == "verify quick" {
-			checks = []string{"verify go --quick", "verify web --quick", "verify docs"}
-		} else {
-			checks = append(checks, "build")
+		checks := []string{"verify go --quick", "verify web --quick", "verify docs"}
+		if command == "verify all" {
+			checks = []string{"verify go", "verify web", "verify docs", "build", "verify browser"}
 		}
 		for _, check := range checks {
 			fmt.Fprintln(log, "RUN", check)
-			reuse := command == "verify all" && check == "build"
+			reuse := command == "verify all" && (check == "build" || check == "verify browser")
 			if failure := execute(ctx, check, nil, reuse, log, summary); failure != nil {
 				err = fmt.Errorf("%s: %w", check, failure)
 				break
@@ -147,6 +151,9 @@ func execute(ctx context.Context, command string, args []string, reuseBuildBundl
 	if err := r.setup(command); err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
+	if command == "verify browser" || command == "verify browser --reuse" {
+		return r.browser(command, reuseBuildBundle)
+	}
 
 	if command == "test go" {
 		return r.tests("focused", args[0], args[1])
@@ -191,6 +198,9 @@ func (r runner) doctor(tempErr error) error {
 	}
 	check("go", tempErr, func() error { return r.setup("doctor") })
 	check("web", tempErr, func() error { return r.webSetup("doctor") })
+	check("browser packages", tempErr, r.checkBrowserPackages)
+	check("browser binaries", tempErr, r.checkBrowserBinaries)
+	check("browser host prerequisites", tempErr, r.checkBrowserHost)
 	check("docs", nil, func() error { return new(docsCheck).discover(r.ctx) })
 	check("build", tempErr, func() error {
 		_, _, err := r.sourceState()
@@ -217,7 +227,7 @@ func (r runner) checks() error {
 func (r runner) setup(command string) error {
 	tools := []string{"go"}
 	switch command {
-	case "test go", "coverage go", "integration", "build":
+	case "test go", "coverage go", "integration", "build", "verify browser", "verify browser --reuse":
 	default:
 		tools = append(tools, "gofmt")
 	}

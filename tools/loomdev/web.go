@@ -15,8 +15,12 @@ import (
 // Never publish child output. Assertions, compiler errors and npm diagnostics
 // can contain request bodies or configuration values.
 func (r runner) webCommand(out io.Writer, report string, args ...string) error {
+	return r.webCommandEnv(out, report, nil, args...)
+}
+
+func (r runner) webCommandEnv(out io.Writer, report string, env []string, args ...string) error {
 	r.log = io.Discard
-	return r.runIn("web", []string{"LOOMDEV_REPORT=" + report}, out, args...)
+	return r.runIn("web", append([]string{"LOOMDEV_REPORT=" + report}, env...), out, args...)
 }
 
 func (r runner) webTools() []error {

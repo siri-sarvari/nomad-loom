@@ -18,6 +18,11 @@ export default defineConfig({
   },
   test: {
     ...(report && { reporters: ["json"], outputFile: report }),
-    exclude: ["**/node_modules/**", "**/dist/**", "**/*.integration.ts"],
+    exclude: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/*.integration.ts",
+      "browser/**",
+    ],
   },
 });

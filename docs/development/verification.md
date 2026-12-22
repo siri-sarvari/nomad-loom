@@ -10,7 +10,9 @@ Go version in [go.mod](../../go.mod) or later. Use a Unix environment
 such as Linux, macOS or WSL for process group cancellation. Allow a
 writable Go build cache, temporary files and loopback listeners. Full Go
 verification and doctor also need a race-supported platform, cgo and a
-working C compiler. No running server or cluster is needed.
+working C compiler. Browser verification and doctor also need the
+[Playwright browser prerequisites](#verify-in-browsers). No running server
+or cluster is needed.
 
 Provision module dependencies once with `go mod download` and repeat
 when dependencies change. From the repository root, use
@@ -20,44 +22,54 @@ when dependencies change. From the repository root, use
 | --- | --- |
 | `doctor` | Check prerequisites on a new checkout or troubleshoot setup. |
 | `verify quick` | Run quick Go, quick web and documentation checks before committing. |
-| `verify all` | Run full Go, full web and documentation checks, then build the embedded executable for [final PR verification](workflow.md#pull-requests). |
+| `verify all` | Run full Go, full web and documentation checks, then build the embedded executable and verify it in browsers for [final PR verification](workflow.md#pull-requests). |
 | `verify go --quick` | Check Go formatting, compilation, vet and ordinary module tests. |
 | `verify go` | Check formatting, compilation and vet, then run module tests with coverage and again with the race detector. |
 | `verify web --quick` | [Check the frontend](#verify-the-frontend) with installed dependencies, without bundling or integration. |
 | `verify web` | Install locked dependencies and run all [frontend checks](#verify-the-frontend). |
+| `verify browser [--reuse]` | [Verify the embedded application in browsers](#verify-in-browsers), optionally reusing a verified production bundle. |
 | `test web FILE TITLE` | [Run a single ordinary Vitest test](#verify-the-frontend). |
 | `verify docs` | [Check documentation links and indexes](#check-documentation). |
 | `build` | [Build the embedded executable](#build-the-embedded-executable) and reusable web bundle manifest. |
 | `coverage go` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
 | `test go PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
-Use `--help` to list commands. Profiles run Go, web and docs in order and
-stop on the first failure; `verify all` then runs `build`. Both profiles
-need [frontend tools](#verify-the-frontend) and a Git checkout. Quick reuses
-installed web dependencies. Full replaces them with `npm ci`. Neither
-requires browsers. `verify all` reuses the fresh production bundle from
-`verify web` without repeating installation, generation or bundling. Full
-web verification builds and runs the
-[embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
+Use `--help` to list commands. Profiles run their checks in order and
+stop on the first failure. `verify quick` runs quick Go, quick web and
+docs. `verify all` runs full Go, full web, docs, `build` and
+`verify browser`. Both profiles need [frontend tools](#verify-the-frontend)
+and a Git checkout. Quick reuses installed web dependencies; full
+replaces them with `npm ci`. Quick and web verification need no browsers.
+`verify all` reuses the fresh production bundle from `verify web` without
+repeating installation, generation or bundling, and reuses the executable
+from `build` without compiling it again. Full web verification builds and
+runs the [embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
 and records the production bundle manifest.
 
 Doctor checks offline Go dependency resolution and a race build that
 compiles fresh C code with the configured compiler. It checks Node.js,
 npm, installed dependencies against the lock and Go prerequisites for
-integration. For build manifests it checks that Git resolves a source
-commit. For docs it checks Git discovery of tracked Markdown.
+integration. It reports browser packages, browser binaries and host
+prerequisites separately. For build manifests it checks that Git resolves
+a source commit. For docs it checks Git discovery of tracked Markdown.
 It reports each scope even after failures and installs nothing.
 Missing web tools leave both Go commands and `verify docs` available.
+Missing browser prerequisites fail doctor but leave `verify web` and
+`verify quick` available.
 If Go cannot launch loomdev,
 check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
 A blocked cache write can resemble a build error.
 
 [Pull request CI](../../.github/workflows/ci.yml) runs `verify go`,
-`verify web` and `verify docs` in independent jobs. Together they cover
-`verify all`; the web job's integration suite compiles and exercises the
-embedded executable, and full web verification records the reusable bundle
-manifest. The Go job also runs the toolkit race tests separately.
-For formatting failures, format the listed files and retry.
+`verify web`, `verify browser --reuse` and `verify docs` in independent
+jobs. The frontend job publishes its fresh `web/dist` bundle and manifest
+from `verify web`. The browser job downloads that bundle in the same run,
+installs the locked frontend dependencies and Playwright browsers
+explicitly, and runs `verify browser --reuse`. Together the jobs cover
+`verify all`, including production compilation and browser verification,
+without repeating the aggregate. The Go job also runs the toolkit race
+tests separately. For formatting failures, format the listed files and
+retry.
 
 Read the final verdict on stderr, such as `PASS verify all` or `FAIL test go`.
 See [result guarantees](loomdev.md#results) for exit status, exact test
@@ -242,11 +254,12 @@ leaves the verified bundle and manifest in `web/dist` but no executable.
 Nested `npm run build` failures report the combined build stage rather than
 guessing which inner command failed.
 
-`verify all` runs `verify go`, `verify web`, `verify docs` and `build`.
-Its build step reuses the fresh bundle produced by `verify web` without
-repeating installation, generation or bundling, then validates the bundle,
-writes the manifest and compiles the executable. `verify quick` omits
-`build`.
+`verify all` runs `verify go`, `verify web`, `verify docs`, `build` and
+`verify browser`. Its build step reuses the fresh bundle produced by
+`verify web` without repeating installation, generation or bundling, then
+validates the bundle, writes the manifest and compiles the executable.
+`verify browser` then reuses that executable without a second build.
+`verify quick` omits `build` and `verify browser`.
 
 ## Verify the frontend
 
@@ -305,7 +318,60 @@ revalidation, assets, health and error responses alongside registry
 operations, escaped identities, source fidelity and stale writes.
 Router tests exercise links and history in jsdom.
 
-To check navigation in a browser, [start the embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
-with Vite stopped. Visit `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly
-and refresh. Confirm the heading remains `a/b v2` and the script loads
-from the same origin.
+## Verify in browsers
+
+Run `go run ./tools/loomdev verify browser` from the repository root. It
+exercises the production executable with embedded assets and never uses the
+Vite development server. It needs downloaded Go modules, a Git checkout
+with a commit, locked frontend dependencies, Playwright packages, browser
+binaries and host prerequisites. [Install those prerequisites explicitly](../../CONTRIBUTING.md#develop-the-browser-application);
+loomdev and doctor never install browsers, packages or system libraries.
+
+A standalone run clears `web/dist`, provisions locked dependencies with
+`npm ci`, generates OpenAPI declarations, type-checks and builds a fresh
+Vite production bundle (`npm run build`), verifies the entry point and
+assets, and writes the bundle manifest. It then removes any previous
+executable, compiles Go with `-tags embedded`, runs the tagged serving
+checks in `web/embedded_test.go`, and runs the Playwright smoke suite
+against the executable. The final artifact report names `./nomad-loom` and
+the web bundle revision. A dirty checkout builds and tests fresh local
+changes and reports them without claiming a clean revision.
+
+`verify browser --reuse` reuses the bundle already in `web/dist` and the
+installed locked dependencies. It requires a clean checkout whose commit
+matches the manifest `commit` with `dirty: false`. Before embedding it
+verifies that the bundle matches the manifest's exact file list and
+SHA-256 digests, and verifies the entry point and referenced assets.
+Missing, extra, modified or mismatched files, invalid manifests, dirty
+bundles and mismatched revisions fail before compilation. CI uses this mode
+after the frontend job publishes the `web/dist` bundle.
+
+`verify all` uses the executable already produced by `build`. Its browser
+step repeats no installation, generation, bundling or Go compilation, but
+still runs the tagged serving checks and Playwright suite.
+
+[Playwright fixtures](../../web/browser/fixture.ts) own each test's
+ephemeral port, isolated SQLite store and temporary configuration
+directory. The fixture starts the tested executable with `http { port = 0 }`,
+reads the assigned port from structured stderr, supports restart on the
+same store, stops the child process and removes the directory during
+teardown. [Smoke tests](../../web/browser/smoke.spec.ts) cover the existing
+shell, navigation controls, a direct route reload, an axe-core accessibility
+scan and restart without registry features or a Nomad server.
+
+The repository-pinned Playwright projects run full Chromium coverage,
+including axe-core checks, and focused `@focused` checks in Firefox and
+WebKit. Loomdev reads Playwright's JSON report, requires at least one pass
+in each required project, and fails on a missing project, an empty or
+entirely skipped project, test failures or an incomplete report. It
+reports failed and skipped test titles and project counts, suppresses raw
+child output and tells you to rerun the command in `web/` for diagnostics.
+It propagates cancellation to child process groups and removes temporary
+files.
+
+For native debugging, run the Playwright suite directly from `web/`; see
+[develop the browser application](../../CONTRIBUTING.md#develop-the-browser-application)
+for commands. To check navigation manually, start the embedded executable
+with Vite stopped, visit
+`/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm
+the heading remains `a/b v2` and the script loads from the same origin.
