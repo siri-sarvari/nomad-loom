@@ -61,15 +61,16 @@ check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
 A blocked cache write can resemble a build error.
 
 [Pull request CI](../../.github/workflows/ci.yml) runs `verify go`,
-`verify web`, `verify browser --reuse` and `verify docs` in independent
-jobs. The frontend job publishes its fresh `web/dist` bundle and manifest
-from `verify web`. The browser job downloads that bundle in the same run,
-installs the locked frontend dependencies and Playwright browsers
-explicitly, and runs `verify browser --reuse`. Together the jobs cover
-`verify all`, including production compilation and browser verification,
-without repeating the aggregate. The Go job also runs the toolkit race
-tests separately. For formatting failures, format the listed files and
-retry.
+`verify web`, `verify browser --reuse` and `verify docs` in separate
+jobs. The Go job remains independent. The browser job depends on the
+frontend job in the same workflow run: the frontend job publishes its
+fresh `web/dist` bundle and manifest from `verify web`, and the browser
+job downloads that bundle, installs the locked frontend dependencies and
+Playwright browsers explicitly, and runs `verify browser --reuse`.
+Together the jobs cover `verify all`, including production compilation
+and browser verification, without repeating the aggregate. The Go job
+also runs the toolkit race tests separately. For formatting failures,
+format the listed files and retry.
 
 Read the final verdict on stderr, such as `PASS verify all` or `FAIL test go`.
 See [result guarantees](loomdev.md#results) for exit status, exact test
@@ -324,7 +325,7 @@ Run `go run ./tools/loomdev verify browser` from the repository root. It
 exercises the production executable with embedded assets and never uses the
 Vite development server. It needs downloaded Go modules, a Git checkout
 with a commit, locked frontend dependencies, Playwright packages, browser
-binaries and host prerequisites. [Install those prerequisites explicitly](../../CONTRIBUTING.md#develop-the-browser-application);
+binaries and host prerequisites. [Install those prerequisites explicitly](../../CONTRIBUTING.md#prepare-for-verification);
 loomdev and doctor never install Playwright browser binaries or system
 libraries. Standalone `verify web`, `verify browser` and `build` provision
 locked npm packages with `npm ci`.
@@ -371,8 +372,8 @@ child output and tells you to rerun the command in `web/` for diagnostics.
 It propagates cancellation to child process groups and removes temporary
 files.
 
-For native debugging, run the Playwright suite directly from `web/`; see
-[develop the browser application](../../CONTRIBUTING.md#develop-the-browser-application)
+For native debugging, run the same tests directly from `web/`; see
+[run Playwright smoke tests](../../CONTRIBUTING.md#run-playwright-smoke-tests)
 for commands. To check navigation manually, start the embedded executable
 with Vite stopped, visit
 `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm

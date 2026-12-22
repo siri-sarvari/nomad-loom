@@ -89,7 +89,7 @@ The Playwright fixtures start the executable from the repository root, or
 ephemeral port and isolated SQLite store. They restart the server on the
 same store when a test requests it and stop it and remove the temporary
 directory during teardown. Traces and screenshots on failure go to
-`web/test-results`.
+`web/test-results/playwright-results`.
 
 For native debugging, run the same tests directly from `web/`:
 
@@ -97,7 +97,7 @@ For native debugging, run the same tests directly from `web/`:
 npx playwright test --project=chromium --headed
 npx playwright test --project=chromium --debug
 npx playwright test --project=firefox browser/smoke.spec.ts -g "@focused"
-npx playwright show-trace test-results/PATH/trace.zip
+npx playwright show-trace test-results/playwright-results/PATH/trace.zip
 ```
 
 Use `npx playwright test --help` for project, line and UI controls. The
