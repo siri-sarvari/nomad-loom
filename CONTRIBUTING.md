@@ -84,12 +84,11 @@ tests run against that production executable with Vite stopped. From
 npm run browser
 ```
 
-The Playwright fixtures start the executable from the repository root, or
-`LOOM_BROWSER_EXECUTABLE` when set, in a temporary directory with an
-ephemeral port and isolated SQLite store. They restart the server on the
-same store when a test requests it and stop it and remove the temporary
-directory during teardown. Traces and screenshots on failure go to
-`web/test-results/playwright-results`.
+Native tests start `./nomad-loom`, or `LOOM_BROWSER_EXECUTABLE` when set,
+in an isolated temporary directory and SQLite store; see
+[browser verification](docs/development/verification.md#verify-in-browsers)
+for fixture lifecycle, restart and reuse rules. Traces and screenshots on
+failure go to `web/test-results/playwright-results`.
 
 For native debugging, run the same tests directly from `web/`:
 
@@ -100,10 +99,11 @@ npx playwright test --project=firefox browser/smoke.spec.ts -g "@focused"
 npx playwright show-trace test-results/playwright-results/PATH/trace.zip
 ```
 
-Use `npx playwright test --help` for project, line and UI controls. The
-browser projects run full Chromium coverage and focused Firefox and WebKit
-checks. See [browser verification](docs/development/verification.md#verify-in-browsers)
-for standalone and reused-bundle behavior.
+Use `npx playwright test --help` for project, line and UI controls. Native
+commands use the repository Playwright projects; see
+[browser verification](docs/development/verification.md#verify-in-browsers)
+for project coverage, required-project rules and standalone/reused-bundle
+behavior.
 
 ## Build the embedded executable
 
@@ -119,9 +119,10 @@ go run ./tools/loomdev build
 The build checks Go, Node.js and npm, runs a fresh locked `npm ci`, generates
 OpenAPI TypeScript declarations, type-checks, bundles the production Vite
 application and compiles Loom with the `embedded` tag. It reports the
-resulting executable at `./nomad-loom` and writes the reusable production
-bundle to `web/dist`. The bundle manifest records local changes as dirty, so
-standalone builds still work without claiming a clean revision.
+resulting executable at `./nomad-loom` and writes the production bundle and
+its reusable manifest to `web/dist`. See
+[build manifests](docs/development/verification.md#build-the-embedded-executable)
+for manifest contents, dirty-state rules and failure behavior.
 
 The direct equivalent, which skips the orchestrator and bundle manifest, is:
 
