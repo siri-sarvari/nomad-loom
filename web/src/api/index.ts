@@ -121,17 +121,45 @@ function resource(
 function get<P extends keyof paths>(path: P, target: Target) {
   return request<Read<P>>(resource(path, target), "GET");
 }
-export function listJobs(namespace: string) {
-  return request<Read<typeof jobs>>(
+export async function listJobs(namespace: string) {
+  const result = await request<Read<typeof jobs>>(
     jobs + "?" + new URLSearchParams({ namespace }),
     "GET",
   );
+  if (
+    !Array.isArray(result) ||
+    result.some((job) => job?.namespace !== namespace)
+  )
+    throw failure("GET", 200);
+  return result;
 }
-export const getJob = (target: Target) => get("/v1/jobs/{job_id}", target);
-export const listVersions = (target: Target) =>
-  get("/v1/jobs/{job_id}/versions", target);
-export const getVersion = (target: Exact) =>
-  get("/v1/jobs/{job_id}/versions/{version}", target);
+
+export async function getJob(target: Target) {
+  const { namespace, id } = target;
+  const job = await get("/v1/jobs/{job_id}", target);
+  if (job.namespace !== namespace || job.job_id !== id)
+    throw failure("GET", 200);
+  return job;
+}
+
+export async function listVersions(target: Target) {
+  const versions = await get("/v1/jobs/{job_id}/versions", target);
+  if (!Array.isArray(versions)) throw failure("GET", 200);
+  return versions;
+}
+
+export async function getVersion(target: Exact) {
+  const { namespace, id, version } = target;
+  const detail = await get("/v1/jobs/{job_id}/versions/{version}", target);
+  if (
+    detail.namespace !== namespace ||
+    detail.job_id !== id ||
+    detail.version !== version
+  )
+    throw failure("GET", 200);
+  return detail;
+}
+
 export async function getSource(target: Exact) {
   const url = resource("/v1/jobs/{job_id}/versions/{version}/source", target);
   const source = await request<Schema["Source"]>(url, "GET", undefined, parse);

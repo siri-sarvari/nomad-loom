@@ -1,6 +1,10 @@
 import { afterEach, it, expect, vi } from "vitest";
 import {
+  getJob,
   getSource,
+  getVersion,
+  listJobs,
+  listVersions,
   registerJob,
   setDefault,
   setLabel,
@@ -136,4 +140,49 @@ it("interprets the same error in the context of each write", async () => {
     message: expect.stringContaining("may have succeeded"),
   });
   expect(send).toHaveBeenCalledTimes(3);
+});
+
+const target = { namespace: "dev", id: "a%2Fb", version: 2 };
+const identity = { namespace: "dev", job_id: "a%2Fb", version: 2 };
+
+it.each([
+  [
+    "getJob namespace",
+    () => getJob(target),
+    { ...identity, namespace: "other" },
+  ],
+  ["getJob raw ID", () => getJob(target), { ...identity, job_id: "a/b" }],
+  [
+    "getVersion namespace",
+    () => getVersion(target),
+    { ...identity, namespace: "other" },
+  ],
+  [
+    "getVersion raw ID",
+    () => getVersion(target),
+    { ...identity, job_id: "a/b" },
+  ],
+  ["getVersion number", () => getVersion(target), { ...identity, version: 1 }],
+  ["getVersion type", () => getVersion(target), { ...identity, version: "2" }],
+  ["listJobs shape", () => listJobs("dev"), {}],
+  [
+    "listJobs namespace",
+    () => listJobs("dev"),
+    [identity, { ...identity, namespace: "other" }],
+  ],
+  ["listJobs missing entry", () => listJobs("dev"), [null]],
+  ["listVersions shape", () => listVersions(target), {}],
+] as const)("fails a metadata read with invalid %s", async (_, read, body) => {
+  vi.stubGlobal("fetch", async () => Response.json(body));
+  await expect(read()).rejects.toMatchObject({
+    status: 200,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+});
+
+it("accepts empty metadata collections", async () => {
+  vi.stubGlobal("fetch", async () => Response.json([]));
+  await expect(listJobs("dev")).resolves.toEqual([]);
+  await expect(listVersions(target)).resolves.toEqual([]);
 });

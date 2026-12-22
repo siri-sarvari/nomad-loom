@@ -59,6 +59,12 @@ Never pass a pre-escaped browser segment or a router-decoded parameter
 through as an API identity. Reject malformed escapes before loading data.
 Keep list search local to the browser.
 
+Before returning job or version details, the API module checks the
+response against the requested namespace, raw job ID and, for version
+details, exact version. Collection reads require arrays. Every job in
+a job list must belong to the requested namespace. Treat a mismatch
+as a failed read and discard the whole response.
+
 | View | Read plan |
 | --- | --- |
 | Jobs | Discover populated namespaces independently of listing jobs in the active namespace. Filter the list locally. |
