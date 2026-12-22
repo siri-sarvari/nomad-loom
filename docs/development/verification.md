@@ -8,7 +8,7 @@ the tool, follow the [loomdev interface design](loomdev.md).
 Run [loomdev](../../tools/loomdev/) from the repository root with the
 Go version in [go.mod](../../go.mod) or later. Use a Unix environment
 such as Linux, macOS or WSL for process group cancellation. Allow a
-writable Go build cache, temporary files and loopback listeners. Full
+writable Go build cache, temporary files and loopback listeners. Full Go
 verification and doctor also need a race-supported platform, cgo and a
 working C compiler. No running server or cluster is needed.
 
@@ -21,12 +21,19 @@ when dependencies change. From the repository root, use
 | `doctor` | Check prerequisites on a new checkout or troubleshoot setup. |
 | `verify quick` | Check Go formatting, compilation, vet and ordinary module tests before committing. |
 | `verify all` | Run the Go checks with coverage and a separate race suite for [final PR verification](workflow.md#pull-requests). |
+| `verify web --quick` | [Check the frontend](#verify-the-frontend) with installed dependencies, without bundling or integration. |
+| `verify web` | Install locked dependencies and run all [frontend checks](#verify-the-frontend). |
+| `test web FILE TITLE` | [Run a single ordinary Vitest test](#verify-the-frontend). |
 | `verify docs` | [Check documentation links and indexes](#check-documentation). |
 | `verify coverage` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
 | `test PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
 Doctor checks offline dependency resolution and a race build that compiles
-fresh C code with the configured compiler. If Go cannot launch loomdev,
+fresh C code with the configured compiler. It also checks Node.js, npm,
+installed web dependencies against the lock and Go prerequisites for
+integration. It continues across scopes and installs nothing. Missing
+web tools fail doctor but leave `verify quick` and `verify all` available.
+If Go cannot launch loomdev,
 check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
 A blocked cache write can resemble a build error.
 
@@ -191,21 +198,40 @@ rejects incompatible files without modifying them.
 
 ## Verify the frontend
 
-With the [local prerequisites](../../CONTRIBUTING.md#develop-the-browser-application)
-installed, run from the repository root in a fresh checkout
+With the [frontend prerequisites](../../CONTRIBUTING.md#develop-the-browser-application)
+and Go modules installed, run these from the repository root. No browser
+binaries are needed.
 
 ```sh
-cd web
-npm ci
-npm run check
-npm run integration
+go run ./tools/loomdev verify web
+go run ./tools/loomdev verify web --quick
+go run ./tools/loomdev test web eslint.test.js 'ts source > rejects conditional Hooks'
 ```
 
-The frontend CI job runs these checks separately from loomdev.
-`npm run check` checks formatting, runs ESLint and Vitest, regenerates API
-types, type checks the project and builds production assets. Use
-`npm run format` to apply Prettier and `npm test` for unit and component
-tests alone.
+Full verification and the frontend CI job use the same command. It replaces
+`web/node_modules` with a clean `npm ci` installation, runs `npm run check`
+and then `npm run integration`. Allow registry access for uncached packages.
+Each Vitest suite must report at least one pass independently.
+
+Quick (`npm run check:quick`) and focused runs reuse installed dependencies. Run `npm ci` in
+`web/` first or after lock changes. Both verification modes check Prettier
+formatting, run ESLint with zero warnings allowed, run ordinary Vitest
+tests including ESLint configuration and React Testing Library tests,
+and regenerate OpenAPI declarations before strict type checking. Only
+full verification bundles production assets with Vite and runs integration.
+
+For a focused test, give the path relative to `web/` and the literal,
+case-sensitive test title including enclosing suite names separated by
+` > `. Use a `.test` or `.spec` file with a js, jsx, ts or tsx extension.
+Exactly one matching test must pass. Missing, duplicate and skipped
+targets fail. This runs only Vitest.
+
+Loomdev suppresses raw frontend output. Skip numbers refer to file and
+test positions in the Vitest report. For local diagnostics run the failed
+script in `web/`, such as `npm run format:check`, `npm run lint`, `npm test`,
+`npm run build` or `npm run integration`. Use `npm run format` to apply
+Prettier. Keep job contents, variable values and credentials out of
+published diagnostics.
 
 When changing registry operations or errors, run `npm run typecheck` in
 `web/` to regenerate types and check the

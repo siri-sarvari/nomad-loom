@@ -12,10 +12,11 @@ import (
 // Run these integrations in the race suite so quick needs no C compiler.
 func TestDoctorCompiler(t *testing.T) {
 	passingModule(t)
+	fakeWeb(t)
 	var log strings.Builder
 	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err != nil ||
 		!strings.Contains(log.String(), "PASS offline dependencies\n") ||
-		!strings.HasSuffix(log.String(), "PASS race build\nPASS doctor\n") {
+		!strings.Contains(log.String(), "PASS race build\n") || !strings.HasSuffix(log.String(), "PASS doctor\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 	missing := filepath.Join(t.TempDir(), "missing-cc")
