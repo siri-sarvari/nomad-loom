@@ -40,8 +40,8 @@ import ("testing"; "fixture/child")
 func TestChild(t *testing.T) {child.B()}
 `)
 	var log, table strings.Builder
-	err := run(t.Context(), []string{"verify", "coverage"}, &log, &table)
-	if err != nil || !strings.HasSuffix(log.String(), "PASS verify coverage\n") {
+	err := run(t.Context(), []string{"coverage", "go"}, &log, &table)
+	if err != nil || !strings.HasSuffix(log.String(), "PASS coverage go\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 	const want = "| Go package | Statement coverage |\n" +

@@ -36,8 +36,9 @@ branch. Use a short, descriptive name such as `feat/dependency-engine`,
 
 ## Commit conventions
 
-Run [quick verification](verification.md#run-loomdev) before committing.
-Agents must wait for it to pass before every commit.
+Run the [repository-wide quick profile](verification.md#run-loomdev)
+before committing. Agents must wait for it to pass before every commit.
+Scoped checks provide development feedback and do not satisfy this requirement.
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 Use a type, an optional scope in parentheses, and a short description of

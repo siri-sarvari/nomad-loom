@@ -17,6 +17,23 @@ See the [development workflow](docs/development/workflow.md) for issues
 and pull requests, and the [documentation guide](docs/README.md) for
 project documentation.
 
+## Prepare for verification
+
+Go development and scoped Go verification work without Node.js.
+Both repository-wide [verification profiles](docs/development/verification.md#run-loomdev)
+require Git and the [frontend prerequisites](#develop-the-browser-application).
+After installing those tools, run these commands from the repository root.
+
+```sh
+go mod download
+(cd web && npm ci)
+go run ./tools/loomdev doctor
+go run ./tools/loomdev verify quick
+```
+
+Doctor and full verification also require cgo and a working C compiler
+on a race-supported platform.
+
 ## Develop the browser application
 
 Go builds and tests run independently of Node and frontend assets.

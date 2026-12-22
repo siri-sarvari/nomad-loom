@@ -35,20 +35,20 @@ func TestExecutable(t *testing.T) {
 	}
 	passingModule(t)
 	log.Reset()
-	if err := r.command(io.Discard, bin, "test", ".", "TestValue"); err != nil ||
-		!strings.HasSuffix(log.String(), "PASS test\n") {
+	if err := r.command(io.Discard, bin, "test", "go", ".", "TestValue"); err != nil ||
+		!strings.HasSuffix(log.String(), "PASS test go\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 
 	write(t, "fixture.go", "package fixture\n\nfunc Value() int { return undefinedName }\n")
 	log.Reset()
-	err := r.command(io.Discard, bin, "verify", "quick")
+	err := r.command(io.Discard, bin, "verify", "go", "--quick")
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) ||
 		exit.ExitCode() != 1 ||
 		!strings.Contains(log.String(), "undefinedName") ||
 		!strings.Contains(log.String(), "build:") ||
-		!strings.HasSuffix(log.String(), "FAIL verify quick\n") {
+		!strings.HasSuffix(log.String(), "FAIL verify go --quick\n") {
 		t.Fatalf("expected build failure and exit 1, got %v\n%s", err, log.String())
 	}
 }
@@ -68,7 +68,7 @@ func Testhelper()           {}
 `)
 	write(t, "child/excluded_test.go", "//go:build ignore\n\npackage child\n\nimport \"testing\"\n\nfunc TestExcluded(t *testing.T) {}\n")
 	var log strings.Builder
-	if err := run(t.Context(), []string{"verify", "quick"}, &log, io.Discard); err != nil {
+	if err := run(t.Context(), []string{"verify", "go", "--quick"}, &log, io.Discard); err != nil {
 		t.Fatalf("helper-only package: %v\n%s", err, log.String())
 	}
 	write(t, "child/child_test.go", `package child_test
@@ -78,11 +78,11 @@ import "testing"
 func TestMustFail(t *testing.T) { t.Fatal("should fail") }
 `)
 	log.Reset()
-	err := run(t.Context(), []string{"verify", "quick"}, &log, io.Discard)
+	err := run(t.Context(), []string{"verify", "go", "--quick"}, &log, io.Discard)
 	if err == nil ||
 		!strings.Contains(err.Error(), "fixture/child") ||
 		!strings.Contains(err.Error(), "TestMustFail") ||
-		!strings.HasSuffix(log.String(), "FAIL verify quick\n") {
+		!strings.HasSuffix(log.String(), "FAIL verify go --quick\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 }
@@ -102,7 +102,7 @@ func (w *cancelOnCoverage) Write(p []byte) (int, error) {
 
 func TestCoverageFailures(t *testing.T) {
 	passingModule(t)
-	args := []string{"verify", "coverage"}
+	args := []string{"coverage", "go"}
 	t.Run("cancel before summary", func(t *testing.T) {
 		checkWorkspace(t)
 		ctx, cancel := context.WithCancel(t.Context())
@@ -110,7 +110,7 @@ func TestCoverageFailures(t *testing.T) {
 		log := &cancelOnCoverage{cancel: cancel}
 		var out strings.Builder
 		err := run(ctx, args, log, &out)
-		if !errors.Is(err, context.Canceled) || out.Len() != 0 || !strings.HasSuffix(log.String(), "FAIL verify coverage\n") {
+		if !errors.Is(err, context.Canceled) || out.Len() != 0 || !strings.HasSuffix(log.String(), "FAIL coverage go\n") {
 			t.Fatalf("%v\n%s", err, log.String())
 		}
 	})
@@ -128,7 +128,7 @@ func TestCoverageFailures(t *testing.T) {
 			pathErr.Op != "write" ||
 			!strings.Contains(err.Error(), "coverage summary") ||
 			!strings.Contains(log.String(), "PASS coverage\n") ||
-			!strings.HasSuffix(log.String(), "FAIL verify coverage\n") {
+			!strings.HasSuffix(log.String(), "FAIL coverage go\n") {
 			t.Fatalf("%v\n%s", err, log.String())
 		}
 	})
@@ -155,5 +155,73 @@ func TestSilentDeclarations(t *testing.T) {
 				t.Fatalf("runnable=%t, got %v", tc.runnable, err)
 			}
 		})
+	}
+}
+
+func profileFixture(t *testing.T) {
+	t.Helper()
+	passingModule(t)
+	isolateGit(t)
+	trackDocs(t)
+	fakeWeb(t)
+}
+
+func TestQuickProfile(t *testing.T) {
+	for _, tc := range []struct{ name, failure, want string }{
+		{"success", "", "PASS verify quick"},
+		{"missing suite", "missing-check:quick", "missing Vitest"},
+		{"broken link", "", "missing.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			profileFixture(t)
+			t.Setenv("FIXTURE_FAILURE", tc.failure)
+			if tc.name == "broken link" {
+				write(t, guide, "[broken](missing.md)")
+			}
+			var log, table strings.Builder
+			err := run(t.Context(), []string{"verify", "quick"}, &log, &table)
+			if (err == nil) != (tc.name == "success") || !strings.Contains(log.String(), tc.want) || table.Len() != 0 {
+				t.Fatalf("%v\n%s", err, log.String())
+			}
+			if err == nil {
+				for _, scope := range []string{"go --quick", "web --quick", "docs"} {
+					if strings.Count(log.String(), "PASS verify "+scope+"\n") != 1 {
+						t.Fatal(log.String())
+					}
+				}
+			} else if !strings.HasSuffix(log.String(), "FAIL verify quick\n") {
+				t.Fatal(log.String())
+			}
+		})
+	}
+}
+
+func TestHelp(t *testing.T) {
+	var out strings.Builder
+	if err := run(t.Context(), []string{"--help"}, io.Discard, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify docs", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
+		if !strings.Contains(out.String(), cmd) {
+			t.Errorf("missing %s in %s", cmd, out.String())
+		}
+	}
+}
+
+func TestDoctorBlockedTemp(t *testing.T) {
+	profileFixture(t)
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(dir, "go.mod"))
+	var log strings.Builder
+	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil {
+		t.Fatal(log.String())
+	}
+	for _, want := range []string{"temporary directory", "FAIL doctor go", "FAIL doctor web", "PASS doctor docs", "FAIL doctor\n"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("missing %q in %s", want, log.String())
+		}
 	}
 }

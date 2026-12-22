@@ -19,28 +19,38 @@ when dependencies change. From the repository root, use
 | Command | When to use |
 | --- | --- |
 | `doctor` | Check prerequisites on a new checkout or troubleshoot setup. |
-| `verify quick` | Check Go formatting, compilation, vet and ordinary module tests before committing. |
-| `verify all` | Run the Go checks with coverage and a separate race suite for [final PR verification](workflow.md#pull-requests). |
+| `verify quick` | Run quick Go, quick web and documentation checks before committing. |
+| `verify all` | Run full Go, full web and documentation checks for [final PR verification](workflow.md#pull-requests). |
+| `verify go --quick` | Check Go formatting, compilation, vet and ordinary module tests. |
+| `verify go` | Check formatting, compilation and vet, then run module tests with coverage and again with the race detector. |
 | `verify web --quick` | [Check the frontend](#verify-the-frontend) with installed dependencies, without bundling or integration. |
 | `verify web` | Install locked dependencies and run all [frontend checks](#verify-the-frontend). |
 | `test web FILE TITLE` | [Run a single ordinary Vitest test](#verify-the-frontend). |
 | `verify docs` | [Check documentation links and indexes](#check-documentation). |
-| `verify coverage` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
-| `test PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
+| `coverage go` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
+| `test go PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
-Doctor checks offline dependency resolution and a race build that compiles
-fresh C code with the configured compiler. It also checks Node.js, npm,
-installed web dependencies against the lock and Go prerequisites for
-integration. It continues across scopes and installs nothing. Missing
-web tools fail doctor but leave `verify quick` and `verify all` available.
+Use `--help` to list commands. Profiles run Go, web and docs in order and
+stop on the first failure. Both need [frontend tools](#verify-the-frontend)
+and a Git checkout. Quick reuses installed web dependencies. Full replaces
+them with `npm ci`. Neither requires browsers or builds an embedded binary.
+
+Doctor checks offline Go dependency resolution and a race build that
+compiles fresh C code with the configured compiler. It checks Node.js,
+npm, installed dependencies against the lock and Go prerequisites for
+integration. For docs it checks Git discovery of tracked Markdown.
+It reports each scope even after failures and installs nothing.
+Missing web tools leave both Go commands and `verify docs` available.
 If Go cannot launch loomdev,
 check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
 A blocked cache write can resemble a build error.
 
-[Pull request CI](../../.github/workflows/ci.yml) runs `verify all` on every
-revision. For formatting failures, format the listed files and retry.
+[Pull request CI](../../.github/workflows/ci.yml) runs `verify go`,
+`verify web` and `verify docs` in independent jobs. Together they cover
+`verify all`. The Go job also runs the toolkit race tests separately.
+For formatting failures, format the listed files and retry.
 
-Read the final verdict on stderr, such as `PASS verify all` or `FAIL test`.
+Read the final verdict on stderr, such as `PASS verify all` or `FAIL test go`.
 See [result guarantees](loomdev.md#results) for exit status, exact test
 matches and how skips affect the verdict. On failure,
 read the preceding diagnostics for the failed check, setup errors,
@@ -52,7 +62,7 @@ and executable examples. Check that `TestMain` calls `m.Run()` if any
 were found. This detects a silent package, but cannot prove that every
 test in a partially executed package ran.
 
-Tests run fresh. Child commands use the
+Go tests run fresh. Go commands use the
 local toolchain and module cache offline, override GOFLAGS, disable workspace
 mode and have a 15-minute deadline each. Go caches may grow. loomdev removes
 temporary output, including coverage profiles, on completion or cancellation.
@@ -72,8 +82,7 @@ punctuation matches literally. Go can run parents and descendants.
 ## Check documentation
 
 Run `go run ./tools/loomdev verify docs` from the repository root with Git
-available. After module download this read-only check runs offline. It runs
-separately from quick, all and CI.
+available. After module download this read-only check runs offline.
 
 Git lists tracked `.md` and `.markdown` files, including skills and templates.
 The check reads their working-tree contents, so stage new files for discovery.
@@ -101,7 +110,7 @@ leads to the intended explanation separately.
 Document server settings and accepted values in the
 [annotated example](../../nomad-loom.hcl.example). Keep every setting uncommented
 at its default value. Run
-`go run ./tools/loomdev test ./internal/config TestExampleConfig` to verify the example.
+`go run ./tools/loomdev test go ./internal/config TestExampleConfig` to verify the example.
 
 Test file discovery and explicit selection in temporary directories.
 A missing explicit path must fail even when the working directory contains
@@ -139,7 +148,7 @@ From the repository root, run the [integration test](../../registry_restart_test
 without starting Loom or Nomad first.
 
 ```sh
-go run ./tools/loomdev test . TestRegistryRestart
+go run ./tools/loomdev test go . TestRegistryRestart
 ```
 
 The test starts Loom on a loopback port with a temporary SQLite database.
@@ -161,11 +170,11 @@ Run this from the repository root for fresh module tests with cross-package
 instrumentation. It omits the separate formatting, build, vet and race checks.
 
 ```sh
-go run ./tools/loomdev verify coverage
+go run ./tools/loomdev coverage go
 ```
 
-Both `verify coverage` and `verify all` print a Markdown table on stdout.
-GitHub Actions publishes the table from `verify all` in the job summary.
+`coverage go`, `verify go` and `verify all` print a Markdown table on stdout.
+GitHub Actions publishes the table from `verify go` in the job summary.
 See [result guarantees](loomdev.md#results) for how coverage affects success.
 Each package gets credit for statements exercised by any package's tests. The
 statement-weighted **Total** includes all packages. **Product** excludes
@@ -208,7 +217,7 @@ go run ./tools/loomdev verify web --quick
 go run ./tools/loomdev test web eslint.test.js 'ts source > rejects conditional Hooks'
 ```
 
-Full verification and the frontend CI job use the same command. It replaces
+Full web verification and the frontend CI job use the same command. It replaces
 `web/node_modules` with a clean `npm ci` installation, runs `npm run check`
 and then `npm run integration`. Allow registry access for uncached packages.
 Each Vitest suite must report at least one pass independently.

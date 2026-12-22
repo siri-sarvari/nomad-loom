@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -23,6 +24,7 @@ const (
 
 type docsCheck struct {
 	root            *os.Root
+	files           []string
 	paths           map[string]bool // true for directories
 	pages           map[string]document
 	mapped, indexed map[string]bool
@@ -41,25 +43,15 @@ func isMarkdown(name string) bool {
 	return ext == ".md" || ext == ".markdown"
 }
 
-func verifyDocs(ctx context.Context) error {
+func (c *docsCheck) discover(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
 	data, err := exec.CommandContext(ctx, "git", "ls-files", "-z", "--cached", "--deduplicate", "--", ":/").Output()
 	if err != nil {
-		return fmt.Errorf("docs discovery: git ls-files: %w", err)
+		return fmt.Errorf("docs discovery: install Git and run from the checkout root: git ls-files: %w", err)
 	}
-	root, err := os.OpenRoot(".")
-	if err != nil {
-		return fmt.Errorf("docs checkout: %w", err)
-	}
-	defer root.Close()
-	c := docsCheck{
-		root:    root,
-		paths:   map[string]bool{".": true},
-		pages:   make(map[string]document),
-		mapped:  make(map[string]bool),
-		indexed: make(map[string]bool),
-	}
-	md := markdownParser()
-	var files []string
+	c.paths = map[string]bool{".": true}
+
 	for name := range strings.SplitSeq(string(data), "\x00") {
 		if name == "" {
 			continue
@@ -72,13 +64,32 @@ func verifyDocs(ctx context.Context) error {
 			c.paths[dir] = true
 		}
 		if isMarkdown(name) {
-			files = append(files, name)
+			c.files = append(c.files, name)
 		}
 	}
-	if len(files) == 0 {
+	if len(c.files) == 0 {
 		return errors.New("docs discovery: no tracked Markdown files")
 	}
-	for _, name := range files {
+	return ctx.Err()
+}
+
+func verifyDocs(ctx context.Context) error {
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return fmt.Errorf("docs checkout: %w", err)
+	}
+	defer root.Close()
+	c := docsCheck{
+		root:    root,
+		pages:   make(map[string]document),
+		mapped:  make(map[string]bool),
+		indexed: make(map[string]bool),
+	}
+	md := markdownParser()
+	if err := c.discover(ctx); err != nil {
+		return err
+	}
+	for _, name := range c.files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -103,7 +114,7 @@ func verifyDocs(ctx context.Context) error {
 			c.checkLink(name, link)
 		}
 	}
-	c.checkIndexes(files)
+	c.checkIndexes()
 	if len(c.findings) > 0 {
 		slices.Sort(c.findings)
 		return errors.New(strings.Join(c.findings, "\n"))
@@ -201,12 +212,12 @@ func decisionNumber(s string) string {
 	return ""
 }
 
-func (c *docsCheck) checkIndexes(files []string) {
+func (c *docsCheck) checkIndexes() {
 	if c.paths[skills] && !c.mapped[skills] {
 		c.report(documentMap, 0, "Document Map", "missing collection %q", skills)
 	}
 	numbers := map[string]string{}
-	for _, name := range files {
+	for _, name := range c.files {
 		if strings.Contains(name, "/testdata/") || strings.Contains(name, "/fixtures/") || strings.Contains(name, "/templates/") {
 			continue
 		}
