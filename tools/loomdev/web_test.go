@@ -37,18 +37,43 @@ echo 'private fixture'
 case "$1 $2" in
  "ci "*) [ "$FIXTURE_FAILURE" != install ]; exit;;
  "run check"|"run check:quick") if [ "$FIXTURE_FAILURE" = lint ]; then echo '> lint'; exit 1; fi;;
+ "run build") if [ "$FIXTURE_FAILURE" = sleep ]; then echo '> build'; sleep 10 & echo $! > build.pid; wait; exit 1; fi;;
  "run integration") if [ "$FIXTURE_FAILURE" = integration ]; then exit 1; fi;;
  "test --") [ "$4" = "-t" ] && [ "$5" = '^suite > a\.b$' ] || exit 1;;
  *) exit 0;;
+esac
+case "$1 $2" in
+ "run check")
+   mkdir -p dist/ui/assets
+   printf '%s\n' '<!doctype html><script type="module" src="/ui/assets/index-fixture.js"></script>' > dist/index.html
+   printf 'console.log("fixture")\n' > dist/ui/assets/index-fixture.js;;
+ "run build")
+   case "$FIXTURE_FAILURE" in
+     typecheck) echo '> typecheck'; exit 1;;
+     generate) echo '> generate'; exit 1;;
+     build) echo '> build'; exit 1;;
+   esac
+   mkdir -p dist/ui/assets
+   case "$FIXTURE_FAILURE" in
+     no-entry) ;;
+     missing-asset) printf '%s\n' '<script type="module" src="/ui/assets/missing.js"></script>' > dist/index.html;;
+     stale-entry) printf '%s\n' '<script type="module" src="/src/main.tsx"></script>' > dist/index.html;;
+     outside-asset) printf '%s\n' '<script type="module" src="/other/app.js"></script>' > dist/index.html;;
+     *)
+       printf '%s\n' '<!doctype html><script type="module" src="/ui/assets/index-fixture.js"></script>' > dist/index.html
+       [ "$FIXTURE_FAILURE" = no-asset-file ] || printf 'console.log("fixture")\n' > dist/ui/assets/index-fixture.js;;
+   esac;;
 esac
 [ "$FIXTURE_FAILURE" != "missing-$2" ] || exit 0
 status=passed
 passed=1
 pending=0
 if [ "$FIXTURE_FAILURE" = "skip-$2" ]; then status=skipped; passed=0; pending=1; fi
+if [ -n "$LOOMDEV_REPORT" ]; then
 cat > "$LOOMDEV_REPORT" <<END
 {"success":true,"numTotalTests":1,"numPassedTests":$passed,"numPendingTests":$pending,"testResults":[{"name":"$PWD/example.test.ts","status":"passed","assertionResults":[{"ancestorTitles":["suite"],"title":"a.b","status":"$status"}]}]}
 END
+fi
 `,
 	} {
 		path := filepath.Join(bin, tool)
@@ -81,7 +106,9 @@ func TestWeb(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			passingModule(t)
+			isolateGit(t)
 			fakeWeb(t)
+			commit := commitFixture(t)
 			checkWorkspace(t)
 			t.Setenv("FIXTURE_FAILURE", tc.fail)
 			var log strings.Builder
@@ -93,6 +120,17 @@ func TestWeb(t *testing.T) {
 				calls, err := os.ReadFile("web/calls")
 				if err != nil || string(calls) != tc.calls {
 					t.Fatalf("calls %q, %v", calls, err)
+				}
+			}
+			switch tc.name {
+			case "full":
+				manifest := readBundleManifest(t)
+				if manifest.Format != webFormat || manifest.Entry != webEntryName || manifest.Commit != commit || !manifest.Dirty {
+					t.Fatalf("unexpected manifest: %+v", manifest)
+				}
+			case "quick":
+				if _, err := os.Stat(filepath.Join("web", "dist", "manifest.json")); !os.IsNotExist(err) {
+					t.Fatalf("quick web verification wrote a manifest: %v", err)
 				}
 			}
 		})

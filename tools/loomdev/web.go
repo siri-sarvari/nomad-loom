@@ -19,7 +19,7 @@ func (r runner) webCommand(out io.Writer, report string, args ...string) error {
 	return r.runIn("web", []string{"LOOMDEV_REPORT=" + report}, out, args...)
 }
 
-func (r runner) webSetup(command string) error {
+func (r runner) webTools() []error {
 	var problems []error
 	for _, tool := range []struct{ name, major string }{{"node", "v24"}, {"npm", "11"}} {
 		var out strings.Builder
@@ -30,6 +30,11 @@ func (r runner) webSetup(command string) error {
 			fmt.Fprintln(r.log, "PASS", tool.name, tool.major+".x")
 		}
 	}
+	return problems
+}
+
+func (r runner) webSetup(command string) error {
+	problems := r.webTools()
 	if command == "doctor" || command == "verify web" {
 		probe := r
 		probe.log = io.Discard
@@ -46,6 +51,12 @@ func (r runner) webSetup(command string) error {
 		return errors.Join(problems...)
 	}
 	if command == "verify web" {
+		if _, _, err := r.sourceState(); err != nil {
+			return err
+		}
+		if err := clearWebDist(); err != nil {
+			return fmt.Errorf("prepare web bundle: %w", err)
+		}
 		return r.installWeb()
 	}
 	return r.checkWebDependencies()
@@ -100,9 +111,38 @@ func (r runner) web(command string, args []string) error {
 		if err := r.webSuite("ordinary", "", "", "run", "check"); err != nil {
 			return err
 		}
+		if err := r.webArtifact(); err != nil {
+			return err
+		}
 		return r.webSuite("integration", "", "", "run", "integration")
 	}
 	return r.webSuite("ordinary", "", "", "run", "check:quick")
+}
+
+func webFailureStage(script string, output []byte) string {
+	stage := script
+	// Only surface known npm script headers, never arbitrary log lines.
+	for line := range strings.Lines(string(output)) {
+		switch strings.TrimSpace(line) {
+		case "> format:check":
+			stage = "format:check"
+		case "> lint":
+			stage = "lint"
+		case "> test":
+			stage = "test"
+		case "> generate":
+			stage = "generate"
+		case "> typecheck":
+			if script == "npm run check:quick" {
+				stage = "typecheck including generation"
+			} else {
+				stage = "typecheck"
+			}
+		case "> build":
+			stage = "build including generation, type checking and bundling"
+		}
+	}
+	return stage
 }
 
 func (r runner) webSuite(name, file, title string, args ...string) error {
@@ -114,20 +154,7 @@ func (r runner) webSuite(name, file, title string, args ...string) error {
 	fmt.Fprintln(r.log, "RUN", script)
 	var output bytes.Buffer
 	if err := r.webCommand(&output, report, append([]string{"npm"}, args...)...); err != nil {
-		stage := script
-		// Only surface known npm script headers, never arbitrary log lines.
-		for line := range strings.Lines(output.String()) {
-			switch strings.TrimSpace(line) {
-			case "> format:check", "> lint", "> test":
-				stage = strings.TrimSpace(line[1:])
-			case "> typecheck":
-				if script == "npm run check:quick" {
-					stage = "typecheck including generation"
-				}
-			case "> build":
-				stage = "build including generation, type checking and bundling"
-			}
-		}
+		stage := webFailureStage(script, output.Bytes())
 		return fmt.Errorf("%s: %s failed, rerun %s in web/ for local diagnostics: %w", name, stage, script, err)
 	}
 	data, err := os.ReadFile(report)

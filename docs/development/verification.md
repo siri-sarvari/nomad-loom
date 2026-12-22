@@ -20,21 +20,25 @@ when dependencies change. From the repository root, use
 | --- | --- |
 | `doctor` | Check prerequisites on a new checkout or troubleshoot setup. |
 | `verify quick` | Run quick Go, quick web and documentation checks before committing. |
-| `verify all` | Run full Go, full web and documentation checks for [final PR verification](workflow.md#pull-requests). |
+| `verify all` | Run full Go, full web and documentation checks, then build the embedded executable for [final PR verification](workflow.md#pull-requests). |
 | `verify go --quick` | Check Go formatting, compilation, vet and ordinary module tests. |
 | `verify go` | Check formatting, compilation and vet, then run module tests with coverage and again with the race detector. |
 | `verify web --quick` | [Check the frontend](#verify-the-frontend) with installed dependencies, without bundling or integration. |
 | `verify web` | Install locked dependencies and run all [frontend checks](#verify-the-frontend). |
 | `test web FILE TITLE` | [Run a single ordinary Vitest test](#verify-the-frontend). |
 | `verify docs` | [Check documentation links and indexes](#check-documentation). |
+| `build` | [Build the embedded executable](#build-the-embedded-executable) and reusable web bundle manifest. |
 | `coverage go` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
 | `test go PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
 Use `--help` to list commands. Profiles run Go, web and docs in order and
 stop on the first failure. Both need [frontend tools](#verify-the-frontend)
 and a Git checkout. Quick reuses installed web dependencies. Full replaces
-them with `npm ci`. Neither requires browsers. Full web verification builds and runs the
-[embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable).
+them with `npm ci`. Neither requires browsers. `verify all` also runs
+`build`, which reuses the fresh production bundle from `verify web` without
+repeating installation, generation or bundling. Full web verification builds
+and runs the [embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
+and records the production bundle manifest.
 
 Doctor checks offline Go dependency resolution and a race build that
 compiles fresh C code with the configured compiler. It checks Node.js,
@@ -48,7 +52,9 @@ A blocked cache write can resemble a build error.
 
 [Pull request CI](../../.github/workflows/ci.yml) runs `verify go`,
 `verify web` and `verify docs` in independent jobs. Together they cover
-`verify all`. The Go job also runs the toolkit race tests separately.
+`verify all`; the web job's integration suite compiles and exercises the
+embedded executable, and full web verification records the reusable bundle
+manifest. The Go job also runs the toolkit race tests separately.
 For formatting failures, format the listed files and retry.
 
 Read the final verdict on stderr, such as `PASS verify all` or `FAIL test go`.
@@ -206,11 +212,47 @@ Use the storage tests in [quick verification](#run-loomdev) to check that
 Loom initializes an empty database, reopens a compatible database and
 rejects incompatible files without modifying them.
 
+## Build the embedded executable
+
+With Go, Node.js 24, npm 11, Git with a commit and downloaded Go modules,
+run this from the repository root.
+
+```sh
+go run ./tools/loomdev build
+```
+
+The build checks the Go, Node.js and npm toolchains without requiring race
+support or browsers. It clears `web/dist`, installs the locked dependencies
+with `npm ci`, and runs `npm run build` to generate OpenAPI TypeScript
+declarations, type-check in strict mode and produce the Vite production
+bundle. It verifies the fresh `index.html` entry point and every local
+`/ui/assets/` reference, writes the bundle manifest, and compiles the server
+with `go build -tags embedded -o nomad-loom .`. The reported executable path
+is `./nomad-loom`. Install, generation, type-checking, bundling, bundle
+verification and Go compilation failures stop at that stage and leave no
+fresh manifest or stale executable.
+
+The production bundle in `web/dist` is the reusable artifact format for CI
+and browser verification. `web/dist/manifest.json` contains `format` set to
+`loom-web-bundle/v1`, entry point `index.html`, source `commit`, a `dirty`
+flag and sorted `files` entries with each relative path and SHA-256 digest.
+The manifest does not list itself. Builds with local changes remain usable
+and record `dirty: true`; only a clean checkout records a clean source
+revision.
+
+`verify all` runs `verify go`, `verify web`, `verify docs` and `build`.
+Its build step reuses the fresh bundle produced by `verify web` without
+repeating installation, generation or bundling, then validates the bundle,
+writes the manifest and compiles the executable. `verify quick` omits
+`build`. See
+[local build setup](../../CONTRIBUTING.md#build-the-embedded-executable) for
+the direct `npm` and `go build` equivalent.
+
 ## Verify the frontend
 
-With the [frontend prerequisites](../../CONTRIBUTING.md#develop-the-browser-application)
-and Go modules installed, run these from the repository root. No browser
-binaries are needed.
+With the [frontend prerequisites](../../CONTRIBUTING.md#develop-the-browser-application),
+Go modules, and a Git checkout with a commit, run these from the repository
+root. No browser binaries are needed.
 
 ```sh
 go run ./tools/loomdev verify web
@@ -219,8 +261,8 @@ go run ./tools/loomdev test web eslint.test.js 'ts source > rejects conditional 
 ```
 
 Full web verification and the frontend CI job use the same command. It replaces
-`web/node_modules` with a clean `npm ci` installation, runs `npm run check`
-and then `npm run integration`. Allow registry access for uncached packages.
+`web/node_modules` with a clean `npm ci` installation, runs `npm run check`,
+verifies the fresh bundle and writes its manifest, and then runs `npm run integration`. Allow registry access for uncached packages.
 Each Vitest suite must report at least one pass independently.
 
 Quick (`npm run check:quick`) and focused runs reuse installed dependencies. Run `npm ci` in
@@ -228,7 +270,9 @@ Quick (`npm run check:quick`) and focused runs reuse installed dependencies. Run
 formatting, run ESLint with zero warnings allowed, run ordinary Vitest
 tests including ESLint configuration and React Testing Library tests,
 and regenerate OpenAPI declarations before strict type checking. Only
-full verification bundles production assets with Vite and runs integration.
+full verification clears `web/dist`, bundles production assets with Vite,
+verifies the entry point and assets, writes the bundle manifest and runs
+integration.
 
 For a focused test, give the path relative to `web/` and the literal,
 case-sensitive test title including enclosing suite names separated by

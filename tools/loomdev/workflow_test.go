@@ -158,12 +158,34 @@ func TestSilentDeclarations(t *testing.T) {
 	}
 }
 
+func executableModule(t *testing.T) {
+	t.Helper()
+	fixtureModule(t)
+	write(t, "fixture.go", `package main
+
+func Value() int { return 1 }
+
+func main() {}
+`)
+	write(t, "fixture_test.go", `package main
+
+import "testing"
+
+func TestValue(t *testing.T) {
+	if Value() != 1 {
+		t.Fatal("unexpected value")
+	}
+}
+`)
+}
+
 func profileFixture(t *testing.T) {
 	t.Helper()
-	passingModule(t)
+	executableModule(t)
 	isolateGit(t)
 	trackDocs(t)
 	fakeWeb(t)
+	commitFixture(t)
 }
 
 func TestQuickProfile(t *testing.T) {
@@ -189,6 +211,12 @@ func TestQuickProfile(t *testing.T) {
 						t.Fatal(log.String())
 					}
 				}
+				if strings.Contains(log.String(), "RUN go build\n") || strings.Contains(log.String(), "RUN npm ci\n") || strings.Contains(log.String(), "RUN npm run build\n") {
+					t.Errorf("quick verification built the executable: %s", log.String())
+				}
+				if _, err := os.Stat(filepath.Join("web", "dist")); !os.IsNotExist(err) {
+					t.Errorf("quick web verification bundled assets: %v", err)
+				}
 			} else if !strings.HasSuffix(log.String(), "FAIL verify quick\n") {
 				t.Fatal(log.String())
 			}
@@ -201,7 +229,7 @@ func TestHelp(t *testing.T) {
 	if err := run(t.Context(), []string{"--help"}, io.Discard, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify docs", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
+	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify docs", "build", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
 		if !strings.Contains(out.String(), cmd) {
 			t.Errorf("missing %s in %s", cmd, out.String())
 		}

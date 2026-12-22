@@ -39,6 +39,7 @@ const usage = `usage: loomdev COMMAND
   verify go [--quick]
   verify web [--quick]
   verify docs
+  build
   coverage go
   test go PACKAGE TEST
   test web FILE TITLE`
@@ -46,8 +47,8 @@ const usage = `usage: loomdev COMMAND
 func parseCommand(args []string) string {
 	switch len(args) {
 	case 1:
-		if args[0] == "doctor" {
-			return "doctor"
+		if args[0] == "doctor" || args[0] == "build" {
+			return args[0]
 		}
 	case 2:
 		if args[0] == "coverage" && args[1] == "go" {
@@ -86,19 +87,22 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 		checks := []string{"verify go", "verify web", "verify docs"}
 		if command == "verify quick" {
 			checks = []string{"verify go --quick", "verify web --quick", "verify docs"}
+		} else {
+			checks = append(checks, "build")
 		}
 		for _, check := range checks {
 			fmt.Fprintln(log, "RUN", check)
-			if failure := execute(ctx, check, nil, log, summary); failure != nil {
+			reuse := command == "verify all" && check == "build"
+			if failure := execute(ctx, check, nil, reuse, log, summary); failure != nil {
 				err = fmt.Errorf("%s: %w", check, failure)
 				break
 			}
 			fmt.Fprintln(log, "PASS", check)
 		}
 	case "test go", "test web":
-		err = execute(ctx, command, args[2:], log, summary)
+		err = execute(ctx, command, args[2:], false, log, summary)
 	default:
-		err = execute(ctx, command, nil, log, summary)
+		err = execute(ctx, command, nil, false, log, summary)
 	}
 	if err != nil {
 		fmt.Fprintln(log, err)
@@ -109,7 +113,7 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 	return err
 }
 
-func execute(ctx context.Context, command string, args []string, log, summary io.Writer) (err error) {
+func execute(ctx context.Context, command string, args []string, reuseBuildBundle bool, log, summary io.Writer) (err error) {
 	if command == "test go" {
 		if err := validate(args[0], args[1]); err != nil {
 			return err
@@ -136,6 +140,9 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	}
 	if command == "verify web" || command == "verify web --quick" || command == "test web" {
 		return r.web(command, args)
+	}
+	if command == "build" {
+		return r.build(reuseBuildBundle)
 	}
 	if err := r.setup(command); err != nil {
 		return fmt.Errorf("setup: %w", err)
@@ -205,7 +212,9 @@ func (r runner) checks() error {
 
 func (r runner) setup(command string) error {
 	tools := []string{"go"}
-	if command != "test go" && command != "coverage go" && command != "integration" {
+	switch command {
+	case "test go", "coverage go", "integration", "build":
+	default:
 		tools = append(tools, "gofmt")
 	}
 	full := command == "doctor" || command == "verify go"

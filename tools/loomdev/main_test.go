@@ -21,6 +21,24 @@ func write(t *testing.T, name, content string) {
 	}
 }
 
+func commitFixture(t *testing.T) string {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", "-A"},
+		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "-m", "fixture"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	out, err := exec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 func fixtureModule(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -206,6 +224,7 @@ func TestInvalidArguments(t *testing.T) {
 		{[]string{"test", "go", ".", "TestA", "TestB"}, "FAIL loomdev"},
 		{[]string{"test", "go", ".", "Test.*"}, "FAIL test go"},
 		{[]string{"test", ".", "TestA"}, "FAIL loomdev"},
+		{[]string{"build", "extra"}, "FAIL loomdev"},
 		{[]string{"verify", "coverage"}, "FAIL loomdev"},
 		{[]string{"verify", "docs", "--quick"}, "FAIL loomdev"},
 		{[]string{"verify", "unknown"}, "FAIL loomdev"},

@@ -67,13 +67,27 @@ for the full verification sequence.
 
 ## Build the embedded executable
 
-With Go and the [frontend prerequisites](#develop-the-browser-application)
-installed, run these commands from the repository root.
+With Go, the [frontend prerequisites](#develop-the-browser-application),
+Git and downloaded Go modules (`go mod download`), run these commands from
+the repository root.
+
+```sh
+go run ./tools/loomdev build
+./nomad-loom
+```
+
+The build checks Go, Node.js and npm, runs a fresh locked `npm ci`, generates
+OpenAPI TypeScript declarations, type-checks, bundles the production Vite
+application and compiles Loom with the `embedded` tag. It reports the
+resulting executable at `./nomad-loom` and writes the reusable production
+bundle to `web/dist`. The bundle manifest records local changes as dirty, so
+standalone builds still work without claiming a clean revision.
+
+The direct equivalent, which skips the orchestrator and bundle manifest, is:
 
 ```sh
 (cd web && npm ci && npm run build)
 go build -tags embedded -o nomad-loom .
-./nomad-loom
 ```
 
 Open <http://127.0.0.1:8080/>. The executable serves the interface and
