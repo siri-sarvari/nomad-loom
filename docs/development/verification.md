@@ -32,18 +32,20 @@ when dependencies change. From the repository root, use
 | `test go PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
 Use `--help` to list commands. Profiles run Go, web and docs in order and
-stop on the first failure. Both need [frontend tools](#verify-the-frontend)
-and a Git checkout. Quick reuses installed web dependencies. Full replaces
-them with `npm ci`. Neither requires browsers. `verify all` also runs
-`build`, which reuses the fresh production bundle from `verify web` without
-repeating installation, generation or bundling. Full web verification builds
-and runs the [embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
+stop on the first failure; `verify all` then runs `build`. Both profiles
+need [frontend tools](#verify-the-frontend) and a Git checkout. Quick reuses
+installed web dependencies. Full replaces them with `npm ci`. Neither
+requires browsers. `verify all` reuses the fresh production bundle from
+`verify web` without repeating installation, generation or bundling. Full
+web verification builds and runs the
+[embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
 and records the production bundle manifest.
 
 Doctor checks offline Go dependency resolution and a race build that
 compiles fresh C code with the configured compiler. It checks Node.js,
 npm, installed dependencies against the lock and Go prerequisites for
-integration. For docs it checks Git discovery of tracked Markdown.
+integration. For build manifests it checks that Git resolves a source
+commit. For docs it checks Git discovery of tracked Markdown.
 It reports each scope even after failures and installs nothing.
 Missing web tools leave both Go commands and `verify docs` available.
 If Go cannot launch loomdev,
@@ -214,23 +216,15 @@ rejects incompatible files without modifying them.
 
 ## Build the embedded executable
 
-With Go, Node.js 24, npm 11, Git with a commit and downloaded Go modules,
-run this from the repository root.
-
-```sh
-go run ./tools/loomdev build
-```
-
-The build checks the Go, Node.js and npm toolchains without requiring race
-support or browsers. It clears `web/dist`, installs the locked dependencies
-with `npm ci`, and runs `npm run build` to generate OpenAPI TypeScript
-declarations, type-check in strict mode and produce the Vite production
-bundle. It verifies the fresh `index.html` entry point and every local
-`/ui/assets/` reference, writes the bundle manifest, and compiles the server
-with `go build -tags embedded -o nomad-loom .`. The reported executable path
-is `./nomad-loom`. Install, generation, type-checking, bundling, bundle
-verification and Go compilation failures stop at that stage and leave no
-fresh manifest or stale executable.
+Run `go run ./tools/loomdev build` from the repository root using the
+[local build setup and direct equivalent](../../CONTRIBUTING.md#build-the-embedded-executable).
+The command checks Go, Node.js, npm and a Git checkout with a commit without
+requiring race support or browsers. It clears `web/dist`, runs `npm ci` and
+`npm run build` (OpenAPI declaration generation, strict type checking and
+the Vite production bundle), verifies the fresh `index.html` entry point and
+every local `/ui/assets/` reference, writes the bundle manifest, and
+compiles the server with `go build -tags embedded -o nomad-loom .`. Success
+reports `./nomad-loom`.
 
 The production bundle in `web/dist` is the reusable artifact format for CI
 and browser verification. `web/dist/manifest.json` contains `format` set to
@@ -240,13 +234,19 @@ The manifest does not list itself. Builds with local changes remain usable
 and record `dirty: true`; only a clean checkout records a clean source
 revision.
 
+Once prerequisite checks pass, the build removes any previous executable and
+clears `web/dist` before installing. An install, generation, type-checking,
+bundling or bundle-verification failure stops at that stage and leaves
+neither a fresh manifest nor a stale executable. A Go compilation failure
+leaves the verified bundle and manifest in `web/dist` but no executable.
+Nested `npm run build` failures report the combined build stage rather than
+guessing which inner command failed.
+
 `verify all` runs `verify go`, `verify web`, `verify docs` and `build`.
 Its build step reuses the fresh bundle produced by `verify web` without
 repeating installation, generation or bundling, then validates the bundle,
 writes the manifest and compiles the executable. `verify quick` omits
-`build`. See
-[local build setup](../../CONTRIBUTING.md#build-the-embedded-executable) for
-the direct `npm` and `go build` equivalent.
+`build`.
 
 ## Verify the frontend
 

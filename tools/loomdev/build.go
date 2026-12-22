@@ -59,6 +59,11 @@ func (r runner) build(reuse bool) error {
 		if _, _, err := r.sourceState(); err != nil {
 			return err
 		}
+	}
+	if err := removeExecutable(); err != nil {
+		return fmt.Errorf("prepare executable: %w", err)
+	}
+	if !reuse {
 		if err := clearWebDist(); err != nil {
 			return fmt.Errorf("prepare web bundle: %w", err)
 		}
@@ -76,6 +81,13 @@ func (r runner) build(reuse bool) error {
 		return err
 	}
 	fmt.Fprintf(r.log, "executable: ./%s\n", executableName)
+	return nil
+}
+
+func removeExecutable() error {
+	if err := os.Remove(executableName); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return nil
 }
 
@@ -99,9 +111,6 @@ func (r runner) buildWeb() error {
 }
 
 func (r runner) compileExecutable() error {
-	if err := os.Remove(executableName); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove previous executable: %w", err)
-	}
 	return r.step("go build", "go", "build", "-tags", "embedded", "-o", executableName, ".")
 }
 
@@ -277,7 +286,7 @@ var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 func (r runner) sourceState() (string, bool, error) {
 	var out strings.Builder
 	if err := r.command(&out, "git", "rev-parse", "--verify", "HEAD"); err != nil {
-		return "", false, fmt.Errorf("identify source commit: run from a Git checkout with a commit: %w", err)
+		return "", false, fmt.Errorf("identify source commit: install Git and run from a Git checkout with a commit: %w", err)
 	}
 	commit := strings.TrimSpace(out.String())
 	if !commitPattern.MatchString(commit) {

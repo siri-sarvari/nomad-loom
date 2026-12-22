@@ -192,6 +192,10 @@ func (r runner) doctor(tempErr error) error {
 	check("go", tempErr, func() error { return r.setup("doctor") })
 	check("web", tempErr, func() error { return r.webSetup("doctor") })
 	check("docs", nil, func() error { return new(docsCheck).discover(r.ctx) })
+	check("build", tempErr, func() error {
+		_, _, err := r.sourceState()
+		return err
+	})
 	return errors.Join(problems...)
 }
 

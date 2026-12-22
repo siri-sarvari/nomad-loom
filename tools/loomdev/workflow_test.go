@@ -236,6 +236,19 @@ func TestHelp(t *testing.T) {
 	}
 }
 
+func TestDoctorRequiresCommit(t *testing.T) {
+	passingModule(t)
+	isolateGit(t)
+	trackDocs(t)
+	fakeWeb(t)
+	t.Setenv("CGO_ENABLED", "0")
+	var log strings.Builder
+	err := run(t.Context(), []string{"doctor"}, &log, io.Discard)
+	if err == nil || !strings.Contains(log.String(), "FAIL doctor build\n") || !strings.Contains(log.String(), "PASS doctor docs\n") || !strings.Contains(err.Error(), "Git checkout with a commit") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+}
+
 func TestDoctorBlockedTemp(t *testing.T) {
 	profileFixture(t)
 	dir, err := os.Getwd()
@@ -247,7 +260,7 @@ func TestDoctorBlockedTemp(t *testing.T) {
 	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil {
 		t.Fatal(log.String())
 	}
-	for _, want := range []string{"temporary directory", "FAIL doctor go", "FAIL doctor web", "PASS doctor docs", "FAIL doctor\n"} {
+	for _, want := range []string{"temporary directory", "FAIL doctor go", "FAIL doctor web", "PASS doctor docs", "FAIL doctor build", "FAIL doctor\n"} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("missing %q in %s", want, log.String())
 		}

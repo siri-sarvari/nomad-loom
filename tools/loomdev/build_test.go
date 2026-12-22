@@ -45,6 +45,7 @@ func seedStaleBundle(t *testing.T) {
 	write(t, filepath.Join("web", "dist", "index.html"), `<script src="/ui/assets/old.js"></script>`)
 	write(t, filepath.Join("web", "dist", "ui", "assets", "old.js"), "old")
 	write(t, filepath.Join("web", "dist", "manifest.json"), `{"format":"stale"}`)
+	write(t, "nomad-loom", "old binary")
 }
 
 func readBundleManifest(t *testing.T) bundleManifest {
@@ -194,8 +195,8 @@ func TestBuildFailures(t *testing.T) {
 	}{
 		{"install", "install", "npm ci"},
 		{"bundle", "build", "build including generation, type checking and bundling failed"},
-		{"typecheck", "typecheck", "typecheck failed"},
-		{"generate", "generate", "generate failed"},
+		{"typecheck", "typecheck", "build including generation, type checking and bundling failed"},
+		{"generate", "generate", "build including generation, type checking and bundling failed"},
 		{"missing entry", "no-entry", "missing fresh entry point index.html"},
 		{"missing asset", "missing-asset", "missing referenced production asset"},
 		{"stale entry", "stale-entry", "outside /ui/assets/"},
@@ -232,7 +233,6 @@ func TestBuildFailures(t *testing.T) {
 func TestBuildCompileFailure(t *testing.T) {
 	buildFixture(t)
 	seedStaleBundle(t)
-	write(t, "nomad-loom", "old binary")
 	write(t, "broken_embedded.go", "//go:build embedded\n\npackage main\n\nvar _ = missingEmbeddedSymbol\n")
 	var log strings.Builder
 	err := run(t.Context(), []string{"build"}, &log, io.Discard)

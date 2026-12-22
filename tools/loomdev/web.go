@@ -121,25 +121,37 @@ func (r runner) web(command string, args []string) error {
 
 func webFailureStage(script string, output []byte) string {
 	stage := script
+	combined := false
 	// Only surface known npm script headers, never arbitrary log lines.
+	// Nested build headers are printed before any inner command runs, so once
+	// a combined step is entered its subtler headers cannot prove which
+	// inner command failed.
 	for line := range strings.Lines(string(output)) {
 		switch strings.TrimSpace(line) {
 		case "> format:check":
-			stage = "format:check"
+			if !combined {
+				stage = "format:check"
+			}
 		case "> lint":
-			stage = "lint"
+			if !combined {
+				stage = "lint"
+			}
 		case "> test":
-			stage = "test"
-		case "> generate":
-			stage = "generate"
-		case "> typecheck":
-			if script == "npm run check:quick" {
-				stage = "typecheck including generation"
-			} else {
-				stage = "typecheck"
+			if !combined {
+				stage = "test"
 			}
 		case "> build":
+			combined = true
 			stage = "build including generation, type checking and bundling"
+		case "> typecheck":
+			if !combined {
+				combined = true
+				if script == "npm run check:quick" {
+					stage = "typecheck including generation"
+				} else {
+					stage = "typecheck"
+				}
+			}
 		}
 	}
 	return stage

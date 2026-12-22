@@ -36,7 +36,12 @@ echo "$1 $2" >> calls
 echo 'private fixture'
 case "$1 $2" in
  "ci "*) [ "$FIXTURE_FAILURE" != install ]; exit;;
- "run check"|"run check:quick") if [ "$FIXTURE_FAILURE" = lint ]; then echo '> lint'; exit 1; fi;;
+ "run check"|"run check:quick")
+   if [ "$FIXTURE_FAILURE" = lint ]; then echo '> lint'; exit 1; fi
+   if [ "$FIXTURE_FAILURE" = check-build ]; then
+     printf '%s\n' '> check' '> check:base' '> format:check' '> lint' '> test' '> build' '> typecheck' '> generate'
+     exit 1
+   fi;;
  "run build") if [ "$FIXTURE_FAILURE" = sleep ]; then echo '> build'; sleep 10 & echo $! > build.pid; wait; exit 1; fi;;
  "run integration") if [ "$FIXTURE_FAILURE" = integration ]; then exit 1; fi;;
  "test --") [ "$4" = "-t" ] && [ "$5" = '^suite > a\.b$' ] || exit 1;;
@@ -48,10 +53,9 @@ case "$1 $2" in
    printf '%s\n' '<!doctype html><script type="module" src="/ui/assets/index-fixture.js"></script>' > dist/index.html
    printf 'console.log("fixture")\n' > dist/ui/assets/index-fixture.js;;
  "run build")
+   printf '%s\n' '> build' '> typecheck' '> generate'
    case "$FIXTURE_FAILURE" in
-     typecheck) echo '> typecheck'; exit 1;;
-     generate) echo '> generate'; exit 1;;
-     build) echo '> build'; exit 1;;
+     typecheck|generate|build) exit 1;;
    esac
    mkdir -p dist/ui/assets
    case "$FIXTURE_FAILURE" in
@@ -97,6 +101,7 @@ func TestWeb(t *testing.T) {
 		{"focused", focused, "", "PASS test web", "test --\n"},
 		{"install", full, "install", "npm ci:", ""},
 		{"lint", full, "lint", "lint", ""},
+		{"check build", full, "check-build", "build including generation, type checking and bundling failed", ""},
 		{"integration", full, "integration", "integration:", ""},
 		{"ordinary skipped", full, "skip-check", "no passing", ""},
 		{"integration skipped", full, "skip-integration", "no passing", ""},
@@ -147,7 +152,7 @@ func TestDoctorScopes(t *testing.T) {
 	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil {
 		t.Fatal(log.String())
 	}
-	for _, want := range []string{"enable cgo", "install node", "PASS web integration Go", "FAIL doctor go", "FAIL doctor web", "FAIL doctor docs"} {
+	for _, want := range []string{"enable cgo", "install node", "PASS web integration Go", "FAIL doctor go", "FAIL doctor web", "FAIL doctor docs", "FAIL doctor build"} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("missing %q in %s", want, log.String())
 		}
