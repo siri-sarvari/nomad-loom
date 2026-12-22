@@ -45,11 +45,18 @@ function failure(operation: Operation, status = 0, error?: Schema["Error"]) {
   );
 }
 
+async function readUtf8(response: Response) {
+  return new TextDecoder("utf-8", { fatal: true }).decode(
+    await response.arrayBuffer(),
+  );
+}
+
 async function request<T>(
   url: string,
   operation: Operation,
   body?: string,
-  decode: (text: string) => unknown = JSON.parse,
+  decode: (response: Response) => Promise<unknown> = (response) =>
+    response.json(),
 ): Promise<T> {
   const method = operation === "GET" ? "GET" : writes[operation].method;
   let status = 0;
@@ -69,11 +76,7 @@ async function request<T>(
         .trim()
         .toLowerCase();
       if (mediaType !== "application/json") throw failure(operation, status);
-      const error = JSON.parse(
-        new TextDecoder("utf-8", { fatal: true }).decode(
-          await response.arrayBuffer(),
-        ),
-      );
+      const error = JSON.parse(await readUtf8(response));
       if (
         typeof error?.code === "string" &&
         typeof error.message === "string" &&
@@ -86,7 +89,7 @@ async function request<T>(
     const expected = method === "GET" ? 200 : method === "POST" ? 201 : 204;
     if (status !== expected) throw failure(operation, status);
     if (status === 204) return undefined as T;
-    const value = decode(await response.text());
+    const value = await decode(response);
     if (!value || typeof value !== "object") throw failure(operation, status);
     return value as T;
   } catch (error) {
@@ -162,7 +165,12 @@ export async function getVersion(target: Exact) {
 
 export async function getSource(target: Exact) {
   const url = resource("/v1/jobs/{job_id}/versions/{version}/source", target);
-  const source = await request<Schema["Source"]>(url, "GET", undefined, parse);
+  const source = await request<Schema["Source"]>(
+    url,
+    "GET",
+    undefined,
+    async (response) => parse(await readUtf8(response)),
+  );
   if (
     typeof source.jobspec !== "string" ||
     !source.jobspec ||

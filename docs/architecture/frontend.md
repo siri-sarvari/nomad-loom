@@ -155,7 +155,9 @@ Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
 throughout the editor, transport and viewer.
 
 - Reject invalid UTF-8 during upload. Preserve any byte order mark and
-  original line endings when decoding the file.
+  original line endings when decoding the file. On retrieval, fail the
+  source read if the response contains invalid UTF-8. Replacing malformed
+  bytes would silently change the original inputs.
 - Keep variable input as text. Use lossless parsing and serialization for
   both evaluation and registration. Read source responses as text before
   lossless parsing. Ordinary metadata can use native JSON handling.

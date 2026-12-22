@@ -79,6 +79,27 @@ it.each([
   ).rejects.toMatchObject({ status: 200, outcome: "failed" });
 });
 
+it("rejects invalid UTF-8 inside an otherwise valid source response", async () => {
+  const bytes = new TextEncoder().encode('{"jobspec":"X","variables":{}}');
+  bytes[bytes.indexOf("X".charCodeAt(0))] = 0xff;
+  vi.stubGlobal("fetch", async () => new Response(bytes));
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 1 }),
+  ).rejects.toMatchObject({
+    status: 200,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+});
+
+it("preserves valid Unicode including a literal replacement character", async () => {
+  const jobspec = "\uFEFF# 雪 \uFFFD\r\n";
+  vi.stubGlobal("fetch", async () => Response.json({ jobspec, variables: {} }));
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 1 }),
+  ).resolves.toEqual({ jobspec, variables: "{}" });
+});
+
 it("treats an invalid returned identity as an unknown outcome", async () => {
   const send = vi.fn(async () =>
     Response.json(
