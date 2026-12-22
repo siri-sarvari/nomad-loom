@@ -33,6 +33,14 @@ const (
 func docsWorkspace(t *testing.T) {
 	t.Helper()
 	fixtureModule(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	isolateGit(t)
+}
+
+func isolateGit(t *testing.T) {
+	t.Helper()
 	// Even after Chdir, Git can still use the caller's worktree or index.
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -50,8 +58,6 @@ func docsWorkspace(t *testing.T) {
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("HOME", dir)
-	t.Setenv("XDG_CONFIG_HOME", dir)
 }
 
 func docsGit(t *testing.T, args ...string) {
@@ -64,6 +70,11 @@ func docsGit(t *testing.T, args ...string) {
 func docsFixture(t *testing.T) {
 	t.Helper()
 	docsWorkspace(t)
+	trackDocs(t)
+}
+
+func trackDocs(t *testing.T) {
+	t.Helper()
 	docsGit(t, "init", "-q")
 	for name, body := range map[string]string{
 		"README.md":                            "# Start\n[Guide][ref] [here](#start) [directory](docs/)\n\n[ref]: docs/A%20Guide.md#caf%C3%A9--%E6%9D%B1%E4%BA%AC-go_now\n",

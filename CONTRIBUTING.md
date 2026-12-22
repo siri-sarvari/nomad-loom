@@ -17,6 +17,23 @@ See the [development workflow](docs/development/workflow.md) for issues
 and pull requests, and the [documentation guide](docs/README.md) for
 project documentation.
 
+## Prepare for verification
+
+From the repository root in a Git checkout, install the
+[frontend prerequisites](#develop-the-browser-application) and prepare
+both [verification profiles](docs/development/verification.md#run-loomdev).
+
+```sh
+go mod download
+(cd web && npm ci)
+go run ./tools/loomdev doctor
+go run ./tools/loomdev verify quick
+```
+
+Doctor and full verification also require cgo and a working C compiler
+on a race-supported platform. For Go work without Node, use
+`go run ./tools/loomdev verify go --quick` or omit `--quick` for full Go checks.
+
 ## Develop the browser application
 
 Go builds and tests run independently of Node and frontend assets.

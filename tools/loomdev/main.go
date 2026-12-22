@@ -33,29 +33,72 @@ type runner struct {
 	log io.Writer
 }
 
-func run(ctx context.Context, args []string, log, summary io.Writer) error {
-	command := "loomdev"
-	wantArgs := 0
-	switch {
-	case len(args) > 0 && args[0] == "doctor":
-		command, wantArgs = "doctor", 1
-	case len(args) >= 2 && args[0] == "verify" && (args[1] == "docs" || args[1] == "quick" || args[1] == "coverage" || args[1] == "all"):
-		command, wantArgs = "verify "+args[1], 2
-	case len(args) >= 2 && args[0] == "verify" && args[1] == "web":
-		command, wantArgs = "verify web", 2
-		if len(args) == 3 && args[2] == "--quick" {
-			command, wantArgs = "verify web --quick", 3
+const usage = `usage: loomdev COMMAND
+  doctor
+  verify quick | verify all
+  verify go [--quick]
+  verify web [--quick]
+  verify docs
+  coverage go
+  test go PACKAGE TEST
+  test web FILE TITLE`
+
+func parseCommand(args []string) string {
+	switch len(args) {
+	case 1:
+		if args[0] == "doctor" {
+			return "doctor"
 		}
-	case len(args) >= 2 && args[0] == "test" && args[1] == "web":
-		command, wantArgs = "test web", 4
-	case len(args) > 0 && args[0] == "test":
-		command, wantArgs = "test", 3
+	case 2:
+		if args[0] == "coverage" && args[1] == "go" {
+			return "coverage go"
+		}
+		if args[0] == "verify" {
+			switch args[1] {
+			case "quick", "all", "go", "web", "docs":
+				return "verify " + args[1]
+			}
+		}
+	case 3:
+		if args[0] == "verify" && (args[1] == "go" || args[1] == "web") && args[2] == "--quick" {
+			return "verify " + args[1] + " --quick"
+		}
+	case 4:
+		if args[0] == "test" && (args[1] == "go" || args[1] == "web") {
+			return "test " + args[1]
+		}
 	}
+	return ""
+}
+
+func run(ctx context.Context, args []string, log, summary io.Writer) error {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
+		_, err := fmt.Fprintln(summary, usage)
+		return err
+	}
+	command := parseCommand(args)
 	var err error
-	if wantArgs == 0 || len(args) != wantArgs {
-		err = errors.New("usage: loomdev doctor | verify docs | verify web [--quick] | test web FILE TITLE | verify quick | verify coverage | verify all | test ./package TestName[/child]")
-	} else {
-		err = execute(ctx, command, args, log, summary)
+	switch command {
+	case "":
+		command = "loomdev"
+		err = errors.New(usage)
+	case "verify quick", "verify all":
+		checks := []string{"verify go", "verify web", "verify docs"}
+		if command == "verify quick" {
+			checks = []string{"verify go --quick", "verify web --quick", "verify docs"}
+		}
+		for _, check := range checks {
+			fmt.Fprintln(log, "RUN", check)
+			if failure := execute(ctx, check, nil, log, summary); failure != nil {
+				err = fmt.Errorf("%s: %w", check, failure)
+				break
+			}
+			fmt.Fprintln(log, "PASS", check)
+		}
+	case "test go", "test web":
+		err = execute(ctx, command, args[2:], log, summary)
+	default:
+		err = execute(ctx, command, nil, log, summary)
 	}
 	if err != nil {
 		fmt.Fprintln(log, err)
@@ -67,8 +110,8 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 }
 
 func execute(ctx context.Context, command string, args []string, log, summary io.Writer) (err error) {
-	if command == "test" {
-		if err := validate(args[1], args[2]); err != nil {
+	if command == "test go" {
+		if err := validate(args[0], args[1]); err != nil {
 			return err
 		}
 	}
@@ -86,33 +129,47 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	r := runner{ctx, dir, log}
 	switch command {
 	case "doctor":
-		fmt.Fprintln(log, "Go:")
-		goErr := r.setup(command)
-		fmt.Fprintln(log, "Web:")
-		return errors.Join(goErr, r.webSetup(command))
+		var problems []error
+		for _, scope := range []struct {
+			name  string
+			check func() error
+		}{
+			{"go", func() error { return r.setup(command) }},
+			{"web", func() error { return r.webSetup(command) }},
+			{"docs", func() error { return new(docsCheck).discover(ctx) }},
+		} {
+			fmt.Fprintln(log, "RUN doctor", scope.name)
+			if err := scope.check(); err != nil {
+				fmt.Fprintln(log, "FAIL doctor", scope.name)
+				problems = append(problems, fmt.Errorf("%s: %w", scope.name, err))
+			} else {
+				fmt.Fprintln(log, "PASS doctor", scope.name)
+			}
+		}
+		return errors.Join(problems...)
 	case "verify web", "verify web --quick", "test web":
-		return r.web(command, args[2:])
+		return r.web(command, args)
 	}
 	if err := r.setup(command); err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
 
-	if command == "test" {
-		return r.tests("focused", args[1], args[2])
+	if command == "test go" {
+		return r.tests("focused", args[0], args[1])
 	}
-	if command != "verify coverage" {
+	if command != "coverage go" {
 		if err := r.checks(); err != nil {
 			return err
 		}
 	}
-	if command == "verify quick" {
+	if command == "verify go --quick" {
 		return r.tests("ordinary", "./...", "")
 	}
 	profile := filepath.Join(dir, "coverage.out")
 	if err := r.tests("coverage", "./...", "", "-coverpkg=./...", "-coverprofile="+profile); err != nil {
 		return err
 	}
-	if command == "verify all" {
+	if command == "verify go" {
 		if err := r.tests("race", "./...", "", "-race"); err != nil {
 			return err
 		}
@@ -140,10 +197,10 @@ func (r runner) checks() error {
 
 func (r runner) setup(command string) error {
 	tools := []string{"go"}
-	if command != "test" && command != "verify coverage" && command != "integration" {
+	if command != "test go" && command != "coverage go" && command != "integration" {
 		tools = append(tools, "gofmt")
 	}
-	full := command == "doctor" || command == "verify all"
+	full := command == "doctor" || command == "verify go"
 	for _, tool := range tools {
 		if _, err := exec.LookPath(tool); err != nil {
 			return fmt.Errorf("install %s or check PATH: %w", tool, err)

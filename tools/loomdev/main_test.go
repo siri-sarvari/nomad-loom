@@ -69,16 +69,16 @@ func TestParent(t *testing.T) {
 		want         string
 		verdict      string
 	}{
-		{"quick", good, []string{"verify", "quick"}, "SKIP fixture TestParent/skip", "PASS verify quick"},
-		{"format", good + "\n", []string{"verify", "quick"}, "fixture_test.go", "FAIL verify quick"},
-		{"vet", good + "\nfunc TestVet(t *testing.T) { t.Errorf(\"%d\", \"s\") }\n", []string{"verify", "quick"}, "vet:", "FAIL verify quick"},
-		{"literal", good, []string{"test", ".", "TestParent/a;$(false).*"}, "1 package, 2 passed", "PASS test"},
-		{"file", good, []string{"test", "./fixture_test.go", "TestParent"}, "package directory", "FAIL test"},
-		{"missing test", good, []string{"test", ".", "TestMissing"}, "no match", "FAIL test"},
-		{"missing child", good, []string{"test", ".", "TestParent/missing"}, "no match", "FAIL test"},
-		{"skip", good, []string{"test", ".", "TestParent/skip"}, "required test", "FAIL test"},
-		{"coverage failure", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"verify", "coverage"}, "broken assertion", "FAIL verify coverage"},
-		{"assertion", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"test", ".", "TestBad"}, "broken assertion", "FAIL test"},
+		{"quick", good, []string{"verify", "go", "--quick"}, "SKIP fixture TestParent/skip", "PASS verify go --quick"},
+		{"format", good + "\n", []string{"verify", "go", "--quick"}, "fixture_test.go", "FAIL verify go --quick"},
+		{"vet", good + "\nfunc TestVet(t *testing.T) { t.Errorf(\"%d\", \"s\") }\n", []string{"verify", "go", "--quick"}, "vet:", "FAIL verify go --quick"},
+		{"literal", good, []string{"test", "go", ".", "TestParent/a;$(false).*"}, "1 package, 2 passed", "PASS test go"},
+		{"file", good, []string{"test", "go", "./fixture_test.go", "TestParent"}, "package directory", "FAIL test go"},
+		{"missing test", good, []string{"test", "go", ".", "TestMissing"}, "no match", "FAIL test go"},
+		{"missing child", good, []string{"test", "go", ".", "TestParent/missing"}, "no match", "FAIL test go"},
+		{"skip", good, []string{"test", "go", ".", "TestParent/skip"}, "required test", "FAIL test go"},
+		{"coverage failure", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"coverage", "go"}, "broken assertion", "FAIL coverage go"},
+		{"assertion", good + "\nfunc TestBad(t *testing.T) { t.Fatal(\"broken assertion\") }\n", []string{"test", "go", ".", "TestBad"}, "broken assertion", "FAIL test go"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checkWorkspace(t)
@@ -203,8 +203,11 @@ func TestInvalidArguments(t *testing.T) {
 		args    []string
 		verdict string
 	}{
-		{[]string{"test", ".", "TestA", "TestB"}, "FAIL test"},
-		{[]string{"test", ".", "Test.*"}, "FAIL test"},
+		{[]string{"test", "go", ".", "TestA", "TestB"}, "FAIL loomdev"},
+		{[]string{"test", "go", ".", "Test.*"}, "FAIL test go"},
+		{[]string{"test", ".", "TestA"}, "FAIL loomdev"},
+		{[]string{"verify", "coverage"}, "FAIL loomdev"},
+		{[]string{"verify", "docs", "--quick"}, "FAIL loomdev"},
 		{[]string{"verify", "unknown"}, "FAIL loomdev"},
 	} {
 		var log strings.Builder

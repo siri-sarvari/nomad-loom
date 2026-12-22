@@ -105,7 +105,8 @@ func TestDoctorScopes(t *testing.T) {
 	t.Setenv("FIXTURE_NODE_VERSION", "v22.1.0")
 	t.Setenv("CGO_ENABLED", "0")
 	var log strings.Builder
-	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil || !strings.Contains(log.String(), "enable cgo") || !strings.Contains(log.String(), "install node") || !strings.Contains(log.String(), "PASS web integration Go") {
+	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil || !strings.Contains(log.String(), "enable cgo") || !strings.Contains(log.String(), "install node") || !strings.Contains(log.String(), "PASS web integration Go") ||
+		!strings.Contains(log.String(), "FAIL doctor go") || !strings.Contains(log.String(), "FAIL doctor web") || !strings.Contains(log.String(), "FAIL doctor docs") {
 		t.Fatal(log.String())
 	}
 }
