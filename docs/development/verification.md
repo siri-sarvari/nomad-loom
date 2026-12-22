@@ -2,6 +2,9 @@
 
 ## Run loomdev
 
+This guide covers the commands available in this checkout. When extending
+the tool, follow the [loomdev interface design](loomdev.md).
+
 Run [loomdev](../../tools/loomdev/) from the repository root with the
 Go version in [go.mod](../../go.mod) or later. Use a Unix environment
 such as Linux, macOS or WSL for process group cancellation. Allow a
@@ -10,44 +13,32 @@ verification and doctor also need a race-supported platform, cgo and a
 working C compiler. No running server or cluster is needed.
 
 Provision module dependencies once with `go mod download` and repeat
-when dependencies change. Start with doctor on a new checkout or when
-troubleshooting. It checks full prerequisites, including offline dependency
-resolution and a race build that compiles fresh C code with the configured
-compiler. Go itself must be able to launch the tool.
-If launch fails, check `go version`, `go env GOCACHE GOMODCACHE` and
-sandbox permissions first. A blocked cache write can resemble a build error.
+when dependencies change. From the repository root, use
+`go run ./tools/loomdev <command>` with one command from the table.
 
-```sh
-go run ./tools/loomdev doctor
-go run ./tools/loomdev verify docs
-go run ./tools/loomdev verify quick
-go run ./tools/loomdev verify all
-```
+| Command | When to use |
+| --- | --- |
+| `doctor` | Check prerequisites on a new checkout or troubleshoot setup. |
+| `verify quick` | Check Go formatting, compilation, vet and ordinary module tests before committing. |
+| `verify all` | Run the Go checks with coverage and a separate race suite for [final PR verification](workflow.md#pull-requests). |
+| `verify docs` | [Check documentation links and indexes](#check-documentation). |
+| `verify coverage` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
+| `test PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
-- **Docs** runs the standalone [documentation checks](#check-documentation).
-- **Quick** checks formatting, compilation, vet and ordinary module tests
-  before committing. Format any listed files and retry.
-- **Coverage** runs fresh module tests with cross-package instrumentation
-  and prints the [coverage summary](#inspect-test-coverage). Use it to
-  investigate test coverage without the separate formatting, build, vet
-  and race checks.
-- **All** runs the quick checks with coverage enabled during ordinary tests,
-  then the race suite and the same summary.
-  [Pull request CI](../../.github/workflows/ci.yml) runs this on every revision.
-  Follow the [workflow](workflow.md#pull-requests) for final verification.
-- **Focused tests** use `go run ./tools/loomdev test PACKAGE TEST`. Choose
-  one local package directory (`.` or `./path`) and one literal ASCII Go test name
-  such as `TestRegistryRestart`, optionally followed by `/child` segments
-  as printed by Go. Quote shell metacharacters. Globs and regular expressions
-  are unsupported. Subtest punctuation matches literally. Go can run parents
-  and descendants. The exact target must run and pass.
+Doctor checks offline dependency resolution and a race build that compiles
+fresh C code with the configured compiler. If Go cannot launch loomdev,
+check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
+A blocked cache write can resemble a build error.
 
-Only exit status zero means success. loomdev ends its stderr output with
-a command verdict such as `PASS verify all` or `FAIL test`. On failure,
+[Pull request CI](../../.github/workflows/ci.yml) runs `verify all` on every
+revision. For formatting failures, format the listed files and retry.
+
+Read the final verdict on stderr, such as `PASS verify all` or `FAIL test`.
+See [result guarantees](loomdev.md#results) for exit status, exact test
+matches and how skips affect the verdict. On failure,
 read the preceding diagnostics for the failed check, setup errors,
 timeouts or incomplete results. Counts include subtests.
-Each broad suite requires at least one passing test across the module.
-Individual skips are reported and allowed. Review them for gaps.
+Go suite totals span the whole module.
 Packages without runnable tests are allowed. If a package reports no
 test runs, loomdev checks the active test files for tests, fuzz targets
 and executable examples. Check that `TestMain` calls `m.Run()` if any
@@ -62,6 +53,14 @@ temporary output, including coverage profiles, on completion or cancellation.
 Keep integration tests in the module suite. Test the
 [storage guarantees](../architecture/decisions/0007-replaceable-storage.md)
 against each adapter as operations are introduced.
+
+### Run a focused Go test
+
+Choose one local package directory (`.` or `./path`) and one literal ASCII
+Go test name, as in the [registry restart example](#reproduce-the-registry-restart-workflow).
+Append `/child` segments as printed by Go to select a subtest. Quote shell
+metacharacters. Globs and regular expressions are unsupported. Subtest
+punctuation matches literally. Go can run parents and descendants.
 
 ## Check documentation
 
@@ -151,7 +150,8 @@ this test.
 
 ## Inspect test coverage
 
-To generate the report independently, run this from the repository root.
+Run this from the repository root for fresh module tests with cross-package
+instrumentation. It omits the separate formatting, build, vet and race checks.
 
 ```sh
 go run ./tools/loomdev verify coverage
@@ -159,8 +159,8 @@ go run ./tools/loomdev verify coverage
 
 Both `verify coverage` and `verify all` print a Markdown table on stdout.
 GitHub Actions publishes the table from `verify all` in the job summary.
-Coverage is informational. Each package gets credit for statements
-exercised by any package's tests. The
+See [result guarantees](loomdev.md#results) for how coverage affects success.
+Each package gets credit for statements exercised by any package's tests. The
 statement-weighted **Total** includes all packages. **Product** excludes
 development packages under `tools/`.
 

@@ -106,7 +106,8 @@ test, verify and deliver changes to Loom.
 | --- | --- | --- |
 | [Workflow](development/workflow.md) | Issues, branches, commits, pull requests and releases | Test design and commands for individual checks |
 | [Testing principles](development/testing-principles.md) | What to test, which component owns the behavior and when to use test doubles | Test commands and component-specific verification scenarios |
-| [Verification](development/verification.md) | Required checks, component-specific scenarios and how to interpret results | General test design principles and release scope |
+| [Loomdev interface design](development/loomdev.md) | Command structure, profile composition and success guarantees for contributors extending loomdev | Setup, invocation instructions and component-specific scenarios |
+| [Verification](development/verification.md) | Required checks, component-specific scenarios and how to interpret results | General test design, loomdev interface design and release scope |
 | [Agent skills](../.agents/skills/) | Specialized agent workflows and their supporting instructions | Repository-wide agent rules and copies of engineering standards |
 
 ### Contracts and configuration
