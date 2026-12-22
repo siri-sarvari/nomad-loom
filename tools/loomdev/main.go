@@ -39,14 +39,14 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 	switch {
 	case len(args) > 0 && args[0] == "doctor":
 		command, wantArgs = "doctor", 1
-	case len(args) >= 2 && args[0] == "verify" && (args[1] == "quick" || args[1] == "coverage" || args[1] == "all"):
+	case len(args) >= 2 && args[0] == "verify" && (args[1] == "docs" || args[1] == "quick" || args[1] == "coverage" || args[1] == "all"):
 		command, wantArgs = "verify "+args[1], 2
 	case len(args) > 0 && args[0] == "test":
 		command, wantArgs = "test", 3
 	}
 	var err error
 	if wantArgs == 0 || len(args) != wantArgs {
-		err = errors.New("usage: loomdev doctor | verify quick | verify coverage | verify all | test ./package TestName[/child]")
+		err = errors.New("usage: loomdev doctor | verify docs | verify quick | verify coverage | verify all | test ./package TestName[/child]")
 	} else {
 		err = execute(ctx, command, args, log, summary)
 	}
@@ -67,6 +67,9 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	}
 	if _, err := os.Stat("go.mod"); err != nil {
 		return fmt.Errorf("run from the repository root: %w", err)
+	}
+	if command == "verify docs" {
+		return verifyDocs(ctx)
 	}
 	dir, err := os.MkdirTemp("", "loomdev-")
 	if err != nil {
