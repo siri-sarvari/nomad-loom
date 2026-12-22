@@ -31,7 +31,9 @@ func (r runner) webTools() []error {
 		if ctxErr := r.contextError(err); ctxErr != nil {
 			return []error{ctxErr}
 		}
-		if err != nil || !regexp.MustCompile("^"+tool.major+`\.[0-9]+\.[0-9]+$`).MatchString(strings.TrimSpace(out.String())) {
+		if err != nil {
+			problems = append(problems, fmt.Errorf("install %s %s.x and check PATH: %w", tool.name, tool.major, err))
+		} else if !regexp.MustCompile("^" + tool.major + `\.[0-9]+\.[0-9]+$`).MatchString(strings.TrimSpace(out.String())) {
 			problems = append(problems, fmt.Errorf("install %s %s.x and check PATH", tool.name, tool.major))
 		} else {
 			fmt.Fprintln(r.log, "PASS", tool.name, tool.major+".x")
@@ -95,6 +97,9 @@ func (r runner) checkWebDependencies() error {
 	}
 	if err != nil || json.Unmarshal(out.Bytes(), &delta) != nil || delta.Added == nil || delta.Changed == nil || delta.Removed == nil ||
 		*delta.Added != 0 || *delta.Changed != 0 || *delta.Removed != 0 {
+		if err != nil {
+			return fmt.Errorf("missing or stale web dependencies: run npm ci in web/: %w", err)
+		}
 		return errors.New("missing or stale web dependencies: run npm ci in web/")
 	}
 	fmt.Fprintln(r.log, "PASS web dependencies")

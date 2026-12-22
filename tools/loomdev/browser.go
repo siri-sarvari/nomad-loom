@@ -183,7 +183,7 @@ func (r runner) checkBrowserPackages() error {
 		return ctxErr
 	}
 	if err != nil {
-		return errors.New("run npm ci in web/ with Node.js v24.x and npm 11.x to install pinned Playwright and axe-core packages")
+		return fmt.Errorf("run npm ci in web/ with Node.js v24.x and npm 11.x to install pinned Playwright and axe-core packages: %w", err)
 	}
 	var versions map[string]string
 	if err := json.Unmarshal([]byte(out.String()), &versions); err != nil {
@@ -204,7 +204,7 @@ func (r runner) checkBrowserBinaries() error {
 		return ctxErr
 	}
 	if err != nil {
-		return errors.New("with browser packages installed, run npx playwright install chromium firefox webkit in web/")
+		return fmt.Errorf("with browser packages installed, run npx playwright install chromium firefox webkit in web/: %w", err)
 	}
 	var binaries map[string]struct {
 		Installed bool `json:"installed"`
@@ -233,7 +233,7 @@ func (r runner) checkBrowserHost() error {
 		return ctxErr
 	}
 	if err != nil {
-		return errors.New("with browser packages installed, run npx playwright install-deps chromium firefox webkit in web/")
+		return fmt.Errorf("with browser packages installed, run npx playwright install-deps chromium firefox webkit in web/: %w", err)
 	}
 	return r.ctx.Err()
 }

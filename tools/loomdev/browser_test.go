@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -671,17 +672,22 @@ func TestBrowserSourcePrerequisite(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join("web", "dist", "old.txt"), "old")
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Fatal(err)
+	isolated := t.TempDir()
+	for _, tool := range []string{"node", "npm", "go"} {
+		source, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(source, filepath.Join(isolated, tool)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
+	t.Setenv("PATH", isolated)
+	if _, err := exec.LookPath("git"); err == nil {
+		t.Fatal("isolated PATH unexpectedly contains git")
 	}
-	t.Setenv("PATH", filepath.Dir(node)+":"+filepath.Dir(goBin))
 	var log strings.Builder
-	err = run(t.Context(), []string{"verify", "browser"}, &log, io.Discard)
+	err := run(t.Context(), []string{"verify", "browser"}, &log, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "Git checkout with a commit") || !strings.HasSuffix(log.String(), "FAIL verify browser\n") {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
@@ -690,5 +696,22 @@ func TestBrowserSourcePrerequisite(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join("web", "calls")); !os.IsNotExist(err) {
 		t.Fatalf("ran npm before checking source prerequisites: %v", err)
+	}
+}
+
+func TestContextError(t *testing.T) {
+	commandTimeout := fmt.Errorf("npm: %w", context.DeadlineExceeded)
+	r := runner{ctx: context.Background(), dir: t.TempDir()}
+	if err := r.contextError(commandTimeout); err != nil {
+		t.Fatalf("per-command timeout treated as cancellation: %v", err)
+	}
+	if err := r.contextError(nil); err != nil {
+		t.Fatalf("nil error treated as cancellation: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	r.ctx = ctx
+	if err := r.contextError(commandTimeout); !errors.Is(err, context.Canceled) {
+		t.Fatalf("parent cancellation not propagated: %v", err)
 	}
 }

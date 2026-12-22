@@ -298,13 +298,7 @@ func (r runner) contextError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if r.ctx.Err() != nil {
-		return r.ctx.Err()
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	return nil
+	return r.ctx.Err()
 }
 
 func (r runner) step(name string, args ...string) error {
