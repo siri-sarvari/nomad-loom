@@ -30,6 +30,30 @@ const (
 `
 )
 
+func docsWorkspace(t *testing.T) {
+	t.Helper()
+	fixtureModule(t)
+	// Even after Chdir, Git can still use the caller's worktree or index.
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			t.Setenv(key, "")
+			if err := os.Unsetenv(key); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+}
+
 func docsGit(t *testing.T, args ...string) {
 	t.Helper()
 	if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
@@ -39,7 +63,7 @@ func docsGit(t *testing.T, args ...string) {
 
 func docsFixture(t *testing.T) {
 	t.Helper()
-	fixtureModule(t)
+	docsWorkspace(t)
 	docsGit(t, "init", "-q")
 	for name, body := range map[string]string{
 		"README.md":                            "# Start\n[Guide][ref] [here](#start) [directory](docs/)\n\n[ref]: docs/A%20Guide.md#caf%C3%A9--%E6%9D%B1%E4%BA%AC-go_now\n",
@@ -131,7 +155,7 @@ func TestDocsCombined(t *testing.T) {
 }
 
 func TestDocsDiscovery(t *testing.T) {
-	fixtureModule(t)
+	docsWorkspace(t)
 	docsVerdict(t, "docs discovery")
 	docsGit(t, "init", "-q")
 	docsVerdict(t, "no tracked Markdown")
