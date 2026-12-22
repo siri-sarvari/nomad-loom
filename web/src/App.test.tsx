@@ -44,10 +44,13 @@ it("redirects, focuses headings and restores the exact selection on Back", async
   expect(screen.getByRole("link", { name: "Jobs" }).getAttribute("href")).toBe(
     "/ui/jobs?namespace=dev&q=cat",
   );
-  await user.click(screen.getByRole("link", { name: "Register job" }));
-  expect(document.activeElement).toBe(
-    screen.getByRole("heading", { name: "Register job" }),
-  );
+  screen.getByRole("link", { name: "Register job" }).focus();
+  await user.keyboard("{Enter}");
+  const heading = screen.getByRole("heading", { name: "Register job" });
+  expect(document.activeElement).toBe(heading);
+  const style = getComputedStyle(heading);
+  expect(style.outlineStyle).toBe("solid");
+  expect(Number.parseFloat(style.outlineWidth)).toBeGreaterThan(0);
   history.back();
   expect(await screen.findByRole("heading", { name: "a%2F v2" })).toBeTruthy();
 });

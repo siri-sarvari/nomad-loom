@@ -167,7 +167,7 @@ function Shell() {
           variant="h1"
           ref={heading}
           tabIndex={-1}
-          sx={{ mt: 1, mb: 3, "&:focus": { outline: "none !important" } }}
+          sx={{ mt: 1, mb: 3 }}
         >
           {title}
         </Typography>
