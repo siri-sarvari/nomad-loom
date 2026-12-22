@@ -101,13 +101,18 @@ func TestWeb(t *testing.T) {
 
 func TestDoctorScopes(t *testing.T) {
 	passingModule(t)
+	isolateGit(t)
 	fakeWeb(t)
 	t.Setenv("FIXTURE_NODE_VERSION", "v22.1.0")
 	t.Setenv("CGO_ENABLED", "0")
 	var log strings.Builder
-	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil || !strings.Contains(log.String(), "enable cgo") || !strings.Contains(log.String(), "install node") || !strings.Contains(log.String(), "PASS web integration Go") ||
-		!strings.Contains(log.String(), "FAIL doctor go") || !strings.Contains(log.String(), "FAIL doctor web") || !strings.Contains(log.String(), "FAIL doctor docs") {
+	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil {
 		t.Fatal(log.String())
+	}
+	for _, want := range []string{"enable cgo", "install node", "PASS web integration Go", "FAIL doctor go", "FAIL doctor web", "FAIL doctor docs"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("missing %q in %s", want, log.String())
+		}
 	}
 }
 

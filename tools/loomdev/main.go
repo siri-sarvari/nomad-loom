@@ -121,33 +121,20 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	if command == "verify docs" {
 		return verifyDocs(ctx)
 	}
-	dir, err := os.MkdirTemp("", "loomdev-")
-	if err != nil {
-		return fmt.Errorf("setup: check temporary directory permissions: %w", err)
+	dir, setupErr := os.MkdirTemp("", "loomdev-")
+	if setupErr != nil {
+		setupErr = fmt.Errorf("setup: check temporary directory permissions: %w", setupErr)
+	} else {
+		defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	r := runner{ctx, dir, log}
-	switch command {
-	case "doctor":
-		var problems []error
-		for _, scope := range []struct {
-			name  string
-			check func() error
-		}{
-			{"go", func() error { return r.setup(command) }},
-			{"web", func() error { return r.webSetup(command) }},
-			{"docs", func() error { return new(docsCheck).discover(ctx) }},
-		} {
-			fmt.Fprintln(log, "RUN doctor", scope.name)
-			if err := scope.check(); err != nil {
-				fmt.Fprintln(log, "FAIL doctor", scope.name)
-				problems = append(problems, fmt.Errorf("%s: %w", scope.name, err))
-			} else {
-				fmt.Fprintln(log, "PASS doctor", scope.name)
-			}
-		}
-		return errors.Join(problems...)
-	case "verify web", "verify web --quick", "test web":
+	if command == "doctor" {
+		return r.doctor(setupErr)
+	}
+	if setupErr != nil {
+		return setupErr
+	}
+	if command == "verify web" || command == "verify web --quick" || command == "test web" {
 		return r.web(command, args)
 	}
 	if err := r.setup(command); err != nil {
@@ -178,6 +165,27 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 		return fmt.Errorf("coverage summary: %w", err)
 	}
 	return nil
+}
+
+func (r runner) doctor(tempErr error) error {
+	var problems []error
+	check := func(scope string, prerequisite error, probe func() error) {
+		fmt.Fprintln(r.log, "RUN doctor", scope)
+		err := prerequisite
+		if err == nil {
+			err = probe()
+		}
+		if err != nil {
+			fmt.Fprintln(r.log, "FAIL doctor", scope)
+			problems = append(problems, fmt.Errorf("%s: %w", scope, err))
+		} else {
+			fmt.Fprintln(r.log, "PASS doctor", scope)
+		}
+	}
+	check("go", tempErr, func() error { return r.setup("doctor") })
+	check("web", tempErr, func() error { return r.webSetup("doctor") })
+	check("docs", nil, func() error { return new(docsCheck).discover(r.ctx) })
+	return errors.Join(problems...)
 }
 
 func (r runner) checks() error {

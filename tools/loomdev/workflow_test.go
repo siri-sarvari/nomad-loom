@@ -207,3 +207,21 @@ func TestHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorBlockedTemp(t *testing.T) {
+	profileFixture(t)
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(dir, "go.mod"))
+	var log strings.Builder
+	if err := run(t.Context(), []string{"doctor"}, &log, io.Discard); err == nil {
+		t.Fatal(log.String())
+	}
+	for _, want := range []string{"temporary directory", "FAIL doctor go", "FAIL doctor web", "PASS doctor docs", "FAIL doctor\n"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("missing %q in %s", want, log.String())
+		}
+	}
+}
