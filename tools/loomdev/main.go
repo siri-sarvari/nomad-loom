@@ -41,12 +41,19 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 		command, wantArgs = "doctor", 1
 	case len(args) >= 2 && args[0] == "verify" && (args[1] == "docs" || args[1] == "quick" || args[1] == "coverage" || args[1] == "all"):
 		command, wantArgs = "verify "+args[1], 2
+	case len(args) >= 2 && args[0] == "verify" && args[1] == "web":
+		command, wantArgs = "verify web", 2
+		if len(args) == 3 && args[2] == "--quick" {
+			command, wantArgs = "verify web --quick", 3
+		}
+	case len(args) >= 2 && args[0] == "test" && args[1] == "web":
+		command, wantArgs = "test web", 4
 	case len(args) > 0 && args[0] == "test":
 		command, wantArgs = "test", 3
 	}
 	var err error
 	if wantArgs == 0 || len(args) != wantArgs {
-		err = errors.New("usage: loomdev doctor | verify docs | verify quick | verify coverage | verify all | test ./package TestName[/child]")
+		err = errors.New("usage: loomdev doctor | verify docs | verify web [--quick] | test web FILE TITLE | verify quick | verify coverage | verify all | test ./package TestName[/child]")
 	} else {
 		err = execute(ctx, command, args, log, summary)
 	}
@@ -77,12 +84,19 @@ func execute(ctx context.Context, command string, args []string, log, summary io
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	r := runner{ctx, dir, log}
+	switch command {
+	case "doctor":
+		fmt.Fprintln(log, "Go:")
+		goErr := r.setup(command)
+		fmt.Fprintln(log, "Web:")
+		return errors.Join(goErr, r.webSetup(command))
+	case "verify web", "verify web --quick", "test web":
+		return r.web(command, args[2:])
+	}
 	if err := r.setup(command); err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
-	if command == "doctor" {
-		return nil
-	}
+
 	if command == "test" {
 		return r.tests("focused", args[1], args[2])
 	}
@@ -126,7 +140,7 @@ func (r runner) checks() error {
 
 func (r runner) setup(command string) error {
 	tools := []string{"go"}
-	if command != "test" && command != "verify coverage" {
+	if command != "test" && command != "verify coverage" && command != "integration" {
 		tools = append(tools, "gofmt")
 	}
 	full := command == "doctor" || command == "verify all"
@@ -202,11 +216,17 @@ func (r runner) step(name string, args ...string) error {
 }
 
 func (r runner) command(stdout io.Writer, args ...string) error {
+	return r.runIn("", nil, stdout, args...)
+}
+
+func (r runner) runIn(dir string, env []string, stdout io.Writer, args ...string) error {
 	ctx, cancel := context.WithTimeout(r.ctx, 15*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = stdout, r.log
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=readonly", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "TMPDIR="+r.dir)
+	cmd.Env = append(cmd.Environ(), "GOFLAGS=-mod=readonly", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "TMPDIR="+r.dir)
+	cmd.Env = append(cmd.Env, env...)
 	cmd.WaitDelay = 2 * time.Second
 	if err := processGroup(cmd); err != nil {
 		return err

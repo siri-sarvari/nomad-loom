@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+const report = process.env.LOOMDEV_REPORT;
 export default defineConfig({
   server: { proxy: { "/v1/": "http://127.0.0.1:8080" } },
   build: {
@@ -16,6 +17,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...(report && { reporters: ["json"], outputFile: report }),
     exclude: ["**/node_modules/**", "**/dist/**", "**/*.integration.ts"],
   },
 });

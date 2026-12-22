@@ -24,7 +24,12 @@ The [browser application](docs/architecture/frontend.md) currently
 provides navigation and appearance controls. Registry screens and serving
 the built application from Go are planned.
 
-Use Node.js 24 and npm 11. Leave the Go server running on its default
+Use Node.js 24 and npm 11 for frontend development and verification.
+Run `go mod download` for the Go-backed integration test. The
+[frontend checks](docs/development/verification.md#verify-the-frontend)
+need no browser installation.
+
+Leave the Go server running on its default
 loopback address for API requests. In another terminal, from the repository
 root, run
 
