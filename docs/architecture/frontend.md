@@ -187,7 +187,9 @@ between standard controls and shared Loom behavior.
 Follow [ADR-0017](decisions/0017-embedded-interface.md) for distribution.
 In development the frontend server proxies API calls to Go. The embedded
 server serves HTML only for recognized browser routes on GET and HEAD.
-Revalidate HTML and cache content-hashed assets as immutable. Unknown
+Revalidate HTML on every use with `Cache-Control: no-cache` and an ETag.
+Reserve `/ui/assets/` for Vite content-hashed files. Cache them as
+public and immutable for one year. Unknown
 routes and missing assets return 404. Preserve API and health responses
 independently of browser routing. API-only builds expose no UI routes.
 

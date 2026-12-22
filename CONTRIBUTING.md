@@ -4,7 +4,8 @@
 
 With [Go](https://go.dev/dl/) 1.27 or later and port 8080 available on
 localhost, run these commands from the repository root. No Nomad cluster
-is required.
+is required. This default build serves the API and health checks only.
+For the browser application, [build the embedded executable](#build-the-embedded-executable).
 
 ```sh
 go build -o nomad-loom .
@@ -36,10 +37,9 @@ on a race-supported platform.
 
 ## Develop the browser application
 
-Go builds and tests run independently of Node and frontend assets.
+Default Go builds and tests run independently of Node and frontend assets.
 The [browser application](docs/architecture/frontend.md) currently
-provides navigation and appearance controls. Registry screens and serving
-the built application from Go are planned.
+provides navigation and appearance controls. Registry screens are planned.
 
 Use Node.js 24 and npm 11 for frontend development and verification.
 Run `go mod download` for the Go-backed integration test. The
@@ -64,3 +64,19 @@ Development startup and builds generate local TypeScript declarations
 from [OpenAPI](api/openapi.yaml). Run `npm run generate` after contract
 edits during development. See [frontend checks](docs/development/verification.md#verify-the-frontend)
 for the full verification sequence.
+
+## Build the embedded executable
+
+With Go and the [frontend prerequisites](#develop-the-browser-application)
+installed, run these commands from the repository root.
+
+```sh
+(cd web && npm ci && npm run build)
+go build -tags embedded -o nomad-loom .
+./nomad-loom
+```
+
+Open <http://127.0.0.1:8080/>. The executable serves the interface and
+API on the same origin. Only the executable is needed at runtime.
+Rebuild the Vite bundle before compiling Go after frontend changes.
+Without the `embedded` tag Go ignores any existing bundle.

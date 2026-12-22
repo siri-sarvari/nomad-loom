@@ -14,6 +14,7 @@ import (
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/registry"
+	"github.com/siri-sarvari/nomad-loom/web"
 )
 
 type jobStore interface {
@@ -115,5 +116,5 @@ func routes(lifetime context.Context, ready func(context.Context) bool, register
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	return mux
+	return web.Handler(mux)
 }
