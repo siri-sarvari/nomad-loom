@@ -128,8 +128,16 @@ a transport retry may repeat a write. See [recovery behavior](../product/web-int
 
 The [OpenAPI contract](../../api/openapi.yaml) owns wire formats. Generate
 types from it and keep generated declarations out of version control.
-Map status and stable error codes centrally. Features use structured
-fields to target errors and never extract locations from message text.
+The API module classifies each operation as a read or a write. For each
+write, it maps every documented error status and code to a recovery
+outcome. Generated types check that the mapping stays complete as the
+contract changes.
+
+After dispatch, report rejection only when a valid registry error matches
+the operation, status and code and guarantees that no change committed.
+Treat malformed, unexpected or ambiguous responses as unknown. Features
+use the outcome to guide recovery and structured fields to target errors.
+They never extract locations from message text.
 
 The design requires additions to the current contract. These include
 populated namespace discovery, job-wide direct incoming references,

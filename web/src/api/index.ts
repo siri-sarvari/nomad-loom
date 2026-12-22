@@ -1,4 +1,5 @@
 import { isLosslessNumber, parse, stringify } from "lossless-json";
+import { writes, writeOutcome, type WriteOperation } from "./writeOutcomes";
 import type { components, operations, paths } from "./schema";
 
 type Schema = components["schemas"];
@@ -27,35 +28,30 @@ export class RegistryError extends Error {
   }
 }
 
-function failure(write: boolean, status = 0, error?: Schema["Error"]) {
-  const rejected =
-    status === 400 ||
-    status === 404 ||
-    status === 409 ||
-    status === 413 ||
-    status === 415 ||
-    (status === 503 &&
-      (error?.code === "evaluation_busy" ||
-        error?.code === "registration_timeout"));
-  const outcome = !write ? "failed" : rejected ? "rejected" : "unknown";
+type Operation = "GET" | WriteOperation;
+
+function failure(operation: Operation, status = 0, error?: Schema["Error"]) {
+  const outcome =
+    operation === "GET"
+      ? "failed"
+      : writeOutcome(operation, status, error?.code);
   return new RegistryError(
     status,
     error?.code ?? "invalid_response",
-    error?.message ??
-      (outcome === "unknown"
-        ? "The change may have succeeded. Check the registry before trying again."
-        : "Registry request failed."),
+    outcome === "unknown"
+      ? "The change may have succeeded. Check the registry before trying again."
+      : (error?.message ?? "Registry request failed."),
     outcome,
   );
 }
 
 async function request<T>(
   url: string,
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  operation: Operation,
   body?: string,
   decode: (text: string) => unknown = JSON.parse,
 ): Promise<T> {
-  const write = method !== "GET";
+  const method = operation === "GET" ? "GET" : writes[operation].method;
   let status = 0;
   try {
     const response = await fetch(url, {
@@ -67,20 +63,35 @@ async function request<T>(
     });
     status = response.status;
     if (!response.ok) {
-      const error = await response.json();
-      if (typeof error?.code === "string" && typeof error.message === "string")
-        throw failure(write, status, error);
-      throw failure(write, status);
+      const mediaType = response.headers
+        .get("content-type")
+        ?.split(";", 1)[0]
+        .trim()
+        .toLowerCase();
+      if (mediaType !== "application/json") throw failure(operation, status);
+      const error = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          await response.arrayBuffer(),
+        ),
+      );
+      if (
+        typeof error?.code === "string" &&
+        typeof error.message === "string" &&
+        error.message.length > 0 &&
+        Object.keys(error).length === 2
+      )
+        throw failure(operation, status, error);
+      throw failure(operation, status);
     }
     const expected = method === "GET" ? 200 : method === "POST" ? 201 : 204;
-    if (status !== expected) throw failure(write, status);
+    if (status !== expected) throw failure(operation, status);
     if (status === 204) return undefined as T;
     const value = decode(await response.text());
-    if (!value || typeof value !== "object") throw failure(write, status);
+    if (!value || typeof value !== "object") throw failure(operation, status);
     return value as T;
   } catch (error) {
     if (error instanceof RegistryError) throw error;
-    throw failure(write, status);
+    throw failure(operation, status);
   }
 }
 
@@ -129,7 +140,7 @@ export async function getSource(target: Exact) {
     !source.jobspec ||
     !isVariablesObject(source.variables)
   )
-    throw failure(false, 200);
+    throw failure("GET", 200);
   return { jobspec: source.jobspec, variables: stringify(source.variables)! };
 }
 
@@ -162,7 +173,7 @@ export async function registerJob({ variables, ...fields }: Registration) {
   if (variables?.trim()) payload.variables = variablesObject(variables);
   const result = await request<
     ResponseBody<operations["registerJob"]["responses"][201]>
-  >(jobs, "POST", stringify(payload));
+  >(jobs, "registerJob", stringify(payload));
   if (
     typeof result.job_id !== "string" ||
     !result.job_id ||
@@ -172,23 +183,26 @@ export async function registerJob({ variables, ...fields }: Registration) {
     !Number.isSafeInteger(result.version) ||
     result.version < 1
   )
-    throw failure(true, 201);
+    throw failure("registerJob", 201);
   return result;
 }
 export function setDefault(target: Target, update: Schema["DefaultUpdate"]) {
   return request<void>(
     resource("/v1/jobs/{job_id}/default", target),
-    "PUT",
+    "setDefaultVersion",
     JSON.stringify(update),
   );
 }
 export function setLabel(target: Exact, update: Schema["LabelUpdate"]) {
   return request<void>(
     resource("/v1/jobs/{job_id}/versions/{version}/label", target),
-    "PUT",
+    "setVersionLabel",
     JSON.stringify(update),
   );
 }
 export function unregisterJob(target: Target, index: number) {
-  return request<void>(resource("/v1/jobs/{job_id}", target, index), "DELETE");
+  return request<void>(
+    resource("/v1/jobs/{job_id}", target, index),
+    "unregisterJob",
+  );
 }

@@ -1,10 +1,25 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { getSource, registerJob } from "./index";
+import {
+  getSource,
+  registerJob,
+  setDefault,
+  setLabel,
+  unregisterJob,
+} from "./index";
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 it.each([
+  [400, "invalid_jobspec", "rejected"],
+  [400, "dependency_conflict", "unknown"],
+  [404, "job_not_found", "unknown"],
+  [409, "dependency_conflict", "rejected"],
+  [409, "job_referenced", "unknown"],
+  [409, "constructor", "unknown"],
+  [413, "request_too_large", "rejected"],
+  [415, "unsupported_media_type", "rejected"],
+  [503, "unrecognized", "unknown"],
   [503, "registration_timeout", "rejected"],
   [503, "evaluation_busy", "rejected"],
   [500, "internal_error", "unknown"],
@@ -41,7 +56,10 @@ it.each(["1", "[]", '{"secret": invalid}'])(
     vi.stubGlobal("fetch", send);
     await expect(
       registerJob({ jobspec: "job", variables }),
-    ).rejects.toMatchObject({ message: "Enter a JSON object." });
+    ).rejects.toMatchObject({
+      message: "Enter a JSON object.",
+      outcome: "rejected",
+    });
     expect(send).not.toHaveBeenCalled();
   },
 );
@@ -70,4 +88,52 @@ it("treats an invalid returned identity as an unknown outcome", async () => {
     outcome: "unknown",
   });
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [404, "Not found", "text/plain"],
+  [400, '{"code":"invalid_jobspec","message":"bad"}', "text/plain"],
+  [409, "{}"],
+  [400, "{"],
+  [400, '{"code":"invalid_jobspec"}'],
+  [400, '{"code":"invalid_jobspec","message":42}'],
+  [400, '{"code":"invalid_jobspec","message":""}'],
+  [400, '{"code":"invalid_jobspec","message":"bad","unexpected":true}'],
+] as const)(
+  "keeps malformed %s registration errors uncertain",
+  async (status, body, mediaType: string = "application/json") => {
+    const send = vi.fn(
+      async () =>
+        new Response(body, { status, headers: { "Content-Type": mediaType } }),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+      status,
+      outcome: "unknown",
+      code: "invalid_response",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("interprets the same error in the context of each write", async () => {
+  const target = { namespace: "dev", id: "catalog", version: 1 };
+  const send = vi.fn(async () =>
+    Response.json(
+      { code: "version_not_found", message: "Version missing." },
+      { status: 404 },
+    ),
+  );
+  vi.stubGlobal("fetch", send);
+  await expect(
+    setDefault(target, { version: 1, modify_index: 1 }),
+  ).rejects.toMatchObject({ outcome: "rejected", code: "version_not_found" });
+  await expect(
+    setLabel(target, { label: "first", modify_index: 1 }),
+  ).rejects.toMatchObject({ outcome: "rejected", code: "version_not_found" });
+  await expect(unregisterJob(target, 1)).rejects.toMatchObject({
+    outcome: "unknown",
+    message: expect.stringContaining("may have succeeded"),
+  });
+  expect(send).toHaveBeenCalledTimes(3);
 });
