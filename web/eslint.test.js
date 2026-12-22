@@ -1,31 +1,122 @@
 import { ESLint } from "eslint";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
 const control = "src/shared/Example.tsx";
-const client = "src/api/example.ts";
 
 it.each([
   [control, "fetch('/v1/jobs')", "no-restricted-globals"],
   [control, "window.fetch('/v1/jobs')", "no-restricted-globals"],
   [control, "globalThis['fetch']('/v1/jobs')", "no-restricted-globals"],
   ["src/features/jobs.ts", "self.fetch('/v1/jobs')", "no-restricted-globals"],
-  [control, 'import "../api"', "no-restricted-imports"],
-  [client, 'import "../App"', "no-restricted-imports"],
-  [client, 'import "../urls"', "no-restricted-imports"],
-  [client, 'import "../shared/VersionLink"', "no-restricted-imports"],
-  [client, 'import "react-router"', "no-restricted-imports"],
-  [client, 'import "@mui/material/Button"', "no-restricted-imports"],
 ])("restricts %s using %s", async (filePath, code, ruleId) => {
   const [result] = await eslint.lintText(code, { filePath });
   expect(result.messages).toContainEqual(expect.objectContaining({ ruleId }));
 });
 
+it("ignores generated files", async () => {
+  expect(await eslint.isPathIgnored("src/api/schema.d.ts")).toBe(true);
+  expect(await eslint.isPathIgnored("dist/index.js")).toBe(true);
+});
+
 it.each([
-  [client, 'import "./schema"; fetch("/v1/jobs")'],
-  ["src/features/jobs.ts", 'import "../api"'],
-  [control, 'import "@mui/material/Button"; window.matchMedia("print")'],
+  ["src/api/example.ts", 'fetch("/v1/jobs")'],
+  [control, 'window.matchMedia("print")'],
 ])("allows %s using %s", async (filePath, code) => {
   const [result] = await eslint.lintText(code, { filePath });
   expect(result.messages).toEqual([]);
+});
+
+describe.each(["ts", "tsx"])("%s source", (extension) => {
+  async function lint(path, code) {
+    const [result] = await eslint.lintText(code, {
+      filePath: `src/${path}.${extension}`,
+    });
+    return result.messages;
+  }
+
+  it("rejects conditional Hooks", async () => {
+    const messages = await lint(
+      "useProbe",
+      `
+      import { useState } from "react";
+      export function useProbe(enabled: boolean) {
+        if (enabled) useState(0);
+      }
+    `,
+    );
+    expect(messages).toContainEqual(
+      expect.objectContaining({ ruleId: "react-hooks/rules-of-hooks" }),
+    );
+  });
+
+  it("warns about missing effect dependencies", async () => {
+    const messages = await lint(
+      "useProbe",
+      `
+      import { useEffect } from "react";
+      export function useProbe(run: () => void) {
+        useEffect(() => { run(); }, []);
+      }
+    `,
+    );
+    expect(messages).toEqual([
+      expect.objectContaining({
+        ruleId: "react-hooks/exhaustive-deps",
+        severity: 1,
+      }),
+    ]);
+  });
+
+  const feature = "features/Probe";
+  const shared = "shared/Example";
+  const api = "api/example";
+
+  it.each([
+    [feature, "../api/index"],
+    [feature, "lossless-json"],
+    [shared, "../api"],
+    [shared, "../api/schema"],
+    [shared, "../features/Probe"],
+    [shared, "openapi-fetch"],
+    [api, "../App"],
+    [api, "../urls"],
+    [api, "../shared/VersionLink"],
+    [api, "react-router"],
+    [api, "react/jsx-runtime"],
+    [api, "@mui/material/Button"],
+  ])("blocks %s importing %s", async (path, source) => {
+    for (const code of [
+      `import "${source}"`,
+      `import("${source}")`,
+      "import(`" + source + "`)",
+    ]) {
+      expect(await lint(path, code), code).toContainEqual(
+        expect.objectContaining({
+          severity: 2,
+          ruleId: expect.stringMatching(/^no-restricted-(imports|syntax)$/),
+        }),
+      );
+    }
+  });
+
+  it.each([
+    [api, "./schema"],
+    [api, "openapi-fetch"],
+    [feature, "../api"],
+    [shared, "@mui/material/Button"],
+  ])("allows %s importing %s", async (path, source) => {
+    expect(await lint(path, `import "${source}"; import("${source}")`)).toEqual(
+      [],
+    );
+  });
+
+  it("leaves computed imports alone", async () => {
+    expect(
+      await lint(
+        feature,
+        "export const load = (name: string) => import(`../api/${name}`)",
+      ),
+    ).toEqual([]);
+  });
 });
