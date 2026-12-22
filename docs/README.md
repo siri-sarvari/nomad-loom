@@ -43,7 +43,10 @@ This guide defines where project information belongs and how to maintain it.
 11. **Maintain consistency.** Review affected documents and the Document
     Map after each change. When moving or removing content, update incoming
     links, including heading anchors. Leave a short pointer where readers
-    still need directions. Verify links and examples before submitting.
+    still need directions. Run the
+    [documentation checks](development/verification.md#check-documentation)
+    to verify local links, heading anchors and index coverage. Review
+    external links and examples manually.
 
 ## Document Map
 
