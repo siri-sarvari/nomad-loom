@@ -250,9 +250,11 @@ writes the manifest and compiles the executable. `verify quick` omits
 
 ## Verify the frontend
 
-With the [frontend prerequisites](../../CONTRIBUTING.md#develop-the-browser-application),
-Go modules, and a Git checkout with a commit, run these from the repository
-root. No browser binaries are needed.
+With the [frontend prerequisites](../../CONTRIBUTING.md#develop-the-browser-application)
+installed, run these from the repository root. No browser binaries are
+needed. Quick and focused runs reuse installed dependencies. Full web
+verification also needs downloaded Go modules and a Git checkout with a
+commit for integration and bundle provenance.
 
 ```sh
 go run ./tools/loomdev verify web
