@@ -33,7 +33,8 @@ when dependencies change. From the repository root, use
 Use `--help` to list commands. Profiles run Go, web and docs in order and
 stop on the first failure. Both need [frontend tools](#verify-the-frontend)
 and a Git checkout. Quick reuses installed web dependencies. Full replaces
-them with `npm ci`. Neither requires browsers or builds an embedded binary.
+them with `npm ci`. Neither requires browsers. Full web verification builds and runs the
+[embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable).
 
 Doctor checks offline Go dependency resolution and a race build that
 compiles fresh C code with the configured compiler. It checks Node.js,
@@ -251,9 +252,14 @@ Type checking catches missing or obsolete entries but cannot detect a
 change in meaning behind an unchanged code. Test recovery outcomes in the
 API module, including unexpected responses and the absence of retries.
 
-The integration test builds the Go executable and starts it with temporary
-storage on an ephemeral loopback port. It checks registry operations,
-escaped identities, source fidelity and stale writes against the real
-handlers. No running server is required. Router tests exercise links and
-history in jsdom. Testing direct visits through the embedded server awaits
-the embedded build.
+Run `npm run build` before running `npm run integration` separately.
+The integration tests launch the embedded executable with temporary
+storage on an ephemeral loopback port. They check direct visits, HTTP
+revalidation, assets, health and error responses alongside registry
+operations, escaped identities, source fidelity and stale writes.
+Router tests exercise links and history in jsdom.
+
+To check navigation in a browser, [start the embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
+with Vite stopped. Visit `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly
+and refresh. Confirm the heading remains `a/b v2` and the script loads
+from the same origin.

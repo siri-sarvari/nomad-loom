@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { it, expect, vi } from "vitest";
+import { it, expect, vi, onTestFinished } from "vitest";
 import * as registry from "./index";
 
-it("targets distinct registrations and preserves source through Loom", async ({
-  onTestFinished,
-}) => {
+async function startLoom() {
   const cwd = mkdtempSync(join(tmpdir(), "loom-web-"));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
   const binary = join(cwd, "nomad-loom");
-  execFileSync("go", ["build", "-o", binary, "."], { cwd: ".." });
+  execFileSync("go", ["build", "-tags", "embedded", "-o", binary, "."], {
+    cwd: "..",
+  });
   writeFileSync(join(cwd, "nomad-loom.hcl"), "http { port = 0 }\n");
   const server = spawn(binary, [], { cwd });
   onTestFinished(async () => {
@@ -33,6 +33,83 @@ it("targets distinct registrations and preserves source through Loom", async ({
   vi.stubGlobal("fetch", (url: string, options: RequestInit) =>
     send(origin + url, options),
   );
+}
+
+it("serves direct visits, reloads and versioned assets from Loom", async () => {
+  await startLoom();
+  for (const path of ["/", "/ui"]) {
+    const redirect = await fetch(path, { redirect: "manual" });
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("location")).toBe("/ui/jobs?namespace=default");
+  }
+  const link = "/ui/jobs/a%2F%E9%9B%AA%252F%3F%23/versions/2?namespace=dev";
+  const page = await fetch(link);
+  expect(page.status).toBe(200);
+  expect(page.headers.get("content-type")).toContain("text/html");
+  expect(page.headers.get("cache-control")).toBe("no-cache");
+  const html = await page.text();
+  for (const path of [
+    "/ui/jobs?namespace=default",
+    "/ui/jobs/register?namespace=dev",
+    "/ui/register",
+    link,
+  ]) {
+    const response = await fetch(path, { redirect: "error" });
+    expect(await response.text()).toBe(html);
+  }
+  const reload = await fetch(link, {
+    headers: { "If-None-Match": page.headers.get("etag")! },
+  });
+  expect(reload.status).toBe(304);
+  const script = html.match(/<script[^>]+src="(\/ui\/assets\/[^"]+\.js)"/)?.[1];
+  expect(script).toBeDefined();
+  const asset = await fetch(script!);
+  expect(asset.status).toBe(200);
+  expect(asset.headers.get("content-type")).toContain("javascript");
+  expect(asset.headers.get("cache-control")).toBe(
+    "public, max-age=31536000, immutable",
+  );
+  expect((await asset.text()).length).toBeGreaterThan(0);
+  for (const path of [link, script!]) {
+    const head = await fetch(path, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  }
+});
+
+it("keeps health, API and routing errors outside the HTML fallback", async () => {
+  await startLoom();
+  for (const path of ["/health/live", "/health/ready"]) {
+    const res = await fetch(path);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+  }
+  for (const path of [
+    "/unknown",
+    "/health/missing",
+    "/v1/missing",
+    "/ui/missing",
+    "/ui/assets/missing.js",
+    "/ui/jobs/a/extra",
+    "/ui/jobs/a/versions/0",
+    "/ui/jobs/a/versions/9007199254740992",
+    "/ui/jobs/...",
+    "/ui/jobs//versions/2",
+  ]) {
+    const res = await fetch(path, { redirect: "error" });
+    expect(res.status, path).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+  }
+  for (const path of ["/health/live", "/v1/jobs", "/ui/jobs"]) {
+    const res = await fetch(path, { method: "PATCH" });
+    expect(res.status, path).toBe(405);
+    expect(res.headers.get("allow")).toContain("GET");
+    expect(res.headers.get("content-type")).toContain("text/plain");
+  }
+});
+
+it("targets distinct registrations and preserves source through Loom", async () => {
+  await startLoom();
   const namespace = "dev";
   const variables = '{"n":9007199254740993123}';
   for (const id of ["a/versions", "a%2Fversions", "雪?#"]) {
