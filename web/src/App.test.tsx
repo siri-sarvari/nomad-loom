@@ -1,17 +1,13 @@
 // @vitest-environment jsdom
-import { useState, type ReactElement } from "react";
+import { useState } from "react";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  createBrowserRouter,
-  createMemoryRouter,
-  type RouteObject,
-} from "react-router";
+import { createBrowserRouter, createMemoryRouter } from "react-router";
 import { App } from "./App";
 import { routes } from "./router";
 import { ConfirmDialog } from "./shared/ConfirmDialog";
-import { VersionLink } from "./shared/VersionLink";
+import { versionUrl } from "./urls";
 
 const routers: Array<{ dispose(): void }> = [];
 
@@ -42,34 +38,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function probeRoutes(path: string, element: ReactElement): RouteObject[] {
-  const root = routes[0] as {
-    id: string;
-    element: ReactElement;
-    children: RouteObject[];
-  };
-  return [
-    {
-      id: root.id,
-      element: root.element,
-      children: [
-        ...root.children,
-        { id: "probe", path, Component: () => element },
-      ],
-    },
-  ];
-}
-
 it("redirects, focuses headings and restores the exact selection on Back", async () => {
   const user = userEvent.setup();
-  const router = createBrowserRouter(
-    probeRoutes(
-      "probe",
-      <VersionLink
-        target={{ id: "a%2F", namespace: "dev", version: 2, q: "cat" }}
-      />,
-    ),
-  );
+  const router = createBrowserRouter(routes);
   routers.push(router);
   render(<App router={router} />);
   await waitFor(() =>
@@ -80,8 +51,11 @@ it("redirects, focuses headings and restores the exact selection on Back", async
   expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "Jobs" }),
   );
-  await router.navigate("/probe");
-  await user.click(await screen.findByRole("link", { name: "a%2F v2" }));
+  await act(async () => {
+    await router.navigate(
+      versionUrl({ id: "a%2F", namespace: "dev", version: 2, q: "cat" }),
+    );
+  });
   await waitFor(() =>
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "a%2F v2" }),

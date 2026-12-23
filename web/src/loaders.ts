@@ -60,10 +60,23 @@ export type VersionLoaderData =
   | { resource: null; selection: null; reads: null };
 
 function routeFrom(request: Request): Route | null {
-  try {
-    return readRoute(new URL(request.url));
-  } catch {
-    return null;
+  return readRoute(new URL(request.url));
+}
+
+function routeResource(route: JobsRoute): string;
+function routeResource(route: OverviewRoute): string;
+function routeResource(route: VersionRoute): string;
+function routeResource(route: Route): string | null;
+function routeResource(route: Route): string | null {
+  switch (route.page) {
+    case "jobs":
+      return resourceKey("jobs", route.namespace);
+    case "overview":
+      return resourceKey("overview", route.namespace, route.id);
+    case "version":
+      return resourceKey("version", route.namespace, route.id, route.version);
+    default:
+      return null;
   }
 }
 
@@ -87,7 +100,7 @@ export async function jobsLoader({
     ),
   ]);
   return {
-    resource: resourceKey("jobs", route.namespace),
+    resource: routeResource(route),
     selection,
     reads: { namespaces, jobs },
   };
@@ -122,7 +135,7 @@ export async function overviewLoader({
     );
   }
   return {
-    resource: resourceKey("overview", target.namespace, target.id),
+    resource: routeResource(route),
     selection,
     reads: { job, version },
   };
@@ -165,23 +178,10 @@ export async function versionLoader({
     ]);
   }
   return {
-    resource: resourceKey("versions", target.namespace, target.id),
+    resource: routeResource(route),
     selection,
     reads: { job, versions, version },
   };
-}
-
-function routeResource(route: Route) {
-  switch (route.page) {
-    case "jobs":
-      return resourceKey("jobs", route.namespace);
-    case "overview":
-      return resourceKey("overview", route.namespace, route.id);
-    case "version":
-      return resourceKey("version", route.namespace, route.id, route.version);
-    default:
-      return null;
-  }
 }
 
 export function shouldRevalidateMetadata({
@@ -191,14 +191,16 @@ export function shouldRevalidateMetadata({
 }: ShouldRevalidateFunctionArgs) {
   const current = readRoute(currentUrl);
   const next = readRoute(nextUrl);
+  const currentResource = current ? routeResource(current) : null;
+  const nextResource = next ? routeResource(next) : null;
   if (
     current &&
     next &&
     "q" in current &&
     "q" in next &&
     current.q !== next.q &&
-    routeResource(current) !== null &&
-    routeResource(current) === routeResource(next)
+    currentResource !== null &&
+    currentResource === nextResource
   )
     return false;
   return defaultShouldRevalidate;

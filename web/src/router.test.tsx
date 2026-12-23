@@ -96,7 +96,7 @@ it("reads escaped route identities through the URL module, not router params", a
   const router = renderRouter("/ui/jobs/a%252Fb/versions/2?namespace=dev");
   await waitFor(() =>
     expect(router.state.loaderData.version).toMatchObject({
-      resource: '["versions","dev","a%2Fb"]',
+      resource: '["version","dev","a%2Fb",2]',
       selection: { page: "version", namespace: "dev", id: rawId, version: 2 },
       reads: {
         job: { resource: '["job","dev","a%2Fb"]', status: "ready" },
@@ -306,7 +306,7 @@ it("discards superseded responses even when returning to the same URL", async ()
 });
 
 it.each(["/", "/ui"])(
-  "redirects %s to Jobs with the default namespace",
+  "replaces history when redirecting %s and does not read metadata itself",
   async (entry) => {
     const send = vi.fn(async (input: string | URL | Request) => {
       const url = new URL(String(input), "http://localhost");
@@ -314,14 +314,35 @@ it.each(["/", "/ui"])(
       return Response.json([]);
     });
     vi.stubGlobal("fetch", send);
-    const router = renderRouter(entry);
+    const router = createMemoryRouter(routes, {
+      initialEntries: ["/ui/register", entry],
+      initialIndex: 1,
+    });
+    routers.push(router);
+    render(<App router={router} />);
     await waitFor(() =>
       expect(
         router.state.location.pathname + router.state.location.search,
       ).toBe("/ui/jobs?namespace=default"),
     );
+    expect(router.state.historyAction).toBe("REPLACE");
     expect(await screen.findByRole("heading", { level: 1, name: "Jobs" })).toBe(
       document.activeElement,
     );
+    expect(send.mock.calls.map(([input]) => String(input))).toEqual([
+      "/v1/namespaces",
+      "/v1/jobs?namespace=default",
+    ]);
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/ui/register"),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Register job" }),
+    ).toBe(document.activeElement);
+    expect(send).toHaveBeenCalledTimes(2);
   },
 );

@@ -315,7 +315,7 @@ it("loads job metadata before history and the exact selected version", async () 
     }),
   );
   expect(result).toMatchObject({
-    resource: '["versions","dev","a%2Fb"]',
+    resource: '["version","dev","a%2Fb",1]',
     selection: { page: "version", namespace: "dev", id: rawId, version: 1 },
     reads: {
       job: { status: "ready", value: job(rawId, "dev", 2) },
@@ -485,6 +485,12 @@ it("skips metadata revalidation when only local search changes", () => {
     revalidate(
       "/ui/jobs/catalog?namespace=dev&q=a",
       "/ui/jobs/other?namespace=dev&q=a",
+    ),
+  ).toBe(true);
+  expect(
+    revalidate(
+      "/ui/jobs/catalog/versions/1?namespace=dev&q=a",
+      "/ui/jobs/catalog/versions/2?namespace=dev&q=a",
     ),
   ).toBe(true);
 });

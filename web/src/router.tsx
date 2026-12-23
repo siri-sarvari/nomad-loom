@@ -1,4 +1,4 @@
-import { createBrowserRouter, redirect, type RouteObject } from "react-router";
+import { createBrowserRouter, replace, type RouteObject } from "react-router";
 import { RoutePlaceholder, Shell } from "./App";
 import {
   jobsLoader,
@@ -13,7 +13,7 @@ function EmptyFallback() {
 }
 
 function redirectLoader() {
-  return redirect(jobsUrl());
+  return replace(jobsUrl());
 }
 
 export const routes: RouteObject[] = [
