@@ -77,13 +77,14 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 				var value any
 				var syntax *json.SyntaxError
 				if errors.As(json.Unmarshal(variables, &value), &syntax) {
-					offset := int(syntax.Offset) - 1
 					if syntax.Error() == "unexpected end of JSON input" {
-						offset = int(syntax.Offset)
+						line, column := lineColumn(originalVariables, len(originalVariables))
+						diag.Line, diag.Column = line, column
+					} else {
+						line, column := lineColumn(variables, int(syntax.Offset)-1)
+						line, column = shift.apply(line, column)
+						diag.Line, diag.Column = line, column
 					}
-					line, column := lineColumn(variables, offset)
-					line, column = shift.apply(line, column)
-					diag.Line, diag.Column = line, column
 				}
 			}
 			return nil, evaluationFailure("variables must be a JSON object", diag)

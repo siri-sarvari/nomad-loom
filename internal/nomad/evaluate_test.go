@@ -223,6 +223,21 @@ job "catalog" {
 			"variables must be a JSON object", "variables", 2, 7,
 		},
 		{
+			"truncated JSON exponent",
+			job(group), `{"x": 1e`, false,
+			"variables must be a JSON object", "variables", 1, 9,
+		},
+		{
+			"truncated JSON number",
+			job(group), `{"x": -`, false,
+			"variables must be a JSON object", "variables", 1, 8,
+		},
+		{
+			"truncated JSON with trailing whitespace",
+			job(group), `{"x":   `, false,
+			"variables must be a JSON object", "variables", 1, 9,
+		},
+		{
 			"invalid JSON after Unicode",
 			job(group), `{"雪":"值","x":}`, false,
 			"variables must be a JSON object", "variables", 1, 14,
