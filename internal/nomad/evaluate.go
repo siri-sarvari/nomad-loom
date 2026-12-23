@@ -77,7 +77,11 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 				var value any
 				var syntax *json.SyntaxError
 				if errors.As(json.Unmarshal(variables, &value), &syntax) {
-					line, column := lineColumn(variables, int(syntax.Offset)-1)
+					offset := int(syntax.Offset) - 1
+					if syntax.Error() == "unexpected end of JSON input" {
+						offset = int(syntax.Offset)
+					}
+					line, column := lineColumn(variables, offset)
 					line, column = shift.apply(line, column)
 					diag.Line, diag.Column = line, column
 				}
@@ -95,23 +99,25 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 	if err != nil {
 		return nil, evaluationError(err, shift)
 	}
+	// Values discovered after evaluation may have come from variables, so
+	// these checks do not attribute a specific input without provenance.
 	if job.Multiregion != nil {
-		return nil, evaluationFailure("multiregion jobs are unsupported", &Diagnostic{Input: InputJobspec})
+		return nil, evaluationFailure("multiregion jobs are unsupported", nil)
 	}
 	if job.Region == nil {
 		job.Region = new(e.region)
 	}
 	if *job.Region != e.region {
-		return nil, evaluationFailure("job region must match the configured region", &Diagnostic{Input: InputJobspec})
+		return nil, evaluationFailure("job region must match the configured region", nil)
 	}
 	if job.Namespace == nil {
 		job.Namespace = new(api.DefaultNamespace)
 	}
 	if err := ValidateNamespace(*job.Namespace); err != nil {
-		return nil, evaluationFailure(err.Error(), &Diagnostic{Input: InputJobspec})
+		return nil, evaluationFailure(err.Error(), nil)
 	}
 	if err := validateService(job); err != nil {
-		return nil, evaluationFailure(err.Error(), &Diagnostic{Input: InputJobspec})
+		return nil, evaluationFailure(err.Error(), nil)
 	}
 	return job, nil
 }

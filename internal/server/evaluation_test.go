@@ -215,10 +215,16 @@ job "catalog" {
 			"variables", 0, 0,
 		},
 		{
-			"structural validation without location",
+			"structural validation omits ambiguous input",
 			fmt.Sprintf(`{"jobspec":%q}`, batch),
 			"only service jobs without periodic or parameterized blocks are supported",
-			"jobspec", 0, 0,
+			"", 0, 0,
+		},
+		{
+			"variable-derived namespace omits ambiguous input",
+			fmt.Sprintf(`{"jobspec":%q,"variables":{"target":"bad_name"}}`, required),
+			"job namespace must contain 1 to 128 ASCII letters, digits or hyphens",
+			"", 0, 0,
 		},
 		{
 			"custom validation hides source message",
@@ -234,16 +240,23 @@ job "catalog" {
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 				t.Fatal(err)
 			}
-			if got.Code != "invalid_jobspec" || got.Message != tc.message || got.Diagnostic == nil ||
-				got.Diagnostic.Input != tc.input {
+			if got.Code != "invalid_jobspec" || got.Message != tc.message {
 				t.Fatalf("unexpected diagnostic %s", w.Body)
 			}
-			if tc.line == 0 {
+			if tc.input == "" {
+				if got.Diagnostic != nil {
+					t.Fatalf("unexpected input diagnostic %s", w.Body)
+				}
+			} else if got.Diagnostic == nil || got.Diagnostic.Input != tc.input {
+				t.Fatalf("unexpected input diagnostic %s", w.Body)
+			}
+			if got.Diagnostic != nil && tc.line == 0 {
 				if got.Diagnostic.Line != nil || got.Diagnostic.Column != nil {
 					t.Fatalf("unexpected location %s", w.Body)
 				}
-			} else if got.Diagnostic.Line == nil || got.Diagnostic.Column == nil ||
-				*got.Diagnostic.Line != tc.line || *got.Diagnostic.Column != tc.column {
+			} else if got.Diagnostic != nil &&
+				(got.Diagnostic.Line == nil || got.Diagnostic.Column == nil ||
+					*got.Diagnostic.Line != tc.line || *got.Diagnostic.Column != tc.column) {
 				t.Fatalf("unexpected location %s", w.Body)
 			}
 			body := strings.ToLower(w.Body.String())
@@ -407,18 +420,23 @@ func TestEvaluationAndRegistrationDoNotLogInputs(t *testing.T) {
 	}()
 	client := http.Client{Timeout: 3 * time.Second}
 	for _, path := range []string{"/v1/jobs", "/v1/jobs/evaluate"} {
-		body := `{"jobspec":"job \"synthetic-sentinel\" {"}`
-		res, err := client.Post("http://"+h.srv.Addr+path, "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		if res.StatusCode != 400 {
-			t.Fatalf("%s returned %d", path, res.StatusCode)
+		for _, body := range []string{
+			`{"jobspec":"job \"synthetic-sentinel\" {"}`,
+			fmt.Sprintf(`{"jobspec":%q,"variables":{"n":"synthetic-variable-sentinel"}}`, source),
+		} {
+			res, err := client.Post("http://"+h.srv.Addr+path, "application/json", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != 400 {
+				t.Fatalf("%s returned %d", path, res.StatusCode)
+			}
 		}
 	}
-	if strings.Contains(logs.String(), "synthetic-sentinel") {
-		t.Fatalf("logs disclosed input: %s", logs.String())
+	logsText := logs.String()
+	if strings.Contains(logsText, "synthetic-sentinel") || strings.Contains(logsText, "synthetic-variable-sentinel") {
+		t.Fatalf("logs disclosed input: %s", logsText)
 	}
 }
 

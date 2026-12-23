@@ -208,6 +208,26 @@ job "catalog" {
 			"variables must be a JSON object", "variables", 1, 6,
 		},
 		{
+			"truncated JSON start",
+			job(group), `{`, false,
+			"variables must be a JSON object", "variables", 1, 2,
+		},
+		{
+			"truncated JSON value",
+			job(group), `{"x":`, false,
+			"variables must be a JSON object", "variables", 1, 6,
+		},
+		{
+			"truncated JSON newline",
+			job(group), "{\n  \"x\":", false,
+			"variables must be a JSON object", "variables", 2, 7,
+		},
+		{
+			"invalid JSON after Unicode",
+			job(group), `{"雪":"值","x":}`, false,
+			"variables must be a JSON object", "variables", 1, 14,
+		},
+		{
 			"non-object variables",
 			job(group), `[]`, false,
 			"variables must be a JSON object", "variables", 0, 0,
@@ -219,9 +239,24 @@ job "catalog" {
 			"use native Nomad HCL instead of a JSON jobspec", "jobspec", 0, 0,
 		},
 		{
-			"structural validation has no location",
+			"structural validation omits ambiguous input",
 			job("type = \"batch\"\n" + group), "", false,
-			"only service jobs without periodic or parameterized blocks are supported", "jobspec", 0, 0,
+			"only service jobs without periodic or parameterized blocks are supported", "", 0, 0,
+		},
+		{
+			"variable-derived invalid namespace omits ambiguous input",
+			required, `{"target":"bad_name"}`, false,
+			"job namespace must contain 1 to 128 ASCII letters, digits or hyphens", "", 0, 0,
+		},
+		{
+			"variable-derived region omits ambiguous input",
+			"variable \"target\" { type = string }\n" + job("region = var.target\n"+group), `{"target":"east"}`, false,
+			"job region must match the configured region", "", 0, 0,
+		},
+		{
+			"variable-derived job type omits ambiguous input",
+			"variable \"kind\" { type = string }\n" + job("type = var.kind\n"+group), `{"kind":"batch"}`, false,
+			"only service jobs without periodic or parameterized blocks are supported", "", 0, 0,
 		},
 		{
 			"filesystem function hides path",
