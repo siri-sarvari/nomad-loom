@@ -1,0 +1,510 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { BrowserRouter } from "react-router";
+import { App } from "../../App";
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+function renderApp(path: string) {
+  history.replaceState(null, "", path);
+  return render(
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>,
+  );
+}
+
+function job(
+  job_id: string,
+  namespace: string,
+  default_version = 1,
+  version_count = 1,
+) {
+  return {
+    job_id,
+    namespace,
+    default_version,
+    version_count,
+    modify_index: version_count,
+  };
+}
+
+function registryFetch({
+  namespaces,
+  jobs,
+}: {
+  namespaces: string[];
+  jobs: Record<string, ReturnType<typeof job>[]>;
+}) {
+  return vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/v1/namespaces") return Response.json(namespaces);
+    if (url.pathname === "/v1/jobs") {
+      const namespace = url.searchParams.get("namespace") ?? "";
+      return Response.json(jobs[namespace] ?? []);
+    }
+    return new Response("not found", { status: 404 });
+  });
+}
+
+function locationNow() {
+  return location.pathname + location.search;
+}
+
+it("browses and searches namespaces with identical job IDs and restores history", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    registryFetch({
+      namespaces: ["production", "default", "development"],
+      jobs: {
+        default: [
+          job("catalog-api", "default", 2, 3),
+          job("catalog-worker", "default", 1, 1),
+        ],
+        development: [
+          job("catalog-api", "development", 4, 2),
+          job("worker", "development", 1, 1),
+        ],
+      },
+    }),
+  );
+  renderApp("/ui/jobs?namespace=default");
+
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  const defaultRow = within(table).getByRole("row", { name: /catalog-api/ });
+  expect(
+    within(defaultRow)
+      .getByRole("link", { name: "catalog-api" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=default");
+  expect(within(defaultRow).getByText("v2")).toBeTruthy();
+  expect(within(defaultRow).getByText("3")).toBeTruthy();
+  const namespaceSelect = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Namespace",
+  });
+  expect(Array.from(namespaceSelect.options, (option) => option.value)).toEqual(
+    ["default", "development", "production"],
+  );
+  expect(namespaceSelect.value).toBe("default");
+  expect(screen.queryByText("Loading namespaces…")).toBeNull();
+  const historyLength = history.length;
+
+  await user.selectOptions(namespaceSelect, "development");
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=development"),
+  );
+  expect(history.length).toBe(historyLength + 1);
+  const devTable = await screen.findByRole("table", {
+    name: "Jobs in namespace development",
+  });
+  const devRow = within(devTable).getByRole("row", { name: /catalog-api/ });
+  expect(within(devRow).getByText("v4")).toBeTruthy();
+  expect(within(devRow).getByText("2")).toBeTruthy();
+  expect(within(devTable).queryByText("catalog-worker")).toBeNull();
+  expect(
+    within(devTable)
+      .getByRole("link", { name: "catalog-api" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=development");
+
+  const search = screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Search jobs",
+  });
+  await user.type(search, "API");
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=development&q=API"),
+  );
+  expect(history.length).toBe(historyLength + 1);
+  expect(document.activeElement).toBe(search);
+  expect(
+    within(screen.getByRole("table", { name: "Jobs in namespace development" }))
+      .getByRole("link", { name: "catalog-api" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=development&q=API");
+  expect(
+    within(
+      screen.getByRole("table", { name: "Jobs in namespace development" }),
+    ).queryByText("worker"),
+  ).toBeNull();
+
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Namespace" }),
+    "default",
+  );
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=default&q=API"),
+  );
+  const filteredDefault = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  const filteredRow = within(filteredDefault).getByRole("row", {
+    name: /catalog-api/,
+  });
+  expect(within(filteredRow).getByText("v2")).toBeTruthy();
+  expect(within(filteredRow).getByText("3")).toBeTruthy();
+  expect(
+    within(filteredRow)
+      .getByRole("link", { name: "catalog-api" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=default&q=API");
+  expect(within(filteredDefault).queryByText("catalog-worker")).toBeNull();
+
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Namespace" }),
+    "development",
+  );
+  const devAgain = await screen.findByRole("table", {
+    name: "Jobs in namespace development",
+  });
+  const jobLink = within(devAgain).getByRole("link", { name: "catalog-api" });
+  expect(jobLink.getAttribute("href")).toBe(
+    "/ui/jobs/catalog-api?namespace=development&q=API",
+  );
+  await user.click(jobLink);
+  await waitFor(() =>
+    expect(locationNow()).toBe(
+      "/ui/jobs/catalog-api?namespace=development&q=API",
+    ),
+  );
+  expect(
+    screen.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeTruthy();
+
+  history.back();
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=development&q=API"),
+  );
+  await screen.findByRole("table", {
+    name: "Jobs in namespace development",
+  });
+  expect(
+    screen.getByRole<HTMLInputElement>("searchbox", { name: "Search jobs" })
+      .value,
+  ).toBe("API");
+  expect(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+      .value,
+  ).toBe("development");
+});
+
+it("distinguishes loading, empty registry and empty namespace states", async () => {
+  const resolvers: Record<string, (response: Response) => void> = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (input: string | URL | Request) =>
+        new Promise<Response>((resolve) => {
+          resolvers[String(input)] = resolve;
+        }),
+    ),
+  );
+  renderApp("/ui/jobs?namespace=dev");
+  expect(screen.getByText("Loading namespaces…")).toBeTruthy();
+  expect(screen.getByText("Loading jobs…")).toBeTruthy();
+  await act(async () => {
+    resolvers["/v1/namespaces"]!(Response.json(["default", "dev"]));
+    resolvers["/v1/jobs?namespace=dev"]!(Response.json([]));
+  });
+  expect(
+    await screen.findByText("No jobs are registered in namespace “dev”."),
+  ).toBeTruthy();
+  expect(
+    screen.getByText("Choose another namespace or register a job."),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Register a job" }).getAttribute("href"),
+  ).toBe("/ui/register");
+  expect(
+    Array.from(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+        .options,
+      (option) => option.value,
+    ),
+  ).toEqual(["default", "dev"]);
+
+  cleanup();
+  vi.stubGlobal(
+    "fetch",
+    registryFetch({ namespaces: [], jobs: { default: [] } }),
+  );
+  renderApp("/ui/jobs?namespace=default");
+  expect(await screen.findByText("No jobs are registered yet.")).toBeTruthy();
+  expect(
+    screen
+      .getByRole("link", { name: "Register the first job" })
+      .getAttribute("href"),
+  ).toBe("/ui/register");
+  expect(
+    Array.from(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+        .options,
+      (option) => option.value,
+    ),
+  ).toEqual(["default"]);
+});
+
+it("clears search without leaving the namespace and keeps focus in search", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    registryFetch({
+      namespaces: ["dev"],
+      jobs: {
+        dev: [job("catalog-api", "dev", 2, 3), job("catalog-worker", "dev")],
+      },
+    }),
+  );
+  renderApp("/ui/jobs?namespace=dev");
+  const search = screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Search jobs",
+  });
+  await screen.findByRole("table", { name: "Jobs in namespace dev" });
+  await user.type(search, "worker");
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=worker"),
+  );
+  await user.click(screen.getByRole("button", { name: "Clear" }));
+  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=dev"));
+  expect(document.activeElement).toBe(search);
+  expect(
+    within(screen.getByRole("table", { name: "Jobs in namespace dev" }))
+      .getByText("catalog-api")
+      .closest("a")!
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=dev");
+
+  await user.type(search, "missing");
+  expect(
+    await screen.findByText("No jobs in namespace “dev” match “missing”."),
+  ).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=missing");
+  await user.click(screen.getByRole("button", { name: "Clear search" }));
+  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=dev"));
+  expect(document.activeElement).toBe(search);
+  await screen.findByRole("table", { name: "Jobs in namespace dev" });
+});
+
+it("supports exact manual namespace entry with validation", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    registryFetch({
+      namespaces: ["default", "dev"],
+      jobs: { default: [job("catalog-api", "default")] },
+    }),
+  );
+  renderApp("/ui/jobs?namespace=default&q=cat");
+  await screen.findByRole("table", { name: "Jobs in namespace default" });
+  const manual = screen.getByRole<HTMLInputElement>("textbox", {
+    name: "Enter namespace",
+  });
+  await user.clear(manual);
+  await user.type(manual, "bad name{Enter}");
+  expect(
+    await screen.findByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs?namespace=default&q=cat");
+  expect(document.activeElement).toBe(manual);
+
+  await user.clear(manual);
+  await user.type(manual, "team-one{Enter}");
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=team-one&q=cat"),
+  );
+  expect(
+    await screen.findByText("No jobs are registered in namespace “team-one”."),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLInputElement>("searchbox", { name: "Search jobs" })
+      .value,
+  ).toBe("cat");
+  expect(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+      .value,
+  ).toBe("team-one");
+  expect(
+    Array.from(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+        .options,
+      (option) => option.value,
+    ),
+  ).toEqual(["default", "dev", "team-one"]);
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Enter namespace" })
+      .value,
+  ).toBe("team-one");
+});
+
+it("retries failed jobs while keeping filters", async () => {
+  const user = userEvent.setup();
+  let jobsCalls = 0;
+  const fetch = vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/v1/namespaces")
+      return Response.json(["default", "dev"]);
+    jobsCalls += 1;
+    if (jobsCalls === 1)
+      return Response.json(
+        { code: "internal_error", message: "Registry unavailable." },
+        { status: 500 },
+      );
+    return Response.json([job("catalog-api", "dev", 2, 3)]);
+  });
+  vi.stubGlobal("fetch", fetch);
+  renderApp("/ui/jobs?namespace=dev&q=cat");
+  expect(
+    await screen.findByText("Could not load jobs. Registry unavailable."),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLInputElement>("searchbox", { name: "Search jobs" })
+      .value,
+  ).toBe("cat");
+  expect(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+      .value,
+  ).toBe("dev");
+  await user.click(screen.getByRole("button", { name: "Retry jobs" }));
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace dev",
+  });
+  expect(within(table).getByText("v2")).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat");
+  expect(jobsCalls).toBe(2);
+  expect(
+    fetch.mock.calls
+      .map(([input]) => String(input))
+      .filter((url) => url.startsWith("/v1/jobs")),
+  ).toEqual(["/v1/jobs?namespace=dev", "/v1/jobs?namespace=dev"]);
+});
+
+it("keeps manual entry and retries namespace discovery failures", async () => {
+  const user = userEvent.setup();
+  let namespaceCalls = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/namespaces") {
+        namespaceCalls += 1;
+        if (namespaceCalls === 1)
+          return Response.json(
+            { code: "internal_error", message: "Namespace read failed." },
+            { status: 500 },
+          );
+        return Response.json(["default", "alpha", "dev"]);
+      }
+      return Response.json([job("catalog-api", "dev")]);
+    }),
+  );
+  renderApp("/ui/jobs?namespace=dev");
+  expect(
+    await screen.findByText(
+      /Could not load namespaces\. Namespace read failed\./,
+    ),
+  ).toBeTruthy();
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace dev",
+  });
+  expect(within(table).getByText("catalog-api")).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Enter namespace" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+      .value,
+  ).toBe("dev");
+
+  await user.click(screen.getByRole("button", { name: "Retry namespaces" }));
+  await waitFor(() =>
+    expect(screen.queryByText(/Could not load namespaces\./)).toBeNull(),
+  );
+  expect(
+    Array.from(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+        .options,
+      (option) => option.value,
+    ),
+  ).toEqual(["default", "alpha", "dev"]);
+  expect(namespaceCalls).toBe(2);
+});
+
+it("discards superseded job responses even when returning to the same namespace", async () => {
+  const user = userEvent.setup();
+  const pendingJobs: Array<{
+    namespace: string;
+    resolve: (response: Response) => void;
+  }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/namespaces")
+        return Promise.resolve(Response.json(["default", "dev"]));
+      return new Promise<Response>((resolve) => {
+        pendingJobs.push({
+          namespace: url.searchParams.get("namespace") ?? "",
+          resolve,
+        });
+      });
+    }),
+  );
+  renderApp("/ui/jobs?namespace=default");
+  await waitFor(() =>
+    expect(
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Namespace" })
+        .options,
+    ).toHaveLength(2),
+  );
+  await waitFor(() => expect(pendingJobs).toHaveLength(1));
+  const namespaceSelect = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Namespace",
+  });
+  await user.selectOptions(namespaceSelect, "dev");
+  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=dev"));
+  await waitFor(() => expect(pendingJobs).toHaveLength(2));
+  await user.selectOptions(namespaceSelect, "default");
+  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=default"));
+  await waitFor(() => expect(pendingJobs).toHaveLength(3));
+  expect(pendingJobs.map((request) => request.namespace)).toEqual([
+    "default",
+    "dev",
+    "default",
+  ]);
+
+  await act(async () => {
+    pendingJobs[0].resolve(Response.json([job("stale", "default", 9, 9)]));
+    await Promise.resolve();
+  });
+  expect(screen.queryByText("stale")).toBeNull();
+  await act(async () => {
+    pendingJobs[2].resolve(Response.json([job("current", "default", 2, 3)]));
+  });
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  expect(within(table).getByText("current")).toBeTruthy();
+  expect(within(table).queryByText("stale")).toBeNull();
+});

@@ -367,6 +367,9 @@ same store, stops the child process and removes the directory during
 teardown. [Smoke tests](../../web/browser/smoke.spec.ts) cover the existing
 shell, navigation controls, a direct route reload, an axe-core accessibility
 scan and restart without registry features or a Nomad server.
+[Job browsing browser tests](../../web/browser/jobs.spec.ts) register
+identical job IDs in different namespaces and verify namespace selection,
+local search, job links, manual namespace entry and history restoration.
 
 The repository-pinned Playwright projects run full Chromium coverage,
 including axe-core checks, and focused `@focused` checks in Firefox and

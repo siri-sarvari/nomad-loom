@@ -14,6 +14,9 @@ export type Route =
       version: number;
     };
 
+export function validNamespace(namespace: string) {
+  return /^[a-zA-Z0-9-]{1,128}$/.test(namespace);
+}
 function validId(id: string) {
   return id && !/^\.{1,3}$/.test(id);
 }
@@ -56,7 +59,7 @@ export function readRoute({
     const params = new URLSearchParams(search);
     const namespace = params.get("namespace") ?? "default";
     if (
-      !/^[a-zA-Z0-9-]{1,128}$/.test(namespace) ||
+      !validNamespace(namespace) ||
       params.getAll("namespace").length > 1 ||
       params.getAll("q").length > 1
     )
