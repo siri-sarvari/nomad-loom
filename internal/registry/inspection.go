@@ -16,6 +16,7 @@ type Reader interface {
 	GetJob(context.Context, JobKey) (Job, error)
 	ListVersions(context.Context, JobKey) ([]VersionSummary, error)
 	GetVersion(context.Context, Pin) (VersionDetail, error)
+	ListDependents(context.Context, JobKey) ([]Dependent, error)
 	GetSource(context.Context, Pin) (Source, error)
 }
 
@@ -39,6 +40,12 @@ type VersionDetail struct {
 	Namespace string `json:"namespace"`
 	VersionSummary
 	Dependencies []Dependency `json:"dependencies"`
+}
+
+type Dependent struct {
+	JobID           string `json:"job_id"`
+	Version         int64  `json:"version"`
+	RequiredVersion int64  `json:"required_version"`
 }
 
 type Source struct {

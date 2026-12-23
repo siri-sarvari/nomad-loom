@@ -77,6 +77,43 @@ func (s *Store) ListVersions(ctx context.Context, key registry.JobKey) ([]regist
 	return versions, nil
 }
 
+// A missing job yields no rows. An existing job without incoming references
+// yields one LEFT JOIN row with NULL dependency columns.
+func (s *Store) ListDependents(ctx context.Context, key registry.JobKey) ([]registry.Dependent, error) {
+	rows, err := s.db.QueryContext(ctx, `
+ SELECT d.job_id, d.version, d.required_version
+ FROM jobs j
+ LEFT JOIN dependencies d ON d.namespace = j.namespace AND d.required_job = j.job_id
+ WHERE j.namespace = ? AND j.job_id = ? AND j.default_version IS NOT NULL
+ ORDER BY d.job_id, d.version, d.required_version`, key.Namespace, key.JobID)
+	if err != nil {
+		return nil, errRead
+	}
+	defer rows.Close()
+	dependents := []registry.Dependent{}
+	found := false
+	for rows.Next() {
+		found = true
+		var job sql.NullString
+		var version, required sql.NullInt64
+		if err := rows.Scan(&job, &version, &required); err != nil {
+			return nil, errRead
+		}
+		if job.Valid {
+			dependents = append(dependents, registry.Dependent{
+				JobID: job.String, Version: version.Int64, RequiredVersion: required.Int64,
+			})
+		}
+	}
+	if rows.Err() != nil {
+		return nil, errRead
+	}
+	if !found {
+		return nil, registry.ErrJobNotFound
+	}
+	return dependents, nil
+}
+
 // A missing version leaves a job row with NULL version columns. A missing
 // job yields no rows. Keep both decisions in the same snapshot as the read.
 const selectedVersion = `
