@@ -15,6 +15,18 @@ import (
 )
 
 func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
+	mux.HandleFunc("GET /v1/namespaces", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "" || r.URL.ForceQuery {
+			writeError(w, 400, "invalid_request", "Remove query parameters.")
+			return
+		}
+		namespaces, err := reader.ListNamespaces(r.Context())
+		if err != nil {
+			jobError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, namespaces)
+	})
 	mux.HandleFunc("GET /v1/jobs", inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.ListJobs(ctx, p.Namespace)
 	}))

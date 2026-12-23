@@ -2,6 +2,7 @@ import type { operations } from "./schema";
 
 // Every new operation needs a decision about whether it can commit a change.
 type ReadOperation =
+  | "listNamespaces"
   | "listJobs"
   | "getJob"
   | "listVersions"

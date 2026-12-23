@@ -12,6 +12,34 @@ import (
 	"github.com/siri-sarvari/nomad-loom/internal/registry"
 )
 
+func TestListNamespaces(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	const path = "/v1/namespaces"
+	check := func(want ...string) {
+		t.Helper()
+		before := dataVersion(t, db)
+		w := c.check(t, httptest.NewRequest("GET", path, nil), true, 200)
+		var got []string
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got == nil || !slices.Equal(got, want) {
+			t.Fatalf("namespaces %s, want %v", w.Body, want)
+		}
+		if dataVersion(t, db) != before {
+			t.Fatal("listing namespaces changed the registry")
+		}
+	}
+
+	check()
+	registerWithNamespace(t, c, "production", "api")
+	registerWithNamespace(t, c, "default", "api")
+	registerWithNamespace(t, c, "development", "api")
+	check("default", "development", "production")
+	c.check(t, httptest.NewRequest("DELETE", "/v1/jobs/api?modify_index=1", nil), true, 204)
+	check("development", "production")
+	for _, query := range []string{"?", "?namespace=default", "?unknown=value"} {
+		c.reject(t, db, httptest.NewRequest("GET", path+query, nil), true, 400, "invalid_request")
+	}
+}
+
 func TestInspectRegistry(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
 	get := func(path string, dst any) {
@@ -143,13 +171,14 @@ func TestInspectionErrors(t *testing.T) {
 	}
 }
 
-func TestSourceReadFailure(t *testing.T) {
+func TestInspectionReadFailure(t *testing.T) {
 	store, _ := registrationStore(t)
 	c := loadContract(t, routes(t.Context(), store.Ready, &RegistrationHandler{}, store))
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
 	c.check(t, httptest.NewRequest("GET", "/v1/jobs/database/versions/1/source", nil), true, 500)
+	c.check(t, httptest.NewRequest("GET", "/v1/namespaces", nil), true, 500)
 }
 
 func TestInspectEscapedJobIDs(t *testing.T) {

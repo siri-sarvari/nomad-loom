@@ -12,6 +12,7 @@ var (
 
 // Reader returns a consistent snapshot per call. Source is separate from metadata.
 type Reader interface {
+	ListNamespaces(context.Context) ([]string, error)
 	ListJobs(context.Context, string) ([]Job, error)
 	GetJob(context.Context, JobKey) (Job, error)
 	ListVersions(context.Context, JobKey) ([]VersionSummary, error)
