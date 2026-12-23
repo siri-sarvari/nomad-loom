@@ -165,7 +165,11 @@ export function Shell() {
         sx={{ py: 5 }}
       >
         {namespace && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ overflowWrap: "anywhere" }}
+          >
             Namespace · {namespace}
           </Typography>
         )}
@@ -174,7 +178,13 @@ export function Shell() {
           variant="h1"
           ref={heading}
           tabIndex={-1}
-          sx={{ mt: 1, mb: 3 }}
+          sx={{
+            mt: 1,
+            mb: 3,
+            width: "fit-content",
+            maxWidth: "100%",
+            overflowWrap: "anywhere",
+          }}
         >
           {title}
         </Typography>

@@ -1,5 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { test } from "./fixture";
 
 function jobspec(id: string, namespace: string) {
@@ -28,6 +33,16 @@ async function expectNoAxeViolations(page: Page) {
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
+}
+
+async function lineCount(target: Locator) {
+  return target.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return new Set(
+      Array.from(range.getClientRects(), (rect) => Math.round(rect.top)),
+    ).size;
+  });
 }
 
 async function makeDefault(
@@ -227,6 +242,69 @@ test("@focused keeps rapid keyboard search text, URL and results exact", async (
   await expect(
     table.getByRole("link", { name: "catalog-worker" }),
   ).toBeVisible();
+});
+
+test("@focused keeps narrow tables and alert actions readable", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "default", "catalog-api");
+  await registerVersion(
+    request,
+    loom.origin,
+    "default",
+    "long-job-id-that-wraps-on-narrow-screens-0123456789",
+  );
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(loom.origin + "/ui/jobs?namespace=default");
+  const table = page.getByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  await expect(table).toBeVisible();
+  const headers = [
+    page.getByRole("columnheader", { name: "Job ID" }),
+    page.getByRole("columnheader", { name: "Default version" }),
+    page.getByRole("columnheader", { name: "Versions" }),
+  ];
+  expect(await lineCount(headers[0])).toBe(1);
+  expect(await lineCount(headers[1])).toBeLessThanOrEqual(2);
+  expect(await lineCount(headers[2])).toBe(1);
+  const leftPositions = async () =>
+    Promise.all(
+      headers.map(async (header) =>
+        Math.round((await header.boundingBox())!.x),
+      ),
+    );
+  const defaultColumns = await leftPositions();
+
+  await page.getByRole("combobox", { name: "Namespace" }).selectOption("dev");
+  await expect(
+    page.getByRole("table", { name: "Jobs in namespace dev" }),
+  ).toBeVisible();
+  expect(await leftPositions()).toEqual(defaultColumns);
+
+  const failure = {
+    status: 500,
+    contentType: "application/json",
+    body: JSON.stringify({
+      code: "internal_error",
+      message: "Registry unavailable.",
+    }),
+  };
+  await page.route("**/v1/namespaces", (route) => route.fulfill(failure));
+  await page.route("**/v1/jobs?*", (route) => route.fulfill(failure));
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev&q=cat");
+  const retryNamespaces = page.getByRole("button", {
+    name: "Retry namespaces",
+  });
+  const retryJobs = page.getByRole("button", { name: "Retry jobs" });
+  await expect(retryNamespaces).toBeVisible();
+  await expect(retryJobs).toBeVisible();
+  expect(await lineCount(retryNamespaces)).toBe(1);
+  expect(await lineCount(retryJobs)).toBe(1);
 });
 
 test("failed jobs and namespace alerts have no automated accessibility violations", async ({

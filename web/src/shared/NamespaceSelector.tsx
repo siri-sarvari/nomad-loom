@@ -46,8 +46,8 @@ function ManualNamespaceEntry({
       sx={{
         display: "flex",
         alignItems: "flex-start",
-        flexWrap: "wrap",
         gap: 1,
+        width: { xs: "100%", sm: "auto" },
       }}
     >
       <TextField
@@ -63,7 +63,12 @@ function ManualNamespaceEntry({
         }
         inputRef={input}
         size="small"
-        sx={{ minWidth: { xs: "100%", sm: 220 } }}
+        sx={{
+          flexGrow: { xs: 1, sm: 0 },
+          flexBasis: { xs: 0, sm: "auto" },
+          minWidth: 0,
+          width: { xs: "auto", sm: 240 },
+        }}
         slotProps={{
           htmlInput: { autoComplete: "off", spellCheck: false },
         }}

@@ -131,7 +131,7 @@ function JobsList({
       </Stack>
     ) : (
       <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-        <Typography>
+        <Typography sx={{ overflowWrap: "anywhere" }}>
           No jobs are registered in namespace “{namespace}”.
         </Typography>
         <Typography color="text.secondary">
@@ -150,7 +150,7 @@ function JobsList({
     content =
       visibleJobs.length === 0 ? (
         <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-          <Typography>
+          <Typography sx={{ overflowWrap: "anywhere" }}>
             No jobs in namespace “{namespace}” match “{q}”.
           </Typography>
           <Button variant="outlined" onClick={onClearSearch}>
@@ -159,12 +159,24 @@ function JobsList({
         </Stack>
       ) : (
         <TableContainer>
-          <Table aria-label={`Jobs in namespace ${namespace}`}>
+          <Table
+            aria-label={`Jobs in namespace ${namespace}`}
+            sx={{
+              tableLayout: "fixed",
+              "& .MuiTableCell-root": { px: { xs: 1.5, sm: 2 } },
+            }}
+          >
             <TableHead>
               <TableRow>
-                <TableCell>Job ID</TableCell>
-                <TableCell>Default version</TableCell>
-                <TableCell>Versions</TableCell>
+                <TableCell sx={{ width: { xs: "38%", sm: "50%", md: "60%" } }}>
+                  Job ID
+                </TableCell>
+                <TableCell sx={{ width: { xs: "32%", sm: "27%", md: "22%" } }}>
+                  Default version
+                </TableCell>
+                <TableCell sx={{ width: { xs: "30%", sm: "23%", md: "18%" } }}>
+                  Versions
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
