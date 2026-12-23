@@ -1,4 +1,5 @@
-import { expect, type APIRequestContext } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { test } from "./fixture";
 
 function jobspec(id: string, namespace: string) {
@@ -20,6 +21,13 @@ async function registerVersion(
   });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { version: number }).version;
+}
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
 }
 
 async function makeDefault(
@@ -89,6 +97,7 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   const devCatalog = devTable.getByRole("row", { name: /catalog-api/ });
   await expect(devCatalog.getByRole("cell").nth(1)).toHaveText("v1");
   await expect(devCatalog.getByRole("cell").nth(2)).toHaveText("1");
+  await expectNoAxeViolations(page);
 
   const search = page.getByRole("searchbox", { name: "Search jobs" });
   await search.fill("shared");
@@ -105,6 +114,10 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByText("No jobs in namespace “dev” match “missing”."),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Clear", exact: true }),
+  ).toHaveCSS("color", "rgb(38, 85, 182)");
+  await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   await expect(search).toHaveValue("");
@@ -183,4 +196,67 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("link", { name: "Register a job" }),
   ).toHaveAttribute("href", "/ui/register");
+  await expectNoAxeViolations(page);
+});
+
+test("@focused keeps rapid keyboard search text, URL and results exact", async ({
+  page,
+  loom,
+  request,
+}, testInfo) => {
+  await registerVersion(request, loom.origin, "default", "catalog-api");
+  await registerVersion(request, loom.origin, "default", "catalog-worker");
+  await page.goto(loom.origin + "/ui/jobs?namespace=default");
+  const table = page.getByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  await expect(table).toBeVisible();
+
+  if (testInfo.project.name === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  }
+  const search = page.getByRole("searchbox", { name: "Search jobs" });
+  await search.click();
+  await search.pressSequentially("CATALOG", { delay: 10 });
+  await expect(search).toHaveValue("CATALOG");
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs?namespace=default&q=CATALOG",
+  );
+  await expect(table.getByRole("link", { name: "catalog-api" })).toBeVisible();
+  await expect(
+    table.getByRole("link", { name: "catalog-worker" }),
+  ).toBeVisible();
+});
+
+test("failed jobs and namespace alerts have no automated accessibility violations", async ({
+  page,
+  loom,
+}) => {
+  await page.route("**/v1/namespaces", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "internal_error",
+        message: "Registry unavailable.",
+      }),
+    }),
+  );
+  await page.route("**/v1/jobs?*", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "internal_error",
+        message: "Registry unavailable.",
+      }),
+    }),
+  );
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev&q=cat");
+  await expect(
+    page.getByText("Could not load jobs. Registry unavailable."),
+  ).toBeVisible();
+  await expect(page.getByText(/Could not load namespaces\./)).toBeVisible();
+  await expectNoAxeViolations(page);
 });

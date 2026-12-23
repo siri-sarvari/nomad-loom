@@ -80,9 +80,22 @@ function JobsList({
   }, [namespace, attempt]);
   const state =
     read.attempt === attempt ? read.state : ({ status: "loading" } as const);
+  const region = useRef<HTMLDivElement>(null);
+  const focusedAttempt = useRef(0);
+  useEffect(() => {
+    if (
+      attempt === 0 ||
+      state.status === "loading" ||
+      focusedAttempt.current === attempt
+    )
+      return;
+    focusedAttempt.current = attempt;
+    region.current?.focus();
+  }, [attempt, state.status]);
 
-  if (state.status === "loading")
-    return (
+  let content;
+  if (state.status === "loading") {
+    content = (
       <Box role="status" aria-live="polite">
         <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
         <Stack spacing={1} aria-hidden="true">
@@ -92,9 +105,8 @@ function JobsList({
         </Stack>
       </Box>
     );
-
-  if (state.status === "failed")
-    return (
+  } else if (state.status === "failed") {
+    content = (
       <Alert
         severity="error"
         action={
@@ -109,19 +121,15 @@ function JobsList({
         Could not load jobs. {state.message}
       </Alert>
     );
-
-  const { jobs } = state;
-  if (jobs.length === 0) {
-    if (registryEmpty)
-      return (
-        <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-          <Typography>No jobs are registered yet.</Typography>
-          <Button component={RouterLink} to={registerUrl} variant="contained">
-            Register the first job
-          </Button>
-        </Stack>
-      );
-    return (
+  } else if (state.jobs.length === 0) {
+    content = registryEmpty ? (
+      <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
+        <Typography>No jobs are registered yet.</Typography>
+        <Button component={RouterLink} to={registerUrl} variant="contained">
+          Register the first job
+        </Button>
+      </Stack>
+    ) : (
       <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
         <Typography>
           No jobs are registered in namespace “{namespace}”.
@@ -134,52 +142,56 @@ function JobsList({
         </Button>
       </Stack>
     );
+  } else {
+    const query = q.toLowerCase();
+    const visibleJobs = query
+      ? state.jobs.filter((job) => job.job_id.toLowerCase().includes(query))
+      : state.jobs;
+    content =
+      visibleJobs.length === 0 ? (
+        <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
+          <Typography>
+            No jobs in namespace “{namespace}” match “{q}”.
+          </Typography>
+          <Button variant="outlined" onClick={onClearSearch}>
+            Clear search
+          </Button>
+        </Stack>
+      ) : (
+        <TableContainer>
+          <Table aria-label={`Jobs in namespace ${namespace}`}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Job ID</TableCell>
+                <TableCell>Default version</TableCell>
+                <TableCell>Versions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visibleJobs.map((job) => (
+                <TableRow key={job.job_id}>
+                  <TableCell>
+                    <Link
+                      component={RouterLink}
+                      to={jobUrl({ namespace, id: job.job_id, q })}
+                    >
+                      {job.job_id}
+                    </Link>
+                  </TableCell>
+                  <TableCell>v{job.default_version}</TableCell>
+                  <TableCell>{job.version_count}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      );
   }
 
-  const query = q.toLowerCase();
-  const visibleJobs = query
-    ? jobs.filter((job) => job.job_id.toLowerCase().includes(query))
-    : jobs;
-  if (visibleJobs.length === 0)
-    return (
-      <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-        <Typography>
-          No jobs in namespace “{namespace}” match “{q}”.
-        </Typography>
-        <Button variant="outlined" onClick={onClearSearch}>
-          Clear search
-        </Button>
-      </Stack>
-    );
-
   return (
-    <TableContainer>
-      <Table aria-label={`Jobs in namespace ${namespace}`}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Job ID</TableCell>
-            <TableCell>Default version</TableCell>
-            <TableCell>Versions</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {visibleJobs.map((job) => (
-            <TableRow key={job.job_id}>
-              <TableCell>
-                <Link
-                  component={RouterLink}
-                  to={jobUrl({ namespace, id: job.job_id, q })}
-                >
-                  {job.job_id}
-                </Link>
-              </TableCell>
-              <TableCell>v{job.default_version}</TableCell>
-              <TableCell>{job.version_count}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <Box ref={region} tabIndex={-1} role="region" aria-label="Jobs results">
+      {content}
+    </Box>
   );
 }
 

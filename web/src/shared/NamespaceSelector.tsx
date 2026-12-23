@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -81,6 +81,14 @@ export function NamespaceSelector({
   onSelect,
   onRetry,
 }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (retrying.current && discovery.status !== "loading") {
+      retrying.current = false;
+      root.current?.focus();
+    }
+  }, [discovery.status]);
   const others = new Set<string>();
   if (discovery.status === "ready") {
     for (const namespace of discovery.namespaces) {
@@ -90,7 +98,13 @@ export function NamespaceSelector({
   if (value !== "default") others.add(value);
   const options = ["default", ...[...others].sort()];
   return (
-    <Stack spacing={1}>
+    <Stack
+      ref={root}
+      tabIndex={-1}
+      role="group"
+      aria-label="Namespace selection"
+      spacing={1}
+    >
       <Stack
         direction={{ xs: "column", sm: "row" }}
         spacing={1}
@@ -122,7 +136,14 @@ export function NamespaceSelector({
         <Alert
           severity="warning"
           action={
-            <Button color="inherit" size="small" onClick={onRetry}>
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                retrying.current = true;
+                onRetry();
+              }}
+            >
               Retry namespaces
             </Button>
           }

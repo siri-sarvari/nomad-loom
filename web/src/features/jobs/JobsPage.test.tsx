@@ -28,7 +28,7 @@ afterEach(() => {
 function renderApp(path: string) {
   history.replaceState(null, "", path);
   return render(
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <App />
     </BrowserRouter>,
   );
@@ -391,6 +391,9 @@ it("retries failed jobs while keeping filters", async () => {
     name: "Jobs in namespace dev",
   });
   expect(within(table).getByText("v2")).toBeTruthy();
+  expect(document.activeElement).toBe(
+    screen.getByRole("region", { name: "Jobs results" }),
+  );
   expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat");
   expect(jobsCalls).toBe(2);
   expect(
@@ -440,6 +443,9 @@ it("keeps manual entry and retries namespace discovery failures", async () => {
   await user.click(screen.getByRole("button", { name: "Retry namespaces" }));
   await waitFor(() =>
     expect(screen.queryByText(/Could not load namespaces\./)).toBeNull(),
+  );
+  expect(document.activeElement).toBe(
+    screen.getByRole("group", { name: "Namespace selection" }),
   );
   expect(
     Array.from(
