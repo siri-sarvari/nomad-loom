@@ -95,13 +95,20 @@ test("@focused browses, searches and navigates identical job IDs across namespac
 
   const namespace = page.getByRole("combobox", { name: "Namespace" });
   await expect(namespace).toHaveValue("default");
-  await expect(namespace.locator("option")).toHaveText([
+  await namespace.click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
     "default",
     "dev",
     "production",
   ]);
-
-  await namespace.selectOption("dev");
+  await namespace.fill("dev");
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+    "dev",
+  ]);
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "dev", exact: true })
+    .click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   const devTable = page.getByRole("table", {
     name: "Jobs in namespace dev",
@@ -121,6 +128,25 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(devTable.getByRole("link", { name: "catalog-api" })).toHaveCount(
     0,
   );
+  await expect(
+    page.getByRole("button", { name: "Clear", exact: true }),
+  ).toHaveCount(0);
+  const clearSearch = page.getByRole("button", {
+    name: "Clear search text",
+  });
+  await expect(clearSearch).toBeVisible();
+  await expect(clearSearch).toHaveCSS("cursor", "pointer");
+  const clearBackground = await clearSearch.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  await clearSearch.hover();
+  await expect
+    .poll(() =>
+      clearSearch.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+    )
+    .not.toBe(clearBackground);
 
   await search.fill("missing");
   await expect(page).toHaveURL(
@@ -129,11 +155,8 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByText("No jobs in namespace “dev” match “missing”."),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Clear", exact: true }),
-  ).toHaveCSS("color", "rgb(38, 85, 182)");
   await expectNoAxeViolations(page);
-  await page.getByRole("button", { name: "Clear search" }).click();
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   await expect(search).toHaveValue("");
   await expect(search).toBeFocused();
@@ -168,7 +191,12 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(search).toHaveValue("shared");
   await expect(namespace).toHaveValue("dev");
 
-  await namespace.selectOption("default");
+  await namespace.click();
+  await namespace.fill("default");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "default", exact: true })
+    .click();
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs?namespace=default&q=shared",
   );
@@ -199,7 +227,8 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs?namespace=default&q=shared",
   );
-  const manual = page.getByRole("textbox", { name: "Enter namespace" });
+  const manual = page.getByRole("combobox", { name: "Namespace" });
+  await manual.click();
   await manual.fill("team");
   await manual.press("Enter");
   await expect(page).toHaveURL(
@@ -242,6 +271,14 @@ test("@focused keeps rapid keyboard search text, URL and results exact", async (
   await expect(
     table.getByRole("link", { name: "catalog-worker" }),
   ).toBeVisible();
+  await search.focus();
+  await page.keyboard.press("Tab");
+  const clear = page.getByRole("button", { name: "Clear search text" });
+  await expect(clear).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=default");
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
 });
 
 test("@focused keeps narrow tables and alert actions readable", async ({
@@ -280,7 +317,13 @@ test("@focused keeps narrow tables and alert actions readable", async ({
     );
   const defaultColumns = await leftPositions();
 
-  await page.getByRole("combobox", { name: "Namespace" }).selectOption("dev");
+  const namespace = page.getByRole("combobox", { name: "Namespace" });
+  await namespace.click();
+  await namespace.fill("dev");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "dev", exact: true })
+    .click();
   await expect(
     page.getByRole("table", { name: "Jobs in namespace dev" }),
   ).toBeVisible();

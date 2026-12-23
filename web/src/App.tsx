@@ -164,7 +164,7 @@ export function Shell() {
         maxWidth="lg"
         sx={{ py: 5 }}
       >
-        {namespace && (
+        {namespace && route?.page !== "jobs" && (
           <Typography
             variant="body2"
             color="text.secondary"

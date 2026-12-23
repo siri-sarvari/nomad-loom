@@ -75,6 +75,7 @@ export const theme = createTheme({
             outline: "3px solid var(--mui-palette-primary-main) !important",
             outlineOffset: 3,
           },
+        "h1[tabindex='-1']:focus-visible": { outline: "none !important" },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": {
             transitionDuration: "0s !important",

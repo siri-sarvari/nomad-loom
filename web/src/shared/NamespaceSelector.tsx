@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  Box,
+  Autocomplete,
   Button,
   Stack,
   TextField,
@@ -21,62 +21,69 @@ type Props = {
   onRetry: () => void;
 };
 
-function ManualNamespaceEntry({
-  current,
+function NamespaceCombobox({
+  value,
+  options,
   onSelect,
 }: {
-  current: string;
+  value: string;
+  options: string[];
   onSelect: (namespace: string) => void;
 }) {
-  const [text, setText] = useState(current);
+  const [input, setInput] = useState(value);
   const [invalid, setInvalid] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   return (
-    <Box
-      component="form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!validNamespace(text)) {
+    <Autocomplete
+      freeSolo
+      disableClearable
+      forcePopupIcon
+      autoHighlight={false}
+      openOnFocus
+      openText="Show namespaces"
+      closeText="Close namespaces"
+      options={options}
+      value={value}
+      inputValue={input}
+      getOptionLabel={(option) => option}
+      filterOptions={(available, state) => {
+        const query = state.inputValue.toLowerCase();
+        return available.filter((option) =>
+          option.toLowerCase().includes(query),
+        );
+      }}
+      onChange={(_, next) => {
+        if (typeof next !== "string") return;
+        if (!validNamespace(next)) {
           setInvalid(true);
-          input.current?.focus();
           return;
         }
-        onSelect(text);
+        setInvalid(false);
+        setInput(next);
+        if (next !== value) onSelect(next);
       }}
-      sx={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 1,
-        width: { xs: "100%", sm: "auto" },
+      onInputChange={(_, next) => {
+        setInput(next);
+        setInvalid(false);
       }}
-    >
-      <TextField
-        label="Enter namespace"
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
+      onClose={(_, reason) => {
+        if (reason === "escape" || reason === "blur") {
+          setInput(value);
           setInvalid(false);
-        }}
-        error={invalid}
-        helperText={
-          invalid ? "Use 1–128 letters, digits or hyphens." : undefined
         }
-        inputRef={input}
-        size="small"
-        sx={{
-          flexGrow: { xs: 1, sm: 0 },
-          flexBasis: { xs: 0, sm: "auto" },
-          minWidth: 0,
-          width: { xs: "auto", sm: 240 },
-        }}
-        slotProps={{
-          htmlInput: { autoComplete: "off", spellCheck: false },
-        }}
-      />
-      <Button type="submit" variant="outlined" size="small">
-        Open
-      </Button>
-    </Box>
+      }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label="Namespace"
+          size="small"
+          error={invalid}
+          helperText={
+            invalid ? "Use 1–128 letters, digits or hyphens." : undefined
+          }
+        />
+      )}
+      sx={{ width: { xs: "100%", sm: 280 } }}
+    />
   );
 }
 
@@ -110,29 +117,12 @@ export function NamespaceSelector({
       aria-label="Namespace selection"
       spacing={1}
     >
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1}
-        useFlexGap
-        sx={{ alignItems: { sm: "flex-start" }, flexWrap: "wrap" }}
-      >
-        <TextField
-          select
-          label="Namespace"
-          value={value}
-          onChange={(event) => onSelect(event.target.value)}
-          size="small"
-          sx={{ minWidth: { xs: "100%", sm: 200 } }}
-          slotProps={{ select: { native: true } }}
-        >
-          {options.map((namespace) => (
-            <option key={namespace} value={namespace}>
-              {namespace}
-            </option>
-          ))}
-        </TextField>
-        <ManualNamespaceEntry key={value} current={value} onSelect={onSelect} />
-      </Stack>
+      <NamespaceCombobox
+        key={value}
+        value={value}
+        options={options}
+        onSelect={onSelect}
+      />
       {discovery.status === "loading" && (
         <Typography variant="body2" color="text.secondary" role="status">
           Loading namespaces…

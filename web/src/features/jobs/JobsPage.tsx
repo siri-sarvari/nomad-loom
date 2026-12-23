@@ -3,6 +3,8 @@ import {
   Alert,
   Box,
   Button,
+  IconButton,
+  InputAdornment,
   Link,
   Skeleton,
   Stack,
@@ -277,37 +279,60 @@ export function JobsPage({
           onSelect={onNamespaceChange}
           onRetry={() => setNamespaceAttempt((value) => value + 1)}
         />
-        <Stack
-          direction="row"
-          spacing={1}
+        <TextField
+          label="Search jobs"
+          value={q}
+          onChange={(event) => onSearchChange(event.target.value)}
+          inputRef={search}
+          size="small"
           sx={{
-            alignItems: "flex-start",
             flexGrow: 1,
+            minWidth: 0,
             maxWidth: { md: 440 },
             width: { xs: "100%", md: "auto" },
           }}
-        >
-          <TextField
-            label="Search jobs"
-            type="search"
-            value={q}
-            onChange={(event) => onSearchChange(event.target.value)}
-            inputRef={search}
-            size="small"
-            sx={{ flexGrow: 1, minWidth: 0 }}
-            slotProps={{
-              htmlInput: { autoComplete: "off", spellCheck: false },
-            }}
-          />
-          <Button
-            variant="outlined"
-            size="small"
-            disabled={!q}
-            onClick={clearSearch}
-          >
-            Clear
-          </Button>
-        </Stack>
+          slotProps={{
+            input: {
+              endAdornment: q ? (
+                <InputAdornment position="end">
+                  <IconButton
+                    aria-label="Clear search text"
+                    size="small"
+                    onClick={clearSearch}
+                    sx={{
+                      color: "text.secondary",
+                      p: 0.5,
+                      cursor: "pointer",
+                      "&:hover": {
+                        color: "text.primary",
+                        bgcolor: "action.hover",
+                      },
+                    }}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M4 4l8 8M12 4l-8 8"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            },
+            htmlInput: {
+              autoComplete: "off",
+              spellCheck: false,
+              role: "searchbox",
+            },
+          }}
+        />
       </Stack>
       <JobsList
         key={namespace}
