@@ -286,6 +286,37 @@ test("@focused keeps narrow tables and alert actions readable", async ({
   ).toBeVisible();
   expect(await leftPositions()).toEqual(defaultColumns);
 
+  for (const width of [320, 390, 599, 600, 616, 617, 720, 900]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await page.evaluate(() => {
+      const paper = document.querySelector("main .MuiPaper-root");
+      if (!(paper instanceof HTMLElement)) throw new Error("missing Paper");
+      const style = getComputedStyle(paper);
+      const bounds = paper.getBoundingClientRect();
+      const left = bounds.left + Number.parseFloat(style.paddingLeft);
+      const right = bounds.right - Number.parseFloat(style.paddingRight);
+      const outside = Array.from(
+        paper.querySelectorAll("button, input, select, a"),
+      )
+        .map((element) => element.getBoundingClientRect())
+        .filter(
+          (rect) =>
+            rect.width > 0 && (rect.left < left - 1 || rect.right > right + 1),
+        ).length;
+      return {
+        outside,
+        pageOverflow:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth + 1,
+      };
+    });
+    expect(layout, `viewport ${width}px`).toEqual({
+      outside: 0,
+      pageOverflow: false,
+    });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+
   const failure = {
     status: 500,
     contentType: "application/json",

@@ -163,18 +163,18 @@ function JobsList({
             aria-label={`Jobs in namespace ${namespace}`}
             sx={{
               tableLayout: "fixed",
-              "& .MuiTableCell-root": { px: { xs: 1.5, sm: 2 } },
+              "& .MuiTableCell-root": { px: { xs: 1, sm: 2 } },
             }}
           >
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: { xs: "38%", sm: "50%", md: "60%" } }}>
+                <TableCell sx={{ width: { xs: "35%", sm: "50%", md: "60%" } }}>
                   Job ID
                 </TableCell>
                 <TableCell sx={{ width: { xs: "32%", sm: "27%", md: "22%" } }}>
                   Default version
                 </TableCell>
-                <TableCell sx={{ width: { xs: "30%", sm: "23%", md: "18%" } }}>
+                <TableCell sx={{ width: { xs: "33%", sm: "23%", md: "18%" } }}>
                   Versions
                 </TableCell>
               </TableRow>
@@ -264,9 +264,11 @@ export function JobsPage({
       <Stack
         direction={{ xs: "column", md: "row" }}
         spacing={2}
+        useFlexGap
         sx={{
           alignItems: { md: "flex-start" },
           justifyContent: "space-between",
+          flexWrap: "wrap",
         }}
       >
         <NamespaceSelector

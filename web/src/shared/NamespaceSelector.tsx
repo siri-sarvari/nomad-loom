@@ -113,7 +113,8 @@ export function NamespaceSelector({
       <Stack
         direction={{ xs: "column", sm: "row" }}
         spacing={1}
-        sx={{ alignItems: { sm: "flex-start" } }}
+        useFlexGap
+        sx={{ alignItems: { sm: "flex-start" }, flexWrap: "wrap" }}
       >
         <TextField
           select
