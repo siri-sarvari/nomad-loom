@@ -15,45 +15,49 @@ import { readRoute, type Route } from "./urls";
 type JobsRoute = Extract<Route, { page: "jobs" }>;
 type OverviewRoute = Extract<Route, { page: "overview" }>;
 type VersionRoute = Extract<Route, { page: "version" }>;
+type JobsSelection = Omit<JobsRoute, "q">;
+type OverviewSelection = Omit<OverviewRoute, "q">;
+type VersionSelection = Omit<VersionRoute, "q">;
 
 export type JobSummary = Awaited<ReturnType<typeof listJobs>>[number];
 export type VersionSummary = Awaited<ReturnType<typeof listVersions>>[number];
 export type JobDetail = Awaited<ReturnType<typeof getJob>>;
 export type VersionDetail = Awaited<ReturnType<typeof getVersion>>;
 
+// Loader data keeps metadata selection only; local search stays in the URL.
 export type JobsLoaderData =
   | {
       resource: string;
-      route: JobsRoute;
+      selection: JobsSelection;
       reads: {
         namespaces: Read<string[]>;
         jobs: Read<JobSummary[]>;
       };
     }
-  | { resource: null; route: null; reads: null };
+  | { resource: null; selection: null; reads: null };
 
 export type OverviewLoaderData =
   | {
       resource: string;
-      route: OverviewRoute;
+      selection: OverviewSelection;
       reads: {
         job: Read<JobDetail>;
         version: Read<VersionDetail> | null;
       };
     }
-  | { resource: null; route: null; reads: null };
+  | { resource: null; selection: null; reads: null };
 
 export type VersionLoaderData =
   | {
       resource: string;
-      route: VersionRoute;
+      selection: VersionSelection;
       reads: {
         job: Read<JobDetail>;
         versions: Read<VersionSummary[]> | null;
         version: Read<VersionDetail> | null;
       };
     }
-  | { resource: null; route: null; reads: null };
+  | { resource: null; selection: null; reads: null };
 
 function routeFrom(request: Request): Route | null {
   try {
@@ -68,8 +72,12 @@ export async function jobsLoader({
 }: LoaderFunctionArgs): Promise<JobsLoaderData> {
   const route = routeFrom(request);
   if (!route || route.page !== "jobs")
-    return { resource: null, route: null, reads: null };
+    return { resource: null, selection: null, reads: null };
   const signal = request.signal;
+  const selection: JobsSelection = {
+    page: "jobs",
+    namespace: route.namespace,
+  };
   const [namespaces, jobs] = await Promise.all([
     readResource(resourceKey("namespaces"), signal, (nextSignal) =>
       listNamespaces(nextSignal),
@@ -80,7 +88,7 @@ export async function jobsLoader({
   ]);
   return {
     resource: resourceKey("jobs", route.namespace),
-    route,
+    selection,
     reads: { namespaces, jobs },
   };
 }
@@ -90,9 +98,14 @@ export async function overviewLoader({
 }: LoaderFunctionArgs): Promise<OverviewLoaderData> {
   const route = routeFrom(request);
   if (!route || route.page !== "overview")
-    return { resource: null, route: null, reads: null };
+    return { resource: null, selection: null, reads: null };
   const signal = request.signal;
   const target = { namespace: route.namespace, id: route.id };
+  const selection: OverviewSelection = {
+    page: "overview",
+    namespace: target.namespace,
+    id: target.id,
+  };
   const job = await readResource(
     resourceKey("job", target.namespace, target.id),
     signal,
@@ -110,7 +123,7 @@ export async function overviewLoader({
   }
   return {
     resource: resourceKey("overview", target.namespace, target.id),
-    route,
+    selection,
     reads: { job, version },
   };
 }
@@ -120,9 +133,15 @@ export async function versionLoader({
 }: LoaderFunctionArgs): Promise<VersionLoaderData> {
   const route = routeFrom(request);
   if (!route || route.page !== "version")
-    return { resource: null, route: null, reads: null };
+    return { resource: null, selection: null, reads: null };
   const signal = request.signal;
   const target = { namespace: route.namespace, id: route.id };
+  const selection: VersionSelection = {
+    page: "version",
+    namespace: target.namespace,
+    id: target.id,
+    version: route.version,
+  };
   const job = await readResource(
     resourceKey("job", target.namespace, target.id),
     signal,
@@ -147,7 +166,7 @@ export async function versionLoader({
   }
   return {
     resource: resourceKey("versions", target.namespace, target.id),
-    route,
+    selection,
     reads: { job, versions, version },
   };
 }

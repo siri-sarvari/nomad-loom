@@ -1,6 +1,11 @@
 export type Read<T> =
   | { resource: string; status: "ready"; value: T }
-  | { resource: string; status: "failed"; message: string };
+  | {
+      resource: string;
+      status: "failed";
+      message: string;
+      error: unknown;
+    };
 
 export class ReadSuperseded extends Error {
   constructor() {
@@ -19,6 +24,8 @@ function message(error: unknown) {
     : "Registry request failed.";
 }
 
+// Individual reads settle independently; route revalidation refreshes all
+// reads of a route, and the router keeps the previous snapshot while loading.
 export async function readResource<T>(
   resource: string,
   signal: AbortSignal | undefined,
@@ -32,6 +39,6 @@ export async function readResource<T>(
   } catch (error) {
     if (error instanceof ReadSuperseded || signal?.aborted)
       throw new ReadSuperseded();
-    return { resource, status: "failed", message: message(error) };
+    return { resource, status: "failed", message: message(error), error };
   }
 }

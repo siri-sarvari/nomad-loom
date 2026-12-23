@@ -17,15 +17,17 @@ it("tags ready reads with their resource identity", async () => {
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it("isolates failed reads with their resource identity", async () => {
+it("isolates failed reads with their resource identity and error cause", async () => {
+  const failure = new Error("Registry unavailable.");
   await expect(
     readResource(resourceKey("jobs", "dev"), undefined, async () => {
-      throw new Error("Registry unavailable.");
+      throw failure;
     }),
   ).resolves.toEqual({
     resource: '["jobs","dev"]',
     status: "failed",
     message: "Registry unavailable.",
+    error: failure,
   });
   await expect(
     readResource("namespaces", undefined, async () => {
@@ -35,6 +37,7 @@ it("isolates failed reads with their resource identity", async () => {
     resource: "namespaces",
     status: "failed",
     message: "Registry request failed.",
+    error: "unexpected",
   });
 });
 

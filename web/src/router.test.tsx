@@ -97,7 +97,7 @@ it("reads escaped route identities through the URL module, not router params", a
   await waitFor(() =>
     expect(router.state.loaderData.version).toMatchObject({
       resource: '["versions","dev","a%2Fb"]',
-      route: { page: "version", namespace: "dev", id: rawId, version: 2 },
+      selection: { page: "version", namespace: "dev", id: rawId, version: 2 },
       reads: {
         job: { resource: '["job","dev","a%2Fb"]', status: "ready" },
         versions: { status: "ready" },
@@ -143,6 +143,7 @@ it("keeps local search navigation local and revalidates when the resource change
   await waitFor(() =>
     expect(router.state.loaderData.jobs).toMatchObject({
       resource: '["jobs","dev"]',
+      selection: { page: "jobs", namespace: "dev" },
       reads: { jobs: { status: "ready" } },
     }),
   );
@@ -152,6 +153,10 @@ it("keeps local search navigation local and revalidates when the resource change
   });
   expect(router.state.location.search).toBe("?namespace=dev&q=cat");
   expect(send).toHaveBeenCalledTimes(requestsBefore);
+  expect(router.state.loaderData.jobs).toMatchObject({
+    selection: { page: "jobs", namespace: "dev" },
+  });
+  expect(router.state.loaderData.jobs).not.toHaveProperty("selection.q");
   expect(screen.getByText("Search · cat")).toBeTruthy();
 
   await act(async () => {
@@ -160,6 +165,7 @@ it("keeps local search navigation local and revalidates when the resource change
   await waitFor(() =>
     expect(router.state.loaderData.jobs).toMatchObject({
       resource: '["jobs","default"]',
+      selection: { page: "jobs", namespace: "default" },
       reads: { jobs: { status: "ready" } },
     }),
   );

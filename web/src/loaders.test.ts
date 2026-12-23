@@ -3,6 +3,7 @@ import type {
   ShouldRevalidateFunctionArgs,
 } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
+import { RegistryError } from "./api";
 import {
   jobsLoader,
   overviewLoader,
@@ -90,7 +91,7 @@ it("loads namespace discovery and jobs for the parsed namespace", async () => {
   const result = await jobsLoader(args("/ui/jobs?namespace=dev&q=cat"));
   expect(result).toMatchObject({
     resource: '["jobs","dev"]',
-    route: { page: "jobs", namespace: "dev", q: "cat" },
+    selection: { page: "jobs", namespace: "dev" },
     reads: {
       namespaces: {
         resource: '["namespaces"]',
@@ -146,7 +147,7 @@ it("reads the exact default version after job metadata on overview", async () =>
   );
   expect(result).toMatchObject({
     resource: '["overview","dev","a%2Fb"]',
-    route: { page: "overview", namespace: "dev", id: rawId },
+    selection: { page: "overview", namespace: "dev", id: rawId },
     reads: {
       job: {
         resource: '["job","dev","a%2Fb"]',
@@ -201,6 +202,98 @@ it("keeps overview job and version failures independent", async () => {
   expect(urls(send)).toHaveLength(2);
 });
 
+it("preserves structured registry errors for failed reads", async () => {
+  const send = vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/v1/jobs/missing")
+      return Response.json(
+        { code: "job_not_found", message: "Job not found." },
+        { status: 404 },
+      );
+    if (url.pathname === "/v1/jobs/catalog")
+      return Response.json(job("catalog"));
+    if (url.pathname === "/v1/jobs/catalog/versions")
+      return Response.json([summary(2, true)]);
+    if (url.pathname === "/v1/jobs/catalog/versions/9")
+      return Response.json(
+        { code: "version_not_found", message: "Version not found." },
+        { status: 404 },
+      );
+    if (url.pathname === "/v1/jobs/broken") return Response.json({});
+    if (url.pathname === "/v1/jobs/busy") return errorResponse("Busy.");
+    if (url.pathname === "/v1/jobs/down") throw new TypeError("offline");
+    return new Response("not found", { status: 404 });
+  });
+  vi.stubGlobal("fetch", send);
+
+  const missing = await overviewLoader(args("/ui/jobs/missing?namespace=dev"));
+  const jobRead = missing.reads?.job;
+  expect(jobRead).toMatchObject({
+    status: "failed",
+    message: "Job not found.",
+  });
+  if (jobRead?.status === "failed") {
+    expect(jobRead.error).toBeInstanceOf(RegistryError);
+    expect(jobRead.error).toMatchObject({
+      status: 404,
+      code: "job_not_found",
+      outcome: "failed",
+    });
+  }
+
+  const versionMissing = await versionLoader(
+    args("/ui/jobs/catalog/versions/9?namespace=dev"),
+  );
+  const versionRead = versionMissing.reads?.version;
+  expect(versionRead).toMatchObject({
+    status: "failed",
+    message: "Version not found.",
+  });
+  if (versionRead?.status === "failed") {
+    expect(versionRead.error).toMatchObject({
+      status: 404,
+      code: "version_not_found",
+      outcome: "failed",
+    });
+  }
+
+  const broken = await overviewLoader(args("/ui/jobs/broken?namespace=dev"));
+  const brokenRead = broken.reads?.job;
+  if (brokenRead?.status === "failed") {
+    expect(brokenRead.error).toMatchObject({
+      status: 200,
+      code: "invalid_response",
+      outcome: "failed",
+    });
+  } else {
+    throw new Error("expected malformed read failure");
+  }
+
+  const busy = await overviewLoader(args("/ui/jobs/busy?namespace=dev"));
+  const busyRead = busy.reads?.job;
+  if (busyRead?.status === "failed") {
+    expect(busyRead.error).toMatchObject({
+      status: 500,
+      code: "internal_error",
+      outcome: "failed",
+    });
+  } else {
+    throw new Error("expected server read failure");
+  }
+
+  const down = await overviewLoader(args("/ui/jobs/down?namespace=dev"));
+  const downRead = down.reads?.job;
+  if (downRead?.status === "failed") {
+    expect(downRead.error).toMatchObject({
+      status: 0,
+      code: "invalid_response",
+      outcome: "failed",
+    });
+  } else {
+    throw new Error("expected transport read failure");
+  }
+});
+
 it("loads job metadata before history and the exact selected version", async () => {
   const rawId = "a%2Fb";
   const encodedId = encodeURIComponent(rawId);
@@ -223,7 +316,7 @@ it("loads job metadata before history and the exact selected version", async () 
   );
   expect(result).toMatchObject({
     resource: '["versions","dev","a%2Fb"]',
-    route: { page: "version", namespace: "dev", id: rawId, version: 1 },
+    selection: { page: "version", namespace: "dev", id: rawId, version: 1 },
     reads: {
       job: { status: "ready", value: job(rawId, "dev", 2) },
       versions: {
@@ -300,15 +393,15 @@ it("rejects malformed or mismatched routes before reading metadata", async () =>
   vi.stubGlobal("fetch", send);
   await expect(jobsLoader(args("/ui/register"))).resolves.toEqual({
     resource: null,
-    route: null,
+    selection: null,
     reads: null,
   });
   await expect(
     overviewLoader(args("/ui/jobs/%FF?namespace=dev")),
-  ).resolves.toEqual({ resource: null, route: null, reads: null });
+  ).resolves.toEqual({ resource: null, selection: null, reads: null });
   await expect(
     versionLoader(args("/ui/jobs/catalog/versions/0?namespace=dev")),
-  ).resolves.toEqual({ resource: null, route: null, reads: null });
+  ).resolves.toEqual({ resource: null, selection: null, reads: null });
   expect(send).not.toHaveBeenCalled();
 });
 
