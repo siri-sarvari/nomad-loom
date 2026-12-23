@@ -38,6 +38,15 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+function useAnnouncement(message: string) {
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnouncement(message), 400);
+    return () => clearTimeout(timer);
+  }, [message]);
+  return announcement;
+}
+
 type JobsRead =
   | { status: "loading" }
   | { status: "ready"; jobs: JobSummary[] }
@@ -94,6 +103,21 @@ function JobsList({
     focusedAttempt.current = attempt;
     region.current?.focus();
   }, [attempt, state.status]);
+  const visibleJobs =
+    state.status === "ready"
+      ? q
+        ? state.jobs.filter((job) =>
+            job.job_id.toLowerCase().includes(q.toLowerCase()),
+          )
+        : state.jobs
+      : [];
+  const announcement =
+    state.status !== "ready" || state.jobs.length === 0
+      ? ""
+      : visibleJobs.length === 0
+        ? "No jobs match the current search."
+        : `${visibleJobs.length} ${visibleJobs.length === 1 ? "job" : "jobs"} shown in namespace ${namespace}.`;
+  const announced = useAnnouncement(announcement);
 
   let content;
   if (state.status === "loading") {
@@ -145,10 +169,6 @@ function JobsList({
       </Stack>
     );
   } else {
-    const query = q.toLowerCase();
-    const visibleJobs = query
-      ? state.jobs.filter((job) => job.job_id.toLowerCase().includes(query))
-      : state.jobs;
     content =
       visibleJobs.length === 0 ? (
         <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
@@ -204,6 +224,25 @@ function JobsList({
 
   return (
     <Box ref={region} tabIndex={-1} role="region" aria-label="Jobs results">
+      {state.status === "ready" && (
+        <Box
+          role="status"
+          aria-live="polite"
+          sx={{
+            position: "absolute",
+            width: "1px",
+            height: "1px",
+            p: 0,
+            m: "-1px",
+            overflow: "hidden",
+            clip: "rect(0 0 0 0)",
+            whiteSpace: "nowrap",
+            border: 0,
+          }}
+        >
+          {announced}
+        </Box>
+      )}
       {content}
     </Box>
   );
@@ -254,6 +293,14 @@ export function JobsPage({
       : { status: "loading" };
   const registryEmpty =
     discovery.status === "ready" && discovery.namespaces.length === 0;
+  const namespaceGroup = useRef<HTMLDivElement>(null);
+  const retryingNamespaces = useRef(false);
+  useEffect(() => {
+    if (retryingNamespaces.current && discovery.status !== "loading") {
+      retryingNamespaces.current = false;
+      namespaceGroup.current?.focus();
+    }
+  }, [discovery.status]);
 
   const search = useRef<HTMLInputElement>(null);
   function clearSearch() {
@@ -277,7 +324,7 @@ export function JobsPage({
           value={namespace}
           discovery={discovery}
           onSelect={onNamespaceChange}
-          onRetry={() => setNamespaceAttempt((value) => value + 1)}
+          rootRef={namespaceGroup}
         />
         <TextField
           label="Search jobs"
@@ -334,6 +381,26 @@ export function JobsPage({
           }}
         />
       </Stack>
+      {discovery.status === "failed" && (
+        <Alert
+          severity="warning"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                retryingNamespaces.current = true;
+                setNamespaceAttempt((value) => value + 1);
+              }}
+            >
+              Retry namespaces
+            </Button>
+          }
+        >
+          Could not load namespaces. {discovery.message} Enter a namespace
+          manually or retry.
+        </Alert>
+      )}
       <JobsList
         key={namespace}
         namespace={namespace}

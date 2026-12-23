@@ -389,6 +389,19 @@ it("supports exact manual namespace entry with validation", async () => {
   combo.focus();
 
   await user.clear(combo);
+  await user.keyboard("{Enter}");
+  expect(
+    await screen.findByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs?namespace=default&q=cat");
+  expect(document.activeElement).toBe(combo);
+  await user.keyboard("{Escape}");
+  expect(combo.value).toBe("default");
+  expect(
+    screen.queryByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeNull();
+
+  await user.clear(combo);
   await user.type(combo, "team-one{Enter}");
   await waitFor(() =>
     expect(locationNow()).toBe("/ui/jobs?namespace=team-one&q=cat"),
@@ -401,7 +414,47 @@ it("supports exact manual namespace entry with validation", async () => {
       .value,
   ).toBe("cat");
   expect(namespaceCombobox().value).toBe("team-one");
-  expect(await namespaceOptions(user)).toEqual(["default", "dev", "team-one"]);
+  expect(await namespaceOptions(user)).toEqual(["default", "dev"]);
+});
+
+it("announces filtered result summaries and no-match states", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    registryFetch({
+      namespaces: ["dev"],
+      jobs: {
+        dev: [
+          job("catalog-api", "dev"),
+          job("catalog-worker", "dev"),
+          job("shared", "dev"),
+        ],
+      },
+    }),
+  );
+  renderApp("/ui/jobs?namespace=dev");
+  const search = screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Search jobs",
+  });
+  await screen.findByRole("table", { name: "Jobs in namespace dev" });
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe(
+      "3 jobs shown in namespace dev.",
+    ),
+  );
+  await user.type(search, "API");
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe(
+      "1 job shown in namespace dev.",
+    ),
+  );
+  await user.clear(search);
+  await user.type(search, "missing");
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe(
+      "No jobs match the current search.",
+    ),
+  );
 });
 
 it("retries failed jobs while keeping filters", async () => {

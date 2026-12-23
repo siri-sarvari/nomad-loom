@@ -1,19 +1,11 @@
 import {
-  useEffect,
-  useRef,
   useState,
   type FocusEvent,
   type HTMLAttributes,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
-import {
-  Alert,
-  Autocomplete,
-  Button,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Autocomplete, Stack, TextField, Typography } from "@mui/material";
 import { validNamespace } from "../urls";
 
 export type NamespaceDiscovery =
@@ -25,7 +17,7 @@ type Props = {
   value: string;
   discovery: NamespaceDiscovery;
   onSelect: (namespace: string) => void;
-  onRetry: () => void;
+  rootRef?: RefObject<HTMLDivElement | null>;
 };
 
 function NamespaceCombobox({
@@ -97,8 +89,13 @@ function NamespaceCombobox({
                 ...htmlInput,
                 onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
                   htmlInput?.onKeyDown?.(event);
-                  if (event.key === "Escape" && !event.defaultPrevented)
+                  if (event.defaultPrevented) return;
+                  if (event.key === "Escape") {
                     reset();
+                  } else if (event.key === "Enter" && !validNamespace(input)) {
+                    event.preventDefault();
+                    setInvalid(true);
+                  }
                 },
                 onBlur: (event: FocusEvent<HTMLInputElement>) => {
                   htmlInput?.onBlur?.(event);
@@ -118,27 +115,18 @@ export function NamespaceSelector({
   value,
   discovery,
   onSelect,
-  onRetry,
+  rootRef,
 }: Props) {
-  const root = useRef<HTMLDivElement>(null);
-  const retrying = useRef(false);
-  useEffect(() => {
-    if (retrying.current && discovery.status !== "loading") {
-      retrying.current = false;
-      root.current?.focus();
-    }
-  }, [discovery.status]);
   const others = new Set<string>();
   if (discovery.status === "ready") {
     for (const namespace of discovery.namespaces) {
       if (namespace !== "default") others.add(namespace);
     }
   }
-  if (value !== "default") others.add(value);
   const options = ["default", ...[...others].sort()];
   return (
     <Stack
-      ref={root}
+      ref={rootRef}
       tabIndex={-1}
       role="group"
       aria-label="Namespace selection"
@@ -154,26 +142,6 @@ export function NamespaceSelector({
         <Typography variant="body2" color="text.secondary" role="status">
           Loading namespaces…
         </Typography>
-      )}
-      {discovery.status === "failed" && (
-        <Alert
-          severity="warning"
-          action={
-            <Button
-              color="inherit"
-              size="small"
-              onClick={() => {
-                retrying.current = true;
-                onRetry();
-              }}
-            >
-              Retry namespaces
-            </Button>
-          }
-        >
-          Could not load namespaces. {discovery.message} Enter a namespace
-          manually or retry.
-        </Alert>
       )}
     </Stack>
   );

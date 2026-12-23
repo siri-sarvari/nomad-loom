@@ -253,6 +253,20 @@ test("@focused browses, searches and navigates identical job IDs across namespac
     page.getByText("Use 1–128 letters, digits or hyphens."),
   ).toHaveCount(0);
   await manual.click();
+  await manual.fill("");
+  await manual.press("Enter");
+  await expect(
+    page.getByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs?namespace=default&q=shared",
+  );
+  await manual.press("Escape");
+  await expect(manual).toHaveValue("default");
+  await expect(
+    page.getByText("Use 1–128 letters, digits or hyphens."),
+  ).toHaveCount(0);
+  await manual.click();
   await manual.fill("team");
   await manual.press("Enter");
   await expect(page).toHaveURL(
@@ -403,6 +417,68 @@ test("@focused keeps narrow tables and alert actions readable", async ({
   await expect(retryJobs).toBeVisible();
   expect(await lineCount(retryNamespaces)).toBe(1);
   expect(await lineCount(retryJobs)).toBe(1);
+
+  for (const width of [390, 900, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await page.evaluate(() => {
+      const paper = document.querySelector("main .MuiPaper-root");
+      if (!(paper instanceof HTMLElement)) throw new Error("missing Paper");
+      const style = getComputedStyle(paper);
+      const bounds = paper.getBoundingClientRect();
+      const left = bounds.left + Number.parseFloat(style.paddingLeft);
+      const right = bounds.right - Number.parseFloat(style.paddingRight);
+      const alerts = Array.from(paper.querySelectorAll('[role="alert"]')).map(
+        (element) => element.getBoundingClientRect(),
+      );
+      const controls = Array.from(
+        paper.querySelectorAll("button, input, select, a"),
+      ).map((element) => element.getBoundingClientRect());
+      const comboboxInput = document.querySelector('input[role="combobox"]');
+      const comboboxField = comboboxInput?.closest(".MuiAutocomplete-root");
+      const searchInput = document.querySelector('input[role="searchbox"]');
+      const searchField = searchInput?.closest(".MuiTextField-root");
+      if (!comboboxField || !searchField)
+        throw new Error("missing toolbar fields");
+      const comboboxBox = comboboxField.getBoundingClientRect();
+      const searchBox = searchField.getBoundingClientRect();
+      return {
+        outside: controls.filter(
+          (box) =>
+            box.width > 0 && (box.left < left - 1 || box.right > right + 1),
+        ).length,
+        alertsInside: alerts.every(
+          (box) => box.left >= left - 1 && box.right <= right + 1,
+        ),
+        pageOverflow:
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth + 1,
+        combobox: {
+          left: comboboxBox.left,
+          right: comboboxBox.right,
+          top: comboboxBox.top,
+          width: comboboxBox.width,
+        },
+        search: {
+          left: searchBox.left,
+          right: searchBox.right,
+          top: searchBox.top,
+          width: searchBox.width,
+        },
+      };
+    });
+    expect(layout, `failure viewport ${width}px`).toMatchObject({
+      outside: 0,
+      alertsInside: true,
+      pageOverflow: false,
+    });
+    if (width >= 900) {
+      expect(
+        Math.abs(layout.combobox.top - layout.search.top),
+      ).toBeLessThanOrEqual(2);
+      expect(layout.combobox.right).toBeLessThan(layout.search.left);
+      expect(layout.search.width).toBeGreaterThanOrEqual(435);
+    }
+  }
 });
 
 test("failed jobs and namespace alerts have no automated accessibility violations", async ({
