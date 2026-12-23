@@ -24,6 +24,32 @@ info:
     the job before retrying. Failed writes leave no partial changes.
 
 paths:
+  /v1/namespaces:
+    get:
+      operationId: listNamespaces
+      summary: List namespaces with registered jobs
+      description: |
+        Return each populated namespace once in case-sensitive alphabetical
+        order. A namespace, including `default`, disappears from the list
+        when its last job is unregistered. This operation reads only the
+        registry and accepts no query parameters.
+      responses:
+        '200':
+          description: All populated namespaces, or an empty array.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items: { $ref: '#/components/schemas/Namespace' }
+              examples:
+                populated: { value: [development, production] }
+                empty: { value: [] }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /v1/jobs:
     post:
       operationId: registerJob

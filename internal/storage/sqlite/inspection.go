@@ -10,6 +10,29 @@ import (
 
 var errRead = errors.New("cannot read registry")
 
+func (s *Store) ListNamespaces(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+ SELECT DISTINCT namespace FROM jobs
+ WHERE default_version IS NOT NULL
+ ORDER BY namespace`)
+	if err != nil {
+		return nil, errRead
+	}
+	defer rows.Close()
+	namespaces := []string{}
+	for rows.Next() {
+		var namespace string
+		if err := rows.Scan(&namespace); err != nil {
+			return nil, errRead
+		}
+		namespaces = append(namespaces, namespace)
+	}
+	if rows.Err() != nil {
+		return nil, errRead
+	}
+	return namespaces, nil
+}
+
 // Count retained versions because last_version survives removal.
 const jobQuery = `
  SELECT job_id, namespace, default_version,

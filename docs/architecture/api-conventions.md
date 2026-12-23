@@ -33,7 +33,9 @@ identifies a consumer job in that namespace by ID. The
 behavior, and the [job model](../product/job-model.md#reproducible-definitions-and-dependencies)
 defines dependency, default and removal rules.
 
-Planned namespace discovery lists populated namespaces across the registry.
+Use `GET /v1/namespaces` to discover namespaces with registered jobs across
+the registry. This read takes no namespace parameter and never contacts Nomad.
+
 For registration, derive the [job identity](../product/job-model.md#job-identity)
 from the evaluated jobspec. Neither the URL nor a client assertion can
 override it.

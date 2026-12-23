@@ -3,6 +3,7 @@ package storage_test
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
@@ -28,6 +29,7 @@ func TestRegistration(t *testing.T) {
 			}
 			t.Run("evaluation", func(t *testing.T) { checkEvaluation(t, open(t)) })
 			t.Run("versions", func(t *testing.T) { checkVersions(t, open(t)) })
+			t.Run("namespaces", func(t *testing.T) { checkNamespaces(t, open(t)) })
 			t.Run("dependents", func(t *testing.T) { checkDependents(t, open(t)) })
 			t.Run("edits", func(t *testing.T) { checkEdits(t, open(t)) })
 			t.Run("unregister", func(t *testing.T) { checkUnregister(t, open(t)) })
@@ -67,6 +69,45 @@ func registration(id string, deps ...registry.Dependency) registry.Registration 
   task "server" { driver = "docker" }
 }`), Variables: []byte("{}"), Dependencies: deps,
 	}
+}
+
+func checkNamespaces(t *testing.T, s storage.Store) {
+	ctx := t.Context()
+	check := func(want ...string) {
+		t.Helper()
+		got, err := s.ListNamespaces(ctx)
+		if err != nil || got == nil || !slices.Equal(got, want) {
+			t.Fatalf("namespaces %v, %v, want %v", got, err, want)
+		}
+	}
+	save := func(key registry.JobKey) int64 {
+		t.Helper()
+		state, err := s.SaveRegistration(ctx, key, registration(key.JobID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state.ModifyIndex
+	}
+
+	check()
+	api := registry.JobKey{Namespace: "default", JobID: "api"}
+	worker := registry.JobKey{Namespace: "default", JobID: "worker"}
+	save(registry.JobKey{Namespace: "team", JobID: "api"})
+	save(api)
+	apiIndex := save(api)
+	workerIndex := save(worker)
+	save(registry.JobKey{Namespace: "Team", JobID: "api"})
+	check("Team", "default", "team")
+	if err := s.Unregister(ctx, api, apiIndex); err != nil {
+		t.Fatal(err)
+	}
+	check("Team", "default", "team")
+	if err := s.Unregister(ctx, worker, workerIndex); err != nil {
+		t.Fatal(err)
+	}
+	check("Team", "team")
+	save(api)
+	check("Team", "default", "team")
 }
 
 func checkVersions(t *testing.T, s storage.Store) {

@@ -147,9 +147,11 @@ They never extract locations from message text.
 
 Read-only jobspec evaluation, structured input diagnostics, the
 reviewed identity assertion and job-wide direct incoming references are
-available in the current contract. Populated namespace discovery remains
-a required addition. Until that operation exists, the browser cannot
-supply equivalent navigation guarantees locally.
+available in the current contract.
+
+Use `GET /v1/namespaces` to discover populated namespaces. The
+[Jobs selector](../product/web-interface.md#jobs) always offers `default`
+first, even when the response omits it.
 
 Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
 throughout the editor, transport and viewer.
