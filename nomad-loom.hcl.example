@@ -42,13 +42,14 @@ registry {
   # Timed-out evaluations keep their slots until they finish.
   max_concurrent_evaluations = 4
 
-  # Entire JSON body for registrations, default changes and label edits.
-  # Use a positive whole number with B, KiB or MiB.
+  # Entire JSON body for registrations, evaluations, default changes and
+  # label edits. Use a positive whole number with B, KiB or MiB.
   max_registration_body_size = "1MiB"
 
   # Positive Go duration up to 13s, leaving at least 2s for the response
   # before the fixed 15s HTTP write timeout.
-  # Includes reading the request, evaluating HCL and saving the version.
+  # Includes reading the request and evaluating HCL. Registration also
+  # includes saving the version. Evaluation requests share this timeout.
   registration_timeout = "10s"
 }
 

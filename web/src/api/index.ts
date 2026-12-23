@@ -23,6 +23,7 @@ export class RegistryError extends Error {
     readonly code: string,
     message: string,
     readonly outcome: "failed" | "rejected" | "unknown",
+    readonly diagnostic?: Schema["InputDiagnostic"],
   ) {
     super(message);
   }
@@ -42,7 +43,56 @@ function failure(operation: Operation, status = 0, error?: Schema["Error"]) {
       ? "The change may have succeeded. Check the registry before trying again."
       : (error?.message ?? "Registry request failed."),
     outcome,
+    error?.diagnostic,
   );
+}
+
+function isPosition(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+function isDiagnostic(value: unknown): value is Schema["InputDiagnostic"] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const diagnostic = value as Record<string, unknown>;
+  if (
+    Object.keys(diagnostic).some(
+      (key) => key !== "input" && key !== "line" && key !== "column",
+    ) ||
+    (diagnostic.input !== "jobspec" && diagnostic.input !== "variables")
+  ) {
+    return false;
+  }
+  const hasLine = diagnostic.line !== undefined;
+  const hasColumn = diagnostic.column !== undefined;
+  return (
+    hasLine === hasColumn &&
+    (!hasLine || (isPosition(diagnostic.line) && isPosition(diagnostic.column)))
+  );
+}
+
+function registryError(value: unknown): Schema["Error"] | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const error = value as Record<string, unknown>;
+  if (
+    Object.keys(error).some(
+      (key) => key !== "code" && key !== "message" && key !== "diagnostic",
+    ) ||
+    typeof error.code !== "string" ||
+    typeof error.message !== "string" ||
+    !error.message.length ||
+    (error.diagnostic !== undefined && !isDiagnostic(error.diagnostic))
+  ) {
+    return undefined;
+  }
+  return {
+    code: error.code,
+    message: error.message,
+    ...(error.diagnostic === undefined ? {} : { diagnostic: error.diagnostic }),
+  };
 }
 
 async function readUtf8(response: Response) {
@@ -76,14 +126,8 @@ async function request<T>(
         .trim()
         .toLowerCase();
       if (mediaType !== "application/json") throw failure(operation, status);
-      const error = JSON.parse(await readUtf8(response));
-      if (
-        typeof error?.code === "string" &&
-        typeof error.message === "string" &&
-        error.message.length > 0 &&
-        Object.keys(error).length === 2
-      )
-        throw failure(operation, status, error);
+      const error = registryError(JSON.parse(await readUtf8(response)));
+      if (error) throw failure(operation, status, error);
       throw failure(operation, status);
     }
     const expected = method === "GET" ? 200 : method === "POST" ? 201 : 204;

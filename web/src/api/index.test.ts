@@ -19,6 +19,7 @@ it.each([
   [400, "dependency_conflict", "unknown"],
   [404, "job_not_found", "unknown"],
   [409, "dependency_conflict", "rejected"],
+  [409, "target_mismatch", "rejected"],
   [409, "job_referenced", "unknown"],
   [409, "constructor", "unknown"],
   [413, "request_too_large", "rejected"],
@@ -124,6 +125,23 @@ it.each([
   [400, '{"code":"invalid_jobspec","message":42}'],
   [400, '{"code":"invalid_jobspec","message":""}'],
   [400, '{"code":"invalid_jobspec","message":"bad","unexpected":true}'],
+  [400, '{"code":"invalid_jobspec","message":"bad","diagnostic":null}'],
+  [
+    400,
+    '{"code":"invalid_jobspec","message":"bad","diagnostic":{"input":"other"}}',
+  ],
+  [
+    400,
+    '{"code":"invalid_jobspec","message":"bad","diagnostic":{"input":"variables","line":1}}',
+  ],
+  [
+    400,
+    '{"code":"invalid_jobspec","message":"bad","diagnostic":{"input":"jobspec","line":0,"column":1}}',
+  ],
+  [
+    400,
+    '{"code":"invalid_jobspec","message":"bad","diagnostic":{"input":"jobspec","line":1,"column":1,"extra":true}}',
+  ],
 ] as const)(
   "keeps malformed %s registration errors uncertain",
   async (status, body, mediaType: string = "application/json") => {
@@ -140,6 +158,24 @@ it.each([
     expect(send).toHaveBeenCalledTimes(1);
   },
 );
+
+it("keeps valid structured diagnostics on rejected writes", async () => {
+  const diagnostic = { input: "variables", line: 2, column: 4 };
+  const send = vi.fn(async () =>
+    Response.json(
+      { code: "invalid_jobspec", message: "Check variables.", diagnostic },
+      { status: 400 },
+    ),
+  );
+  vi.stubGlobal("fetch", send);
+  await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+    status: 400,
+    code: "invalid_jobspec",
+    outcome: "rejected",
+    diagnostic,
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+});
 
 it("interprets the same error in the context of each write", async () => {
   const target = { namespace: "dev", id: "catalog", version: 1 };

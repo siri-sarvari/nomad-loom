@@ -145,11 +145,11 @@ Treat malformed, unexpected or ambiguous responses as unknown. Features
 use the outcome to guide recovery and structured fields to target errors.
 They never extract locations from message text.
 
-The design requires additions to the current contract. These include
-populated namespace discovery, job-wide direct incoming references,
-read-only jobspec evaluation, safe field diagnostics and a reviewed
-identity assertion on registration. Until those operations exist, the
-browser cannot supply equivalent guarantees locally.
+Read-only jobspec evaluation, structured input diagnostics and the
+reviewed identity assertion are available in the current contract.
+Populated namespace discovery and job-wide direct incoming references
+remain required additions. Until those operations exist, the browser
+cannot supply equivalent navigation and relationship guarantees locally.
 
 Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
 throughout the editor, transport and viewer.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The API extensions are planned.
+Accepted and implemented.
 
 ## Context
 

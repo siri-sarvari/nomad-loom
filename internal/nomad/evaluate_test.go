@@ -145,6 +145,108 @@ func TestEvaluateGatewayWithoutExplicitTasks(t *testing.T) {
 	}
 }
 
+func TestEvaluateDiagnostics(t *testing.T) {
+	e := nomad.NewEvaluator("west")
+	const required = `variable "target" { type = string }
+job "catalog" {
+  namespace = var.target
+  task "app" { driver = "exec" }
+}` + "\n"
+	const validated = `variable "target" {
+  type = string
+  validation {
+    condition = var.target == "public"
+    error_message = "Synthetic-secret must remain private."
+  }
+}
+job "catalog" {
+  task "app" { driver = "exec" }
+}
+`
+	for _, tt := range []struct {
+		name, source, values string
+		nilValues            bool
+		message, input       string
+		line, column         int
+	}{
+		{
+			"job HCL location",
+			"job \"catalog\" {\n  unknown = true\n  task \"app\" { driver = \"exec\" }\n}",
+			"", false,
+			"job evaluation failed: check HCL blocks, arguments and expressions", "jobspec", 2, 3,
+		},
+		{
+			"syntax HCL location",
+			"job \"catalog\" {\n  task \"app\" { driver = \"exec\" }\n",
+			"", false,
+			"invalid job HCL at line 1, column 15", "jobspec", 1, 15,
+		},
+		{
+			"variable location after leading whitespace",
+			required,
+			"\n  {\n  \"target\": [\"synthetic-secret\"]\n}", false,
+			"check variable declarations, types and supplied values", "variables", 3, 13,
+		},
+		{
+			"missing variable has no location",
+			required, "", false,
+			"supply a value or default for each required variable", "variables", 0, 0,
+		},
+		{
+			"undeclared variable has no location",
+			job(group), `{"synthetic-secret":true}`, false,
+			"check variable declarations, types and supplied values", "variables", 0, 0,
+		},
+		{
+			"custom validation hides message",
+			validated, `{"target":"private"}`, false,
+			"check variable declarations, types and supplied values", "variables", 1, 11,
+		},
+		{
+			"invalid JSON variables location",
+			job(group), `{"x":}`, false,
+			"variables must be a JSON object", "variables", 1, 6,
+		},
+		{
+			"non-object variables",
+			job(group), `[]`, false,
+			"variables must be a JSON object", "variables", 0, 0,
+		},
+		{
+			"JSON jobspec",
+			`{"ID":"synthetic-secret"}`,
+			"", false,
+			"use native Nomad HCL instead of a JSON jobspec", "jobspec", 0, 0,
+		},
+		{
+			"structural validation has no location",
+			job("type = \"batch\"\n" + group), "", false,
+			"only service jobs without periodic or parameterized blocks are supported", "jobspec", 0, 0,
+		},
+		{
+			"filesystem function hides path",
+			job("name = file(\"synthetic-secret\")\n" + group), "", false,
+			"filesystem functions are disabled during job evaluation", "jobspec", 2, 8,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var vars []byte
+			if !tt.nilValues && tt.values != "" {
+				vars = []byte(tt.values)
+			}
+			got, err := e.Evaluate([]byte(tt.source), vars)
+			evalErr, ok := err.(*nomad.EvaluationError)
+			if got != (nomad.Identity{}) || !ok || evalErr.Message != tt.message ||
+				evalErr.Input != tt.input || evalErr.Line != tt.line || evalErr.Column != tt.column {
+				t.Fatalf("Evaluate() = (%+v, %+v), want message %q input %q at %d:%d", got, err, tt.message, tt.input, tt.line, tt.column)
+			}
+			if strings.Contains(strings.ToLower(evalErr.Error()), "synthetic-secret") {
+				t.Fatalf("error disclosed input: %q", evalErr.Error())
+			}
+		})
+	}
+}
+
 func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 	t.Setenv("NOMAD_VAR_target", "synthetic-secret")
 	e := nomad.NewEvaluator("west")

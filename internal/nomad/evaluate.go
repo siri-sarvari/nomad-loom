@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/nomad/api"
@@ -20,6 +22,22 @@ type Identity struct {
 	JobID     string
 	Region    string
 }
+
+// EvaluationError is an operator-safe evaluation diagnostic. Input, Line and
+// Column are populated only when they can be determined without parser text.
+type EvaluationError struct {
+	Message string
+	Input   string
+	Line    int
+	Column  int
+}
+
+func (e *EvaluationError) Error() string { return e.Message }
+
+const (
+	InputJobspec   = "jobspec"
+	InputVariables = "variables"
+)
 
 // Evaluator validates native service jobs locally for one configured region.
 type Evaluator struct {
@@ -46,12 +64,25 @@ func (e *Evaluator) Evaluate(jobspec, variables []byte) (Identity, error) {
 func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 	// jobspec2 also accepts JSON using HCL's JSON syntax.
 	if bytes.HasPrefix(bytes.TrimSpace(jobspec), []byte("{")) {
-		return nil, errors.New("use native Nomad HCL instead of a JSON jobspec")
+		return nil, evaluationFailure("use native Nomad HCL instead of a JSON jobspec", &Diagnostic{Input: InputJobspec})
 	}
+	originalVariables := variables
+	var shift variableShift
 	if variables != nil {
 		variables = bytes.Trim(variables, " \t\r\n")
+		shift = leadingWhitespaceShift(originalVariables)
 		if len(variables) == 0 || variables[0] != '{' || !json.Valid(variables) {
-			return nil, errors.New("variables must be a JSON object")
+			diag := &Diagnostic{Input: InputVariables}
+			if len(variables) > 0 && variables[0] == '{' {
+				var value any
+				var syntax *json.SyntaxError
+				if errors.As(json.Unmarshal(variables, &value), &syntax) {
+					line, column := lineColumn(variables, int(syntax.Offset)-1)
+					line, column = shift.apply(line, column)
+					diag.Line, diag.Column = line, column
+				}
+			}
+			return nil, evaluationFailure("variables must be a JSON object", diag)
 		}
 	}
 	job, err := parseJob(&jobspec2.ParseConfig{
@@ -62,25 +93,25 @@ func (e *Evaluator) evaluate(jobspec, variables []byte) (*api.Job, error) {
 		AllowFS:    false,
 	})
 	if err != nil {
-		return nil, evaluationError(err)
+		return nil, evaluationError(err, shift)
 	}
 	if job.Multiregion != nil {
-		return nil, errors.New("multiregion jobs are unsupported")
+		return nil, evaluationFailure("multiregion jobs are unsupported", &Diagnostic{Input: InputJobspec})
 	}
 	if job.Region == nil {
 		job.Region = new(e.region)
 	}
 	if *job.Region != e.region {
-		return nil, errors.New("job region must match the configured region")
+		return nil, evaluationFailure("job region must match the configured region", &Diagnostic{Input: InputJobspec})
 	}
 	if job.Namespace == nil {
 		job.Namespace = new(api.DefaultNamespace)
 	}
 	if err := ValidateNamespace(*job.Namespace); err != nil {
-		return nil, err
+		return nil, evaluationFailure(err.Error(), &Diagnostic{Input: InputJobspec})
 	}
 	if err := validateService(job); err != nil {
-		return nil, err
+		return nil, evaluationFailure(err.Error(), &Diagnostic{Input: InputJobspec})
 	}
 	return job, nil
 }
@@ -96,26 +127,142 @@ func parseJob(cfg *jobspec2.ParseConfig) (job *api.Job, err error) {
 	return jobspec2.ParseWithConfig(cfg)
 }
 
+// Diagnostic identifies a submitted input and, only when reliable, a position.
+type Diagnostic struct {
+	Input  string
+	Line   int
+	Column int
+}
+
+func evaluationFailure(message string, diag *Diagnostic) error {
+	e := &EvaluationError{Message: message}
+	if diag != nil {
+		e.Input = diag.Input
+		if diag.Line > 0 && diag.Column > 0 {
+			e.Line, e.Column = diag.Line, diag.Column
+		}
+	}
+	return e
+}
+
+type variableShift struct {
+	lines, columns int
+}
+
+func leadingWhitespaceShift(raw []byte) variableShift {
+	prefix := raw[:len(raw)-len(bytes.TrimLeft(raw, " \t\r\n"))]
+	var shift variableShift
+	for _, b := range prefix {
+		if b == '\n' {
+			shift.lines++
+			shift.columns = 0
+		} else {
+			shift.columns++
+		}
+	}
+	return shift
+}
+
+func (s variableShift) apply(line, column int) (int, int) {
+	if line <= 0 || column <= 0 {
+		return 0, 0
+	}
+	if line == 1 {
+		column += s.columns
+	}
+	return line + s.lines, column
+}
+
+func lineColumn(src []byte, offset int) (int, int) {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(src) {
+		offset = len(src)
+	}
+	line, column := 1, 1
+	for i := 0; i < offset; {
+		r, size := utf8.DecodeRune(src[i:])
+		if r == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
+		}
+		i += size
+	}
+	return line, column
+}
+
+var diagnosticLocation = regexp.MustCompile(`^(?:unable to parse var content: )?(job\.nomad|input\.hcl):(\d+),(\d+)-\d+(?:,\d+)?:`)
+
+func inputForFilename(name string) string {
+	switch name {
+	case "job.nomad":
+		return InputJobspec
+	case "input.hcl":
+		return InputVariables
+	default:
+		return ""
+	}
+}
+
+func diagnosticPosition(input string, line, column int, shift variableShift) *Diagnostic {
+	if input == "" {
+		return nil
+	}
+	if input == InputVariables {
+		line, column = shift.apply(line, column)
+	}
+	return &Diagnostic{Input: input, Line: line, Column: column}
+}
+
 // jobspec2 flattens some diagnostics to strings. Never forward or wrap them:
-// even a validation message can contain user-supplied values.
-func evaluationError(err error) error {
+// even a validation message can contain user-supplied values. Only read the
+// anchored source/location prefix generated by HCL and classify fixed messages.
+func evaluationError(err error, shift variableShift) error {
 	if diags, ok := err.(hcl.Diagnostics); ok {
 		for _, d := range diags {
 			if d.Severity == hcl.DiagError && d.Subject != nil {
 				pos := d.Subject.Start
-				return fmt.Errorf("invalid job HCL at line %d, column %d", pos.Line, pos.Column)
+				input := inputForFilename(d.Subject.Filename)
+				diag := diagnosticPosition(input, pos.Line, pos.Column, shift)
+				return evaluationFailure(fmt.Sprintf("invalid job HCL at line %d, column %d", pos.Line, pos.Column), diag)
 			}
 		}
 	}
-	switch msg := err.Error(); {
+	msg := err.Error()
+	var diag *Diagnostic
+	if match := diagnosticLocation.FindStringSubmatch(msg); match != nil {
+		input := inputForFilename(match[1])
+		line, lineErr := strconv.Atoi(match[2])
+		column, columnErr := strconv.Atoi(match[3])
+		if lineErr == nil && columnErr == nil && line > 0 && column > 0 {
+			diag = diagnosticPosition(input, line, column, shift)
+		}
+	}
+	withInput := func(fallback string) *Diagnostic {
+		if diag != nil && diag.Input != "" {
+			return diag
+		}
+		if fallback == "" {
+			return nil
+		}
+		return &Diagnostic{Input: fallback}
+	}
+	switch msg := msg; {
 	case strings.Contains(msg, "filesystem function disabled"), strings.Contains(msg, "filesystem functions disabled"):
-		return errors.New("filesystem functions are disabled during job evaluation")
+		return evaluationFailure("filesystem functions are disabled during job evaluation", withInput(InputJobspec))
 	case strings.Contains(msg, "Unset variable"):
-		return errors.New("supply a value or default for each required variable")
+		return evaluationFailure("supply a value or default for each required variable", withInput(InputVariables))
+	case strings.Contains(msg, "Undefined variable"):
+		return evaluationFailure("check variable declarations, types and supplied values", withInput(InputVariables))
 	case strings.Contains(msg, "variable"):
-		return errors.New("check variable declarations, types and supplied values")
+		// Without a diagnostic prefix, a generic variable wording does not
+		// identify whether the jobspec declaration or supplied values failed.
+		return evaluationFailure("check variable declarations, types and supplied values", withInput(""))
 	default:
-		return errors.New("job evaluation failed: check HCL blocks, arguments and expressions")
+		return evaluationFailure("job evaluation failed: check HCL blocks, arguments and expressions", withInput(InputJobspec))
 	}
 }
 

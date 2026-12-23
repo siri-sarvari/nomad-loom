@@ -6,23 +6,28 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 	"github.com/siri-sarvari/nomad-loom/internal/registry"
 )
 
+const (
+	evaluationBusyMessage = "All evaluation slots are busy. Retry later."
+	targetMismatchMessage = "The evaluated target changed. Evaluate the inputs again before registering."
+)
+
 var (
-	errEvaluationBusy   = errors.New("evaluation capacity exhausted")
-	errEvaluationFailed = errors.New("evaluation failed")
+	errEvaluationBusy       = errors.New("evaluation capacity exhausted")
+	errEvaluationFailed     = errors.New("evaluation failed")
+	errRegistrationTimedOut = errors.New("registration timed out")
+	errEvaluationTimedOut   = errors.New("evaluation timed out")
 )
 
 // RegistrationHandler owns evaluation capacity for one server.
@@ -84,12 +89,31 @@ type dependency struct {
 }
 
 type registrationRequest struct {
-	Jobspec      string         `json:"jobspec"`
-	Variables    jsontext.Value `json:"variables"`
-	Label        *string        `json:"label"`
-	Dependencies []dependency   `json:"dependencies"`
-	SetDefault   *bool          `json:"set_default"`
-	ModifyIndex  jsontext.Value `json:"modify_index"`
+	Jobspec        string         `json:"jobspec"`
+	Variables      jsontext.Value `json:"variables"`
+	Label          *string        `json:"label"`
+	Dependencies   []dependency   `json:"dependencies"`
+	SetDefault     *bool          `json:"set_default"`
+	ModifyIndex    jsontext.Value `json:"modify_index"`
+	ReviewedTarget jsontext.Value `json:"reviewed_target"`
+}
+
+type targetRequest struct {
+	Namespace string `json:"namespace"`
+	JobID     string `json:"job_id"`
+	Region    string `json:"region"`
+}
+
+func decodeReviewedTarget(raw jsontext.Value) (*nomad.Identity, bool) {
+	if raw.Kind() != '{' {
+		return nil, false
+	}
+	var target targetRequest
+	if json.Unmarshal(raw, &target, json.RejectUnknownMembers(true)) != nil ||
+		target.Namespace == "" || target.JobID == "" || target.Region == "" || nomad.ValidateNamespace(target.Namespace) != nil {
+		return nil, false
+	}
+	return &nomad.Identity{Namespace: target.Namespace, JobID: target.JobID, Region: target.Region}, true
 }
 
 func decodeRegistration(body []byte) (registry.Registration, bool) {
@@ -103,6 +127,13 @@ func decodeRegistration(body []byte) (registry.Registration, bool) {
 		return registry.Registration{}, false
 	}
 	r := registry.Registration{Jobspec: []byte(req.Jobspec), Variables: req.Variables, Label: req.Label, SetDefault: *req.SetDefault}
+	if req.ReviewedTarget != nil {
+		target, ok := decodeReviewedTarget(req.ReviewedTarget)
+		if !ok {
+			return registry.Registration{}, false
+		}
+		r.ReviewedTarget = target
+	}
 	if req.ModifyIndex != nil {
 		index, ok := counter(req.ModifyIndex)
 		if !ok {
@@ -164,21 +195,9 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if !requireJSON(w, r) {
 		return
 	}
-	// Interrupt a blocked body read without extending the listener's read deadline.
-	controller := http.NewResponseController(w)
-	interrupted := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		controller.SetReadDeadline(time.Now())
-		close(interrupted)
-	})
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.limits.MaxRegistrationBodySize))
-	if !stop() {
-		<-interrupted
-	}
-	// A failed body read can also cancel the HTTP request context.
-	// Only the registration deadline takes precedence over that read error.
-	if ctx.Err() == context.DeadlineExceeded {
-		registrationError(w, context.DeadlineExceeded)
+	body, err := readRequestBody(w, r, ctx, h.limits.MaxRegistrationBodySize)
+	if err == context.DeadlineExceeded {
+		registrationError(w, errRegistrationTimedOut)
 		return
 	}
 	if err != nil {
@@ -200,18 +219,42 @@ func (h *RegistrationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, registeredVersion{pin.JobID, pin.Namespace, pin.Version})
 }
 
+func evaluationDiagnostic(err error) *inputDiagnostic {
+	var evalErr *nomad.EvaluationError
+	if !errors.As(err, &evalErr) || evalErr.Input == "" {
+		return nil
+	}
+	diagnostic := &inputDiagnostic{Input: evalErr.Input}
+	if evalErr.Line > 0 && evalErr.Column > 0 {
+		line, column := evalErr.Line, evalErr.Column
+		diagnostic.Line, diagnostic.Column = &line, &column
+	}
+	return diagnostic
+}
+
+func writeInvalidJobspec(w http.ResponseWriter, err error) {
+	message := err.Error()
+	var evalErr *nomad.EvaluationError
+	if errors.As(err, &evalErr) {
+		message = evalErr.Message
+	}
+	writeErrorDiagnostic(w, 400, "invalid_jobspec", message, evaluationDiagnostic(err))
+}
+
 func registrationError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, errRegistrationTimedOut), errors.Is(err, context.DeadlineExceeded):
 		writeError(w, 503, "registration_timeout", "Registration timed out before commit.")
 	case errors.Is(err, errEvaluationBusy):
-		writeError(w, 503, "evaluation_busy", "All evaluation slots are busy. Retry later.")
+		writeError(w, 503, "evaluation_busy", evaluationBusyMessage)
 	case errors.Is(err, registry.ErrBlankLabel):
 		writeError(w, 400, "invalid_request", "Label cannot be blank.")
 	case errors.Is(err, registry.ErrModifyIndexRequired):
 		writeError(w, 400, "invalid_request", "Supply modify_index to change the default.")
 	case errors.Is(err, registry.ErrModifyIndexConflict):
 		writeError(w, 409, "modify_index_conflict", "Refresh the job before retrying.")
+	case errors.Is(err, registry.ErrTargetMismatch):
+		writeError(w, 409, "target_mismatch", targetMismatchMessage)
 	case errors.Is(err, registry.ErrInvalidDependencies):
 		writeError(w, 400, "invalid_dependencies", "Check for duplicate pins and dependency cycles.")
 	case errors.Is(err, registry.ErrDependencyNotFound):
@@ -223,7 +266,7 @@ func registrationError(w http.ResponseWriter, err error) {
 		}
 		writeError(w, 409, "dependency_conflict", message)
 	case errors.Is(err, registry.ErrInvalidRegistration) && !errors.Is(err, errEvaluationFailed):
-		writeError(w, 400, "invalid_jobspec", err.Error())
+		writeInvalidJobspec(w, err)
 	default:
 		writeError(w, 500, "internal_error", "The registry could not complete the request.")
 	}
