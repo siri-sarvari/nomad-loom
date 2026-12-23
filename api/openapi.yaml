@@ -234,6 +234,43 @@ paths:
         '409': { $ref: '#/components/responses/RemovalConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /v1/jobs/{job_id}/dependents:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: listDependents
+      summary: List direct incoming references from registered versions
+      description: |
+        Return every direct reference to this job from a registered version
+        of another job in the same namespace, including references from
+        historical versions and to non-default versions. Changing defaults
+        leaves these references unchanged. Unregistering a consumer removes
+        its references. Results are ordered by consumer job ID, then
+        consumer version ascending. The response contains no source jobspecs
+        or variable values and omits transitive references.
+
+        A missing job returns 404 job_not_found. An existing job without
+        incoming references returns 200 with an empty array.
+      responses:
+        '200':
+          description: Direct incoming references to this job, or an empty array.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items: { $ref: '#/components/schemas/Dependent' }
+              example:
+                - { job_id: catalog-api, version: 2, required_version: 1 }
+                - { job_id: reports, version: 1, required_version: 2 }
+                - { job_id: worker, version: 3, required_version: 1 }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/JobNotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /v1/jobs/{job_id}/versions:
     parameters:
       - $ref: '#/components/parameters/JobId'
@@ -540,6 +577,15 @@ components:
         registered_at: { $ref: '#/components/schemas/RegisteredAt' }
         is_default: { type: boolean }
         dependencies: { $ref: '#/components/schemas/Dependencies' }
+    Dependent:
+      type: object
+      additionalProperties: false
+      required: [job_id, version, required_version]
+      description: A registered consumer version and the exact version of this job it requires.
+      properties:
+        job_id: { $ref: '#/components/schemas/JobId' }
+        version: { $ref: '#/components/schemas/Counter' }
+        required_version: { $ref: '#/components/schemas/Counter' }
     Source:
       type: object
       additionalProperties: false

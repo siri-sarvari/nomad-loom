@@ -28,6 +28,7 @@ func TestRegistration(t *testing.T) {
 			}
 			t.Run("evaluation", func(t *testing.T) { checkEvaluation(t, open(t)) })
 			t.Run("versions", func(t *testing.T) { checkVersions(t, open(t)) })
+			t.Run("dependents", func(t *testing.T) { checkDependents(t, open(t)) })
 			t.Run("edits", func(t *testing.T) { checkEdits(t, open(t)) })
 			t.Run("unregister", func(t *testing.T) { checkUnregister(t, open(t)) })
 			t.Run("concurrent unregister", func(t *testing.T) { checkConcurrentUnregister(t, open(t)) })

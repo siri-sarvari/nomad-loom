@@ -24,6 +24,9 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 	versions := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.ListVersions(ctx, p.JobKey)
 	})
+	dependents := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
+		return reader.ListDependents(ctx, p.JobKey)
+	})
 	version := inspect(func(ctx context.Context, p registry.Pin) (any, error) {
 		return reader.GetVersion(ctx, p)
 	})
@@ -50,6 +53,10 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 		}
 		if len(parts) == 1 {
 			job(w, r)
+			return
+		}
+		if len(parts) == 2 && parts[1] == "dependents" {
+			dependents(w, r)
 			return
 		}
 		if parts[1] != "versions" {

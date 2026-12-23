@@ -25,6 +25,14 @@ the HTTP status alone.
 
 Use plural collection names. Nest versions under their job and identify
 each version by its integer ID. Scope job operations to one namespace.
+Read a job's direct dependents under its resource path with
+`GET /v1/jobs/{job_id}/dependents?namespace=default`. Like other nested job
+resources, the path selects one job in the requested namespace and each result
+identifies a consumer job in that namespace by ID. The
+[OpenAPI contract](../../api/openapi.yaml) defines the response and error
+behavior, and the [job model](../product/job-model.md#reproducible-definitions-and-dependencies)
+defines dependency, default and removal rules.
+
 Planned namespace discovery lists populated namespaces across the registry.
 For registration, derive the [job identity](../product/job-model.md#job-identity)
 from the evaluated jobspec. Neither the URL nor a client assertion can

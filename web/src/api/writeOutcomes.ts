@@ -5,6 +5,7 @@ type ReadOperation =
   | "listJobs"
   | "getJob"
   | "listVersions"
+  | "listDependents"
   | "getVersion"
   | "getVersionSource"
   | "evaluateJob";
