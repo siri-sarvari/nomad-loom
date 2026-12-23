@@ -15,7 +15,7 @@ the namespace selector and search. The examples below use fictional data.
 ```text
 Jobs                                                Register job
 
-Namespace [ development v ]     Search jobs [ cat       ]  Clear
+Namespace [ development v ]     Search jobs [ cat       ]
 
 Job ID                         Default version         Versions
 catalog-api                    v2                      3
@@ -30,12 +30,16 @@ catalog-worker                 v1                      1
 - List job IDs alphabetically as links. Filter by case-insensitive
   substring as the user types. Preserve the search across namespace
   changes. Clearing it restores the list in the current namespace.
+- Clear search inline from the search field. When only one filter can be
+  cleared inline, do not add a separate Clear button beside it. When
+  multiple filters exist, add a separate Clear filters control that clears
+  all of them while keeping the namespace.
 
 | What is known | What to offer |
 | --- | --- |
 | The registry is empty | Register the first job. |
 | Selected namespace is empty, other namespaces contain jobs or are unknown | Choose another namespace or register a job. |
-| Jobs exist but none match | Clear filters while keeping the namespace. |
+| Jobs exist but none match | Clear the search while keeping the namespace. |
 | The list failed to load | Retry the list request. Keep the current filters. |
 
 **At MVP**, add runtime status filtering, multi-selection and Start and
