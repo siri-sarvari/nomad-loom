@@ -1,0 +1,186 @@
+import type {
+  LoaderFunctionArgs,
+  ShouldRevalidateFunctionArgs,
+} from "react-router";
+import {
+  getJob,
+  getVersion,
+  listJobs,
+  listNamespaces,
+  listVersions,
+} from "./api";
+import { readResource, resourceKey, type Read } from "./reads";
+import { readRoute, type Route } from "./urls";
+
+type JobsRoute = Extract<Route, { page: "jobs" }>;
+type OverviewRoute = Extract<Route, { page: "overview" }>;
+type VersionRoute = Extract<Route, { page: "version" }>;
+
+export type JobSummary = Awaited<ReturnType<typeof listJobs>>[number];
+export type VersionSummary = Awaited<ReturnType<typeof listVersions>>[number];
+export type JobDetail = Awaited<ReturnType<typeof getJob>>;
+export type VersionDetail = Awaited<ReturnType<typeof getVersion>>;
+
+export type JobsLoaderData =
+  | {
+      resource: string;
+      route: JobsRoute;
+      reads: {
+        namespaces: Read<string[]>;
+        jobs: Read<JobSummary[]>;
+      };
+    }
+  | { resource: null; route: null; reads: null };
+
+export type OverviewLoaderData =
+  | {
+      resource: string;
+      route: OverviewRoute;
+      reads: {
+        job: Read<JobDetail>;
+        version: Read<VersionDetail> | null;
+      };
+    }
+  | { resource: null; route: null; reads: null };
+
+export type VersionLoaderData =
+  | {
+      resource: string;
+      route: VersionRoute;
+      reads: {
+        job: Read<JobDetail>;
+        versions: Read<VersionSummary[]> | null;
+        version: Read<VersionDetail> | null;
+      };
+    }
+  | { resource: null; route: null; reads: null };
+
+function routeFrom(request: Request): Route | null {
+  try {
+    return readRoute(new URL(request.url));
+  } catch {
+    return null;
+  }
+}
+
+export async function jobsLoader({
+  request,
+}: LoaderFunctionArgs): Promise<JobsLoaderData> {
+  const route = routeFrom(request);
+  if (!route || route.page !== "jobs")
+    return { resource: null, route: null, reads: null };
+  const signal = request.signal;
+  const [namespaces, jobs] = await Promise.all([
+    readResource(resourceKey("namespaces"), signal, (nextSignal) =>
+      listNamespaces(nextSignal),
+    ),
+    readResource(resourceKey("jobs", route.namespace), signal, (nextSignal) =>
+      listJobs(route.namespace, nextSignal),
+    ),
+  ]);
+  return {
+    resource: resourceKey("jobs", route.namespace),
+    route,
+    reads: { namespaces, jobs },
+  };
+}
+
+export async function overviewLoader({
+  request,
+}: LoaderFunctionArgs): Promise<OverviewLoaderData> {
+  const route = routeFrom(request);
+  if (!route || route.page !== "overview")
+    return { resource: null, route: null, reads: null };
+  const signal = request.signal;
+  const target = { namespace: route.namespace, id: route.id };
+  const job = await readResource(
+    resourceKey("job", target.namespace, target.id),
+    signal,
+    (nextSignal) => getJob(target, nextSignal),
+  );
+  let version: Read<VersionDetail> | null = null;
+  if (job.status === "ready") {
+    const versionNumber = job.value.default_version;
+    version = await readResource(
+      resourceKey("version", target.namespace, target.id, versionNumber),
+      signal,
+      (nextSignal) =>
+        getVersion({ ...target, version: versionNumber }, nextSignal),
+    );
+  }
+  return {
+    resource: resourceKey("overview", target.namespace, target.id),
+    route,
+    reads: { job, version },
+  };
+}
+
+export async function versionLoader({
+  request,
+}: LoaderFunctionArgs): Promise<VersionLoaderData> {
+  const route = routeFrom(request);
+  if (!route || route.page !== "version")
+    return { resource: null, route: null, reads: null };
+  const signal = request.signal;
+  const target = { namespace: route.namespace, id: route.id };
+  const job = await readResource(
+    resourceKey("job", target.namespace, target.id),
+    signal,
+    (nextSignal) => getJob(target, nextSignal),
+  );
+  let versions: Read<VersionSummary[]> | null = null;
+  let version: Read<VersionDetail> | null = null;
+  if (job.status === "ready") {
+    [versions, version] = await Promise.all([
+      readResource(
+        resourceKey("versions", target.namespace, target.id),
+        signal,
+        (nextSignal) => listVersions(target, nextSignal),
+      ),
+      readResource(
+        resourceKey("version", target.namespace, target.id, route.version),
+        signal,
+        (nextSignal) =>
+          getVersion({ ...target, version: route.version }, nextSignal),
+      ),
+    ]);
+  }
+  return {
+    resource: resourceKey("versions", target.namespace, target.id),
+    route,
+    reads: { job, versions, version },
+  };
+}
+
+function routeResource(route: Route) {
+  switch (route.page) {
+    case "jobs":
+      return resourceKey("jobs", route.namespace);
+    case "overview":
+      return resourceKey("overview", route.namespace, route.id);
+    case "version":
+      return resourceKey("version", route.namespace, route.id, route.version);
+    default:
+      return null;
+  }
+}
+
+export function shouldRevalidateMetadata({
+  currentUrl,
+  nextUrl,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  const current = readRoute(currentUrl);
+  const next = readRoute(nextUrl);
+  if (
+    current &&
+    next &&
+    "q" in current &&
+    "q" in next &&
+    current.q !== next.q &&
+    routeResource(current) !== null &&
+    routeResource(current) === routeResource(next)
+  )
+    return false;
+  return defaultShouldRevalidate;
+}

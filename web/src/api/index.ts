@@ -107,6 +107,7 @@ async function request<T>(
   body?: string,
   decode: (response: Response) => Promise<unknown> = (response) =>
     response.json(),
+  signal?: AbortSignal,
 ): Promise<T> {
   const method = operation === "GET" ? "GET" : writes[operation].method;
   let status = 0;
@@ -117,6 +118,7 @@ async function request<T>(
       headers: body ? { "Content-Type": "application/json" } : undefined,
       cache: "no-store",
       redirect: "error",
+      ...(signal ? { signal } : {}),
     });
     status = response.status;
     if (!response.ok) {
@@ -165,13 +167,46 @@ function resource(
     query
   );
 }
-function get<P extends keyof paths>(path: P, target: Target) {
-  return request<Read<P>>(resource(path, target), "GET");
+function get<P extends keyof paths>(
+  path: P,
+  target: Target,
+  signal?: AbortSignal,
+) {
+  return request<Read<P>>(
+    resource(path, target),
+    "GET",
+    undefined,
+    undefined,
+    signal,
+  );
 }
-export async function listJobs(namespace: string) {
+export async function listNamespaces(signal?: AbortSignal) {
+  const result = await request<Read<"/v1/namespaces">>(
+    "/v1/namespaces",
+    "GET",
+    undefined,
+    undefined,
+    signal,
+  );
+  if (
+    !Array.isArray(result) ||
+    result.some(
+      (namespace) =>
+        typeof namespace !== "string" ||
+        !/^[a-zA-Z0-9-]{1,128}$/.test(namespace),
+    ) ||
+    new Set(result).size !== result.length
+  )
+    throw failure("GET", 200);
+  return result;
+}
+export async function listJobs(namespace: string, signal?: AbortSignal) {
   const result = await request<Read<typeof jobs>>(
     jobs + "?" + new URLSearchParams({ namespace }),
     "GET",
+    undefined,
+    undefined,
+    signal,
   );
   if (
     !Array.isArray(result) ||
@@ -181,23 +216,27 @@ export async function listJobs(namespace: string) {
   return result;
 }
 
-export async function getJob(target: Target) {
+export async function getJob(target: Target, signal?: AbortSignal) {
   const { namespace, id } = target;
-  const job = await get("/v1/jobs/{job_id}", target);
+  const job = await get("/v1/jobs/{job_id}", target, signal);
   if (job.namespace !== namespace || job.job_id !== id)
     throw failure("GET", 200);
   return job;
 }
 
-export async function listVersions(target: Target) {
-  const versions = await get("/v1/jobs/{job_id}/versions", target);
+export async function listVersions(target: Target, signal?: AbortSignal) {
+  const versions = await get("/v1/jobs/{job_id}/versions", target, signal);
   if (!Array.isArray(versions)) throw failure("GET", 200);
   return versions;
 }
 
-export async function getVersion(target: Exact) {
+export async function getVersion(target: Exact, signal?: AbortSignal) {
   const { namespace, id, version } = target;
-  const detail = await get("/v1/jobs/{job_id}/versions/{version}", target);
+  const detail = await get(
+    "/v1/jobs/{job_id}/versions/{version}",
+    target,
+    signal,
+  );
   if (
     detail.namespace !== namespace ||
     detail.job_id !== id ||

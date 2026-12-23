@@ -4,6 +4,7 @@ import {
   getSource,
   getVersion,
   listJobs,
+  listNamespaces,
   listVersions,
   registerJob,
   setDefault,
@@ -221,6 +222,11 @@ it.each([
   ],
   ["getVersion number", () => getVersion(target), { ...identity, version: 1 }],
   ["getVersion type", () => getVersion(target), { ...identity, version: "2" }],
+  ["listNamespaces shape", () => listNamespaces(), {}],
+  ["listNamespaces entry", () => listNamespaces(), ["dev", null]],
+  ["listNamespaces type", () => listNamespaces(), ["dev", 1]],
+  ["listNamespaces name", () => listNamespaces(), ["dev", "bad name"]],
+  ["listNamespaces duplicate", () => listNamespaces(), ["dev", "dev"]],
   ["listJobs shape", () => listJobs("dev"), {}],
   [
     "listJobs namespace",
@@ -241,5 +247,30 @@ it.each([
 it("accepts empty metadata collections", async () => {
   vi.stubGlobal("fetch", async () => Response.json([]));
   await expect(listJobs("dev")).resolves.toEqual([]);
+  await expect(listNamespaces()).resolves.toEqual([]);
   await expect(listVersions(target)).resolves.toEqual([]);
+});
+
+it("lists populated namespaces from the namespaces endpoint", async () => {
+  const send = vi.fn(async () => Response.json(["default", "dev"]));
+  vi.stubGlobal("fetch", send);
+  await expect(listNamespaces()).resolves.toEqual(["default", "dev"]);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/namespaces",
+    expect.objectContaining({ method: "GET", cache: "no-store" }),
+  );
+});
+
+it("forwards cancellation signals on metadata reads", async () => {
+  const controller = new AbortController();
+  const send = vi.fn(async () => Response.json([]));
+  vi.stubGlobal("fetch", send);
+  await listJobs("dev", controller.signal);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs?namespace=dev",
+    expect.objectContaining({
+      method: "GET",
+      signal: controller.signal,
+    }),
+  );
 });

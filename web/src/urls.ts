@@ -1,6 +1,18 @@
 export type Selection = { namespace: string; q?: string };
 export type Job = Selection & { id: string };
 export type Version = Job & { version: number };
+export type Route =
+  | { page: "redirect" }
+  | { page: "register" }
+  | { page: "jobs"; namespace: string; q: string }
+  | { page: "overview"; namespace: string; q: string; id: string }
+  | {
+      page: "version";
+      namespace: string;
+      q: string;
+      id: string;
+      version: number;
+    };
 
 function validId(id: string) {
   return id && !/^\.{1,3}$/.test(id);
@@ -31,7 +43,7 @@ export const registerUrl = "/ui/register";
 export function readRoute({
   pathname,
   search,
-}: Pick<Location, "pathname" | "search">) {
+}: Pick<Location, "pathname" | "search">): Route | null {
   if (pathname === "/" || pathname === "/ui")
     return { page: "redirect" } as const;
   if (pathname === registerUrl) return { page: "register" } as const;
