@@ -57,7 +57,7 @@ func TestFullVerification(t *testing.T) {
 		!strings.Contains(table.String(), "| **Product** | 100.0% |") {
 		t.Fatalf("%v\n%s%s", err, log.String(), table.String())
 	}
-	for _, stage := range []string{"formatting", "build", "vet", "coverage", "race", "verify go", "verify web", "verify docs", "web bundle", "go build"} {
+	for _, stage := range []string{"formatting", "build", "vet", "coverage", "race", "verify go", "verify web", "verify docs", "web bundle", "go build", "embedded serving", "browser tests", "verify browser"} {
 		if !strings.Contains(log.String(), "PASS "+stage+"\n") {
 			t.Errorf("missing %s\n%s", stage, log.String())
 		}
@@ -65,13 +65,35 @@ func TestFullVerification(t *testing.T) {
 	if !strings.Contains(log.String(), "executable: ./nomad-loom\n") {
 		t.Errorf("missing executable path\n%s", log.String())
 	}
+	if !strings.Contains(log.String(), "artifact: ./nomad-loom (web bundle revision ") {
+		t.Errorf("missing artifact report\n%s", log.String())
+	}
 	calls, err := os.ReadFile(filepath.Join("web", "calls"))
-	if err != nil || string(calls) != "ci --include=dev\nrun check\nrun integration\n" {
+	if err != nil || string(calls) != "ci --include=dev\nrun check\nrun integration\nrun browser\n" {
 		t.Errorf("aggregate repeated frontend build: %q, %v", calls, err)
 	}
 	if manifest := readBundleManifest(t); manifest.Format != webFormat || manifest.Commit == "" || len(manifest.Files) == 0 {
 		t.Errorf("unexpected aggregate manifest: %+v", manifest)
 	}
+}
+
+func TestBrowserProfileFailure(t *testing.T) {
+	profileFixture(t)
+	t.Setenv("FIXTURE_FAILURE", "browser-exit")
+	var log, table strings.Builder
+	err := run(t.Context(), []string{"verify", "all"}, &log, &table)
+	if err == nil || !strings.HasSuffix(log.String(), "FAIL verify all\n") || !strings.Contains(err.Error(), "verify browser:") ||
+		!strings.Contains(log.String(), "PASS build\n") || !strings.Contains(log.String(), "PASS go build\n") ||
+		!strings.Contains(log.String(), "RUN npm run browser\n") || table.String() == "" {
+		t.Fatalf("%v\n%s%s", err, log.String(), table.String())
+	}
+	if manifest := readBundleManifest(t); manifest.Format != webFormat || manifest.Commit == "" || len(manifest.Files) == 0 {
+		t.Errorf("unexpected aggregate manifest: %+v", manifest)
+	}
+}
+
+func TestFullVerificationRace(t *testing.T) {
+	profileFixture(t)
 	write(t, "race_test.go", `//go:build race
 
 package main

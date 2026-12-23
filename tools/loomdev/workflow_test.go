@@ -185,6 +185,9 @@ func profileFixture(t *testing.T) {
 	isolateGit(t)
 	trackDocs(t)
 	fakeWeb(t)
+	write(t, "web/fixture.go", "package web\n")
+	write(t, "web/fixture_test.go", "//go:build embedded\n\npackage web\n\nimport \"testing\"\n\nfunc TestFixture(t *testing.T) {}\n")
+	fakeBrowserReport(t, makePlaywrightReport(t, validProjects(), validSpecs(), 4, 0, 0, 0))
 	commitFixture(t)
 }
 
@@ -229,7 +232,7 @@ func TestHelp(t *testing.T) {
 	if err := run(t.Context(), []string{"--help"}, io.Discard, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify docs", "build", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
+	for _, cmd := range []string{"doctor", "verify quick", "verify all", "verify go [--quick]", "verify web [--quick]", "verify browser [--reuse]", "verify docs", "build", "test go PACKAGE TEST", "test web FILE TITLE", "coverage go"} {
 		if !strings.Contains(out.String(), cmd) {
 			t.Errorf("missing %s in %s", cmd, out.String())
 		}

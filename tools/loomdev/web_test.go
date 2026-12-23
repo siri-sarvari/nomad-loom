@@ -21,13 +21,38 @@ func fakeWeb(t *testing.T) {
 	t.Setenv("FIXTURE_FAILURE", "")
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	for tool, script := range map[string]string{
-		"node": `echo "$FIXTURE_NODE_VERSION"`,
+		"node": `
+case "$1" in
+browser/inspect.mjs)
+  case "$2" in
+  packages)
+    if [ "$FIXTURE_FAILURE" = browser-prereq-sleep ]; then sleep 10 & echo $! > browser.pid; wait; exit 1; fi
+    [ "$FIXTURE_FAILURE" = browser-packages ] && exit 1
+    echo '{"@playwright/test":"1.66.1","@axe-core/playwright":"4.14.1","axe-core":"4.14.1"}';;
+  binaries)
+    if [ "$FIXTURE_FAILURE" = browser-binaries ]; then
+      echo '{"chromium":{"installed":true},"firefox":{"installed":false},"webkit":{"installed":true}}'
+    elif [ "$FIXTURE_FAILURE" = browser-all-binaries ]; then
+      echo '{"chromium":{"installed":false},"firefox":{"installed":false},"webkit":{"installed":false}}'
+    else
+      echo '{"chromium":{"installed":true},"firefox":{"installed":true},"webkit":{"installed":true}}'
+    fi;;
+  *) exit 1;;
+  esac;;
+node_modules/@playwright/test/cli.js)
+  [ "$FIXTURE_FAILURE" = browser-host ] && exit 1
+  exit 0;;
+*) echo "$FIXTURE_NODE_VERSION";;
+esac
+`,
 		"npm": `
 echo 'private fixture' >&2
 case "$1" in
  --version) echo 11.1.0; exit;;
  ci) case "$*" in
-   *--dry-run*--ignore-scripts*) echo '{"added":0,"changed":0,"removed":0}'; exit;;
+   *--dry-run*--ignore-scripts*)
+     if [ "$FIXTURE_FAILURE" = deps-sleep ]; then sleep 10 & echo $! > deps.pid; wait; exit 1; fi
+     echo '{"added":0,"changed":0,"removed":0}'; exit;;
    *--no-dry-run*) ;;
    *) exit 1;;
  esac;;
@@ -44,6 +69,11 @@ case "$1 $2" in
    fi;;
  "run build") if [ "$FIXTURE_FAILURE" = sleep ]; then echo '> build'; sleep 10 & echo $! > build.pid; wait; exit 1; fi;;
  "run integration") if [ "$FIXTURE_FAILURE" = integration ]; then exit 1; fi;;
+ "run browser")
+   if [ "$FIXTURE_FAILURE" = browser-sleep ]; then echo '> browser'; sleep 10 & echo $! > browser.pid; wait; exit 1; fi
+   if [ -n "$FIXTURE_BROWSER_REPORT" ]; then cp "$FIXTURE_BROWSER_REPORT" "$LOOMDEV_REPORT"; fi
+   if [ "$FIXTURE_FAILURE" = browser-exit ]; then exit 1; fi
+   exit 0;;
  "test --") [ "$4" = "-t" ] && [ "$5" = '^suite > a\.b$' ] || exit 1;;
  *) exit 0;;
 esac
