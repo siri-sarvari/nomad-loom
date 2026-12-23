@@ -140,10 +140,12 @@ it("targets distinct registrations and preserves source through Loom", async () 
   }
   const jobs = await registry.listJobs(namespace);
   expect(jobs).toHaveLength(3);
+  expect(await registry.listNamespaces()).toEqual(["dev"]);
   for (const job of jobs)
     await registry.unregisterJob(
       { namespace, id: job.job_id },
       job.modify_index,
     );
   expect(await registry.listJobs(namespace)).toEqual([]);
+  expect(await registry.listNamespaces()).toEqual([]);
 });

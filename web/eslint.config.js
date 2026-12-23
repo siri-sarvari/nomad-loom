@@ -66,7 +66,9 @@ export default [
     files: ["src/api/**/*.{ts,tsx}"],
     rules: restrictImports(
       {
-        regex: /(^|\/)(App|main|theme|urls|shared|features)([./]|$)/.source,
+        regex:
+          /(^|\/)(App|main|theme|urls|loaders|reads|router|shared|features)([./]|$)/
+            .source,
         message:
           "Keep the API independent of the application shell, navigation and UI.",
       },

@@ -10,9 +10,16 @@ import {
   Typography,
 } from "@mui/material";
 import { ThemeProvider, useColorScheme } from "@mui/material/styles";
-import { Link as RouterLink, Navigate, useLocation } from "react-router";
+import {
+  Link as RouterLink,
+  Outlet,
+  RouterProvider,
+  useLocation,
+} from "react-router";
 import { jobsUrl, jobUrl, readRoute, registerUrl } from "./urls";
 import { theme } from "./theme";
+
+type AppRouter = Parameters<typeof RouterProvider>[0]["router"];
 
 function Appearance() {
   const { mode, setMode } = useColorScheme();
@@ -50,7 +57,7 @@ function Appearance() {
   );
 }
 
-function Shell() {
+export function Shell() {
   const location = useLocation();
   const route = readRoute(location);
   const selection = route && "namespace" in route ? route : undefined;
@@ -70,7 +77,7 @@ function Shell() {
     document.title = title + " · Nomad Loom";
     heading.current?.focus();
   }, [title, pathname, namespace]);
-  if (route?.page === "redirect") return <Navigate to={jobsUrl()} replace />;
+  if (route?.page === "redirect") return null;
   return (
     <>
       <Link
@@ -172,26 +179,35 @@ function Shell() {
           {title}
         </Typography>
         <Paper variant="outlined" sx={{ p: 3 }}>
-          {route?.page === "version" && (
-            <Link component={RouterLink} to={jobUrl(route)}>
-              Job overview
-            </Link>
-          )}
-          {route?.page === "jobs" && route.q && (
-            <Typography>Search · {route.q}</Typography>
-          )}
-          <Typography color="text.secondary">
-            {route
-              ? "This development build supports navigation only. Registry screens are being built."
-              : "Check the address or return to Jobs."}
-          </Typography>
+          <Outlet />
         </Paper>
       </Container>
     </>
   );
 }
 
-export function App() {
+export function RoutePlaceholder() {
+  const route = readRoute(useLocation());
+  return (
+    <>
+      {route?.page === "version" && (
+        <Link component={RouterLink} to={jobUrl(route)}>
+          Job overview
+        </Link>
+      )}
+      {route?.page === "jobs" && route.q && (
+        <Typography>Search · {route.q}</Typography>
+      )}
+      <Typography color="text.secondary">
+        {route
+          ? "This development build supports navigation only. Registry screens are being built."
+          : "Check the address or return to Jobs."}
+      </Typography>
+    </>
+  );
+}
+
+export function App({ router }: { router: AppRouter }) {
   return (
     <ThemeProvider
       theme={theme}
@@ -199,7 +215,7 @@ export function App() {
       modeStorageKey="nomad-loom-mode"
     >
       <CssBaseline enableColorScheme />
-      <Shell />
+      <RouterProvider router={router} useTransitions={false} />
     </ThemeProvider>
   );
 }
