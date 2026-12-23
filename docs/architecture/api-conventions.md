@@ -25,15 +25,13 @@ the HTTP status alone.
 
 Use plural collection names. Nest versions under their job and identify
 each version by its integer ID. Scope job operations to one namespace.
-Read direct incoming references with
-`GET /v1/jobs/{job_id}/dependents?namespace=default`. Each result gives the
-consumer `job_id`, its `version` and the `required_version` of this job. Include
-every reference from a registered version in the same namespace, even when the
-consumer or required version is not the default, and omit transitive
-references. Order results by consumer job ID, then consumer version. Changing
-defaults leaves these references unchanged and unregistering a consumer
-removes its references. A missing job returns `job_not_found`; an existing job
-with no direct references returns an empty array.
+Read a job's direct dependents under its resource path with
+`GET /v1/jobs/{job_id}/dependents?namespace=default`. Like other nested job
+resources, the path selects one job in the requested namespace and each result
+identifies a consumer job in that namespace by ID. The
+[OpenAPI contract](../../api/openapi.yaml) defines the response and error
+behavior, and the [job model](../product/job-model.md#reproducible-definitions-and-dependencies)
+defines dependency, default and removal rules.
 
 Planned namespace discovery lists populated namespaces across the registry.
 For registration, derive the [job identity](../product/job-model.md#job-identity)
