@@ -73,6 +73,8 @@ also runs the toolkit race tests separately. For formatting failures,
 format the listed files and retry.
 
 Read the final verdict on stderr, such as `PASS verify all` or `FAIL test go`.
+When stderr is a terminal, loomdev colors the `RUN`, `PASS`, `FAIL` and
+`SKIP` labels. Set `NO_COLOR=1` or `TERM=dumb` to disable color.
 See [result guarantees](loomdev.md#results) for exit status, exact test
 matches and how skips affect the verdict. On failure,
 read the preceding diagnostics for the failed check, setup errors,

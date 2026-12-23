@@ -49,7 +49,7 @@ func (r runner) tests(label, pkg, target string, flags ...string) error {
 		}
 		args = append(args, "-run="+strings.Join(parts, "/"))
 	}
-	fmt.Fprintln(r.log, "RUN", label, pkg, target, "(fresh)")
+	printStatus(r.log, "RUN", label, pkg, target, "(fresh)")
 	var list strings.Builder
 	discovery := []string{"go", "list", "-json=ImportPath,Dir,TestGoFiles,XTestGoFiles"}
 	if slices.Contains(flags, "-race") {
@@ -82,7 +82,7 @@ func (r runner) tests(label, pkg, target string, flags ...string) error {
 	if status != nil || evidence != nil {
 		return fmt.Errorf("%s: %w", label, errors.Join(status, evidence))
 	}
-	fmt.Fprintln(r.log, "PASS", label)
+	printStatus(r.log, "PASS", label)
 	return nil
 }
 
@@ -196,7 +196,7 @@ func results(input io.Reader, expected []packageInfo, target string, log io.Writ
 					if target != "" {
 						failure = fmt.Errorf("no match in skipped package %s", e.Package)
 					}
-					fmt.Fprintln(log, "SKIP package", e.Package)
+					printStatus(log, "SKIP", "package", e.Package)
 				}
 			} else {
 				switch e.Action {
@@ -209,7 +209,7 @@ func results(input io.Reader, expected []packageInfo, target string, log io.Writ
 					failed++
 				case "skip":
 					skipped++
-					fmt.Fprintln(log, "SKIP", e.Package, e.Test)
+					printStatus(log, "SKIP", e.Package, e.Test)
 					if e.Test == target {
 						failure = fmt.Errorf("required test %q skipped", target)
 					}

@@ -95,13 +95,13 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 			checks = []string{"verify go", "verify web", "verify docs", "build", "verify browser"}
 		}
 		for _, check := range checks {
-			fmt.Fprintln(log, "RUN", check)
+			printStatus(log, "RUN", check)
 			reuse := command == "verify all" && (check == "build" || check == "verify browser")
 			if failure := execute(ctx, check, nil, reuse, log, summary); failure != nil {
 				err = fmt.Errorf("%s: %w", check, failure)
 				break
 			}
-			fmt.Fprintln(log, "PASS", check)
+			printStatus(log, "PASS", check)
 		}
 	case "test go", "test web":
 		err = execute(ctx, command, args[2:], false, log, summary)
@@ -110,9 +110,9 @@ func run(ctx context.Context, args []string, log, summary io.Writer) error {
 	}
 	if err != nil {
 		fmt.Fprintln(log, err)
-		fmt.Fprintln(log, "FAIL", command)
+		printStatus(log, "FAIL", command)
 	} else {
-		fmt.Fprintln(log, "PASS", command)
+		printStatus(log, "PASS", command)
 	}
 	return err
 }
@@ -184,16 +184,16 @@ func execute(ctx context.Context, command string, args []string, reuseBuildBundl
 func (r runner) doctor(tempErr error) error {
 	var problems []error
 	check := func(scope string, prerequisite error, probe func() error) {
-		fmt.Fprintln(r.log, "RUN doctor", scope)
+		printStatus(r.log, "RUN", "doctor", scope)
 		err := prerequisite
 		if err == nil {
 			err = probe()
 		}
 		if err != nil {
-			fmt.Fprintln(r.log, "FAIL doctor", scope)
+			printStatus(r.log, "FAIL", "doctor", scope)
 			problems = append(problems, fmt.Errorf("%s: %w", scope, err))
 		} else {
-			fmt.Fprintln(r.log, "PASS doctor", scope)
+			printStatus(r.log, "PASS", "doctor", scope)
 		}
 	}
 	check("go", tempErr, func() error { return r.setup("doctor") })
@@ -217,7 +217,7 @@ func (r runner) checks() error {
 	if list.Len() > 0 {
 		return fmt.Errorf("formatting: run gofmt on these files:\n%s", list.String())
 	}
-	fmt.Fprintln(r.log, "PASS formatting")
+	printStatus(r.log, "PASS", "formatting")
 	if err := r.step("build", "go", "build", "-o", os.DevNull, "./..."); err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func (r runner) setup(command string) error {
 	if !version.IsValid(need) || version.Compare(env.GOVERSION, need) < 0 {
 		return fmt.Errorf("install %s or later (found %s)", need, env.GOVERSION)
 	}
-	fmt.Fprintln(r.log, "PASS", env.GOVERSION, "and cache paths")
+	printStatus(r.log, "PASS", env.GOVERSION, "and cache paths")
 	if !full {
 		return nil
 	}
@@ -302,11 +302,11 @@ func (r runner) contextError(err error) error {
 }
 
 func (r runner) step(name string, args ...string) error {
-	fmt.Fprintln(r.log, "RUN", name)
+	printStatus(r.log, "RUN", name)
 	if err := r.command(io.Discard, args...); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	fmt.Fprintln(r.log, "PASS", name)
+	printStatus(r.log, "PASS", name)
 	return nil
 }
 
