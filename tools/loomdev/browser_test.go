@@ -478,6 +478,58 @@ func TestBrowserFailures(t *testing.T) {
 	}
 }
 
+func TestBrowserPrerequisitesPreserveArtifacts(t *testing.T) {
+	browserFixture(t)
+	if err := os.MkdirAll(filepath.Join("web", "dist"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join("web", "dist", "old.txt"), "old bundle")
+	write(t, executableName, "old executable")
+	t.Setenv("FIXTURE_FAILURE", "browser-all-binaries")
+	var log strings.Builder
+	err := run(t.Context(), []string{"verify", "browser"}, &log, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "chromium, firefox, webkit") ||
+		!strings.HasSuffix(log.String(), "FAIL verify browser\n") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if data, err := os.ReadFile(filepath.Join("web", "dist", "old.txt")); err != nil || string(data) != "old bundle" {
+		t.Fatalf("changed existing bundle after prerequisite failure: %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(executableName); err != nil || string(data) != "old executable" {
+		t.Fatalf("changed existing executable after prerequisite failure: %q, %v", data, err)
+	}
+	calls, err := os.ReadFile(filepath.Join("web", "calls"))
+	if err != nil || string(calls) != "ci --include=dev\n" {
+		t.Fatalf("calls %q, %v", calls, err)
+	}
+}
+
+func TestBrowserBuildFailureCleanup(t *testing.T) {
+	browserFixture(t)
+	if err := os.MkdirAll(filepath.Join("web", "dist"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join("web", "dist", "old.txt"), "old bundle")
+	write(t, executableName, "old executable")
+	t.Setenv("FIXTURE_FAILURE", "build")
+	var log strings.Builder
+	err := run(t.Context(), []string{"verify", "browser"}, &log, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "build including generation, type checking and bundling failed") ||
+		!strings.HasSuffix(log.String(), "FAIL verify browser\n") {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if _, err := os.Stat(executableName); !os.IsNotExist(err) {
+		t.Fatalf("left stale executable after build failure: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join("web", "dist", "old.txt")); !os.IsNotExist(err) {
+		t.Fatalf("left stale bundle after build failure: %v", err)
+	}
+	calls, err := os.ReadFile(filepath.Join("web", "calls"))
+	if err != nil || string(calls) != "ci --include=dev\nrun build\n" {
+		t.Fatalf("calls %q, %v", calls, err)
+	}
+}
+
 func TestBrowserPrerequisitesDoNotBlockWebChecks(t *testing.T) {
 	passingModule(t)
 	isolateGit(t)

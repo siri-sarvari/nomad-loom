@@ -64,14 +64,17 @@ func (r runner) browser(command string, reuseExecutable bool) error {
 		if _, _, err := r.sourceState(); err != nil {
 			return err
 		}
-		if err := clearWebDist(); err != nil {
-			return fmt.Errorf("prepare web bundle: %w", err)
-		}
 		if err := r.installWeb(); err != nil {
 			return err
 		}
 		if err := r.checkBrowserPrerequisites(); err != nil {
 			return err
+		}
+		if err := removeExecutable(); err != nil {
+			return fmt.Errorf("prepare executable: %w", err)
+		}
+		if err := clearWebDist(); err != nil {
+			return fmt.Errorf("prepare web bundle: %w", err)
 		}
 		if err := r.buildWeb(); err != nil {
 			return err
@@ -83,9 +86,6 @@ func (r runner) browser(command string, reuseExecutable bool) error {
 		manifest, err = loadBundleManifest(webDistName)
 		if err != nil {
 			return fmt.Errorf("web bundle: %w", err)
-		}
-		if err := removeExecutable(); err != nil {
-			return fmt.Errorf("prepare executable: %w", err)
 		}
 		if err := r.compileExecutable(); err != nil {
 			return err

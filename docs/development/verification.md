@@ -330,15 +330,19 @@ loomdev and doctor never install Playwright browser binaries or system
 libraries. Standalone `verify web`, `verify browser` and `build` provision
 locked npm packages with `npm ci`.
 
-A standalone run clears `web/dist`, provisions locked dependencies with
-`npm ci`, generates OpenAPI declarations, type-checks and builds a fresh
-Vite production bundle (`npm run build`), verifies the entry point and
-assets, and writes the bundle manifest. It then removes any previous
-executable, compiles Go with `-tags embedded`, runs the tagged serving
-checks in `web/embedded_test.go`, and runs the Playwright smoke suite
-against the executable. The final artifact report names `./nomad-loom` and
-the web bundle revision. A dirty checkout builds and tests fresh local
-changes and reports them without claiming a clean revision.
+A standalone run provisions locked dependencies with `npm ci`, checks
+browser prerequisites, then removes any previous executable and clears
+`web/dist`. It generates OpenAPI declarations, type-checks and builds a
+fresh Vite production bundle (`npm run build`), verifies the entry point
+and assets, and writes the bundle manifest. It then compiles Go with
+`-tags embedded`, runs the tagged serving checks in `web/embedded_test.go`,
+and runs the Playwright smoke suite against the executable. The final
+artifact report names `./nomad-loom` and the web bundle revision. A dirty
+checkout builds and tests fresh local changes and reports them without
+claiming a clean revision. Missing browser prerequisites leave existing
+artifacts untouched; once preparation starts, build, bundle or compile
+failures do not leave a stale executable alongside a cleared or unverified
+bundle.
 
 `verify browser --reuse` reuses the bundle already in `web/dist` and the
 installed locked dependencies. It requires a clean checkout whose commit

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -31,15 +31,16 @@ export interface Loom {
 }
 
 export function resolveExecutable(binary: string): string {
+  const absolute = resolve(binary);
   try {
-    if (!statSync(binary).isFile()) throw new Error("not a regular file");
-    accessSync(binary, constants.X_OK);
+    if (!statSync(absolute).isFile()) throw new Error("not a regular file");
+    accessSync(absolute, constants.X_OK);
   } catch {
     throw new Error(
       `production executable ${binary} is missing or not executable; run \`go run ./tools/loomdev build\` first`,
     );
   }
-  return binary;
+  return absolute;
 }
 
 function executable(): string {
@@ -53,7 +54,7 @@ export async function startLoom(
   directory: string,
   startupTimeoutMs = 10_000,
 ): Promise<RunningLoom> {
-  const child = spawn(binary, [], {
+  const child = spawn(resolve(binary), [], {
     cwd: directory,
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -163,12 +164,12 @@ export const test = base.extend<{ loom: Loom }>({
     const binary = executable();
     const directory = mkdtempSync(join(tmpdir(), "loom-browser-"));
     const store = join(directory, "nomad-loom.db");
-    writeFileSync(
-      join(directory, "nomad-loom.hcl"),
-      `http { port = 0 }\nstorage { path = "nomad-loom.db" }\n`,
-    );
     let server: RunningLoom | undefined;
     try {
+      writeFileSync(
+        join(directory, "nomad-loom.hcl"),
+        `http { port = 0 }\nstorage { path = "nomad-loom.db" }\n`,
+      );
       server = await startLoom(binary, directory);
       const loom: Loom = {
         binary,
