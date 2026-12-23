@@ -372,6 +372,22 @@ it("supports exact manual namespace entry with validation", async () => {
   expect(locationNow()).toBe("/ui/jobs?namespace=default&q=cat");
   expect(document.activeElement).toBe(combo);
 
+  await user.keyboard("{Escape}");
+  expect(combo.value).toBe("default");
+  expect(
+    screen.queryByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeNull();
+
+  await user.clear(combo);
+  await user.type(combo, "bad name{Enter}");
+  await screen.findByText("Use 1–128 letters, digits or hyphens.");
+  await user.tab();
+  expect(combo.value).toBe("default");
+  expect(
+    screen.queryByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeNull();
+  combo.focus();
+
   await user.clear(combo);
   await user.type(combo, "team-one{Enter}");
   await waitFor(() =>

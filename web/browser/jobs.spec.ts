@@ -229,6 +229,30 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   );
   const manual = page.getByRole("combobox", { name: "Namespace" });
   await manual.click();
+  await manual.fill("bad name");
+  await manual.press("Enter");
+  await expect(
+    page.getByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs?namespace=default&q=shared",
+  );
+  await manual.press("Escape");
+  await expect(manual).toHaveValue("default");
+  await expect(
+    page.getByText("Use 1–128 letters, digits or hyphens."),
+  ).toHaveCount(0);
+  await manual.fill("bad name");
+  await manual.press("Enter");
+  await expect(
+    page.getByText("Use 1–128 letters, digits or hyphens."),
+  ).toBeVisible();
+  await search.click();
+  await expect(manual).toHaveValue("default");
+  await expect(
+    page.getByText("Use 1–128 letters, digits or hyphens."),
+  ).toHaveCount(0);
+  await manual.click();
   await manual.fill("team");
   await manual.press("Enter");
   await expect(page).toHaveURL(

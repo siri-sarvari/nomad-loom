@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type HTMLAttributes,
+  type KeyboardEvent,
+} from "react";
 import {
   Alert,
   Autocomplete,
@@ -32,6 +39,10 @@ function NamespaceCombobox({
 }) {
   const [input, setInput] = useState(value);
   const [invalid, setInvalid] = useState(false);
+  const reset = () => {
+    setInput(value);
+    setInvalid(false);
+  };
   return (
     <Autocomplete
       freeSolo
@@ -66,22 +77,38 @@ function NamespaceCombobox({
         setInvalid(false);
       }}
       onClose={(_, reason) => {
-        if (reason === "escape" || reason === "blur") {
-          setInput(value);
-          setInvalid(false);
-        }
+        if (reason === "escape" || reason === "blur") reset();
       }}
-      renderInput={(params) => (
-        <TextField
-          {...params}
-          label="Namespace"
-          size="small"
-          error={invalid}
-          helperText={
-            invalid ? "Use 1–128 letters, digits or hyphens." : undefined
-          }
-        />
-      )}
+      renderInput={(params) => {
+        const htmlInput = params.slotProps?.htmlInput as
+          HTMLAttributes<HTMLInputElement> | undefined;
+        return (
+          <TextField
+            {...params}
+            label="Namespace"
+            size="small"
+            error={invalid}
+            helperText={
+              invalid ? "Use 1–128 letters, digits or hyphens." : undefined
+            }
+            slotProps={{
+              ...params.slotProps,
+              htmlInput: {
+                ...htmlInput,
+                onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+                  htmlInput?.onKeyDown?.(event);
+                  if (event.key === "Escape" && !event.defaultPrevented)
+                    reset();
+                },
+                onBlur: (event: FocusEvent<HTMLInputElement>) => {
+                  htmlInput?.onBlur?.(event);
+                  reset();
+                },
+              },
+            }}
+          />
+        );
+      }}
       sx={{ width: { xs: "100%", sm: 280 } }}
     />
   );
