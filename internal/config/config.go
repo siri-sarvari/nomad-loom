@@ -40,7 +40,7 @@ type HTTP struct {
 	WriteTimeout time.Duration
 }
 
-// Registry bounds registration work per server.
+// Registry bounds evaluation and registration work per server.
 type Registry struct {
 	MaxConcurrentEvaluations int
 	MaxRegistrationBodySize  int64

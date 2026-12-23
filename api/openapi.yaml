@@ -11,8 +11,9 @@ info:
     variables and any undeclared, empty or repeated query parameter, even
     identical repeats, with 400 invalid_request.
 
-    Registration and both PUTs share the configured max_registration_body_size
-    limit for the entire JSON body. Larger bodies give 413 request_too_large.
+    Registration, evaluation and both PUTs share the configured
+    max_registration_body_size limit for the entire JSON body. Larger bodies
+    give 413 request_too_large.
 
     See the [annotated configuration](../nomad-loom.hcl.example) for server defaults.
 
@@ -37,6 +38,13 @@ paths:
         or "...", return 400 invalid_jobspec without changing the registry.
         Dots in IDs such as "catalog.api" are allowed.
         No query parameters are allowed.
+
+        If reviewed_target is supplied, independently evaluate the submitted
+        inputs and compare its namespace, job_id and region with the result
+        before writing. A mismatch gives 409 target_mismatch and requires
+        fresh evaluation. The assertion never overrides the evaluated target.
+        Invalid jobspec or variable errors may include a safe diagnostic with
+        the affected input and, when reliable, its line and column.
 
         The registration timeout covers reading the request, evaluating
         the jobspec and storing the version. Full evaluation capacity gives
@@ -125,6 +133,64 @@ paths:
                 - { job_id: postgres, namespace: default, default_version: 4, version_count: 4, modify_index: 5 }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/jobs/evaluate:
+    post:
+      operationId: evaluateJob
+      summary: Evaluate a jobspec without changing the registry
+      description: |
+        Stateless, read-only evaluation with the same input semantics,
+        local validation, target restrictions and resource limits as
+        registration. Reject JSON jobspecs, file uploads, filesystem
+        functions, server environment inputs, malformed or structurally
+        invalid jobs and targets outside the configured region. An omitted
+        region uses the configured region and an omitted namespace resolves
+        to default. If the evaluated job ID is exactly ".", ".." or "...",
+        return 400 invalid_jobspec. Dots in IDs such as "catalog.api" are
+        allowed. No query parameters are allowed.
+
+        An omitted variables field is an empty JSON object. No draft, job,
+        version or prerequisite is stored and Nomad is not contacted.
+        Successful and rejected evaluations leave the registry unchanged.
+
+        The configured registration timeout bounds reading the request and
+        evaluating the jobspec. Full shared evaluation capacity gives 503
+        evaluation_busy without queuing. Expiry before evaluation completes
+        gives 503 evaluation_timeout. An evaluation keeps its slot until it
+        finishes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Evaluation' }
+            example:
+              jobspec: |
+                variable "environment" { type = string }
+                job "catalog-api" {
+                  type = "service"
+                  namespace = var.environment
+                  group "api" {
+                    task "api" {
+                      driver = "docker"
+                      config { image = "example/catalog-api:1" }
+                    }
+                  }
+                }
+              variables: { environment: development }
+      responses:
+        '200':
+          description: Effective target of the evaluated job.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobTarget' }
+              example: { job_id: catalog-api, namespace: development, region: east }
+        '400': { $ref: '#/components/responses/InvalidEvaluation' }
+        '413': { $ref: '#/components/responses/RequestTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/EvaluationUnavailable' }
 
   /v1/jobs/{job_id}:
     parameters:
@@ -363,6 +429,19 @@ components:
       type: object
       additionalProperties: true
       description: JSON values of any type, subject to jobspec validation. Empty when none supplied.
+    Region:
+      type: string
+      minLength: 1
+      description: Nomad region configured for this Loom installation.
+    JobTarget:
+      type: object
+      additionalProperties: false
+      required: [namespace, job_id, region]
+      description: Effective evaluated target, also accepted as a reviewed assertion at registration.
+      properties:
+        namespace: { $ref: '#/components/schemas/Namespace' }
+        job_id: { $ref: '#/components/schemas/JobId' }
+        region: { $ref: '#/components/schemas/Region' }
     Dependencies:
       type: array
       description: Exact direct pins in declaration order within this namespace. Order has no execution significance.
@@ -374,6 +453,16 @@ components:
         properties:
           job_id: { $ref: '#/components/schemas/JobId' }
           version: { $ref: '#/components/schemas/Counter' }
+
+    Evaluation:
+      type: object
+      additionalProperties: false
+      required: [jobspec]
+      properties:
+        jobspec: { $ref: '#/components/schemas/Jobspec' }
+        variables:
+          $ref: '#/components/schemas/Variables'
+          default: {}
 
     Registration:
       type: object
@@ -395,6 +484,7 @@ components:
           default: false
           description: Make this version the default. The first version always becomes the default.
         modify_index: { $ref: '#/components/schemas/Counter' }
+        reviewed_target: { $ref: '#/components/schemas/JobTarget' }
 
     DefaultUpdate:
       type: object
@@ -458,6 +548,26 @@ components:
         jobspec: { $ref: '#/components/schemas/Jobspec' }
         variables: { $ref: '#/components/schemas/Variables' }
 
+    InputDiagnostic:
+      type: object
+      additionalProperties: false
+      required: [input]
+      dependentRequired:
+        line: [column]
+        column: [line]
+      properties:
+        input:
+          type: string
+          enum: [jobspec, variables]
+          description: Submitted input affected by the error.
+        line:
+          type: integer
+          minimum: 1
+          description: One-based line in the submitted input, only when reliable.
+        column:
+          type: integer
+          minimum: 1
+          description: One-based column in the submitted input, only when reliable.
     Error:
       type: object
       additionalProperties: false
@@ -470,9 +580,10 @@ components:
           type: string
           minLength: 1
           description: |
-            Human-readable diagnostic. Include a safe field path or HCL line
-            and column when available. Identify conflicting jobs and versions.
+            Human-readable diagnostic. Identify conflicting jobs and versions.
             Never echo HCL, supplied variable values or raw parser output.
+            Safe structured input details appear in diagnostic when available.
+        diagnostic: { $ref: '#/components/schemas/InputDiagnostic' }
 
   responses:
     NoContent:
@@ -514,11 +625,43 @@ components:
             invalid_jobspec:
               value:
                 code: invalid_jobspec
-                message: Expected a closing brace at line 12, column 3.
+                message: invalid job HCL at line 12, column 3
+                diagnostic: { input: jobspec, line: 12, column: 3 }
+            invalid_input_without_location:
+              value:
+                code: invalid_jobspec
+                message: supply a value or default for each required variable
+                diagnostic: { input: variables }
             invalid_dependencies:
               value:
                 code: invalid_dependencies
                 message: A dependency path leads back to the registering job.
+    InvalidEvaluation:
+      description: Invalid request or jobspec evaluation.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [invalid_request, invalid_jobspec] }
+          examples:
+            invalid_request:
+              value:
+                code: invalid_request
+                message: Remove the undeclared query parameter.
+            invalid_jobspec:
+              value:
+                code: invalid_jobspec
+                message: invalid job HCL at line 2, column 1
+                diagnostic: { input: jobspec, line: 2, column: 1 }
+            invalid_input_without_location:
+              value:
+                code: invalid_jobspec
+                message: supply a value or default for each required variable
+                diagnostic: { input: variables }
     JobNotFound:
       description: Job absent from the requested namespace.
       headers:
@@ -572,7 +715,7 @@ components:
                 code: modify_index_conflict
                 message: No job matches this index. Refresh the job before retrying.
     RegistrationConflict:
-      description: Index mismatch, missing pin or incompatible dependency versions.
+      description: Index mismatch, reviewed target mismatch, missing pin or incompatible dependency versions.
       headers:
         Cache-Control: { $ref: '#/components/headers/NoStore' }
       content:
@@ -581,12 +724,16 @@ components:
             allOf:
               - $ref: '#/components/schemas/Error'
               - properties:
-                  code: { enum: [modify_index_conflict, dependency_not_found, dependency_conflict] }
+                  code: { enum: [modify_index_conflict, target_mismatch, dependency_not_found, dependency_conflict] }
           examples:
             modify_index_conflict:
               value:
                 code: modify_index_conflict
                 message: No job matches this index. Refresh the job before retrying.
+            target_mismatch:
+              value:
+                code: target_mismatch
+                message: The evaluated target changed. Evaluate the inputs again before registering.
             dependency_not_found:
               value:
                 code: dependency_not_found
@@ -643,6 +790,22 @@ components:
               value: { code: evaluation_busy, message: All evaluation slots are busy. Retry later. }
             registration_timeout:
               value: { code: registration_timeout, message: Registration timed out before commit. }
+    EvaluationUnavailable:
+      description: Evaluation capacity exhausted or evaluation timed out.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  code: { enum: [evaluation_busy, evaluation_timeout] }
+          examples:
+            evaluation_busy:
+              value: { code: evaluation_busy, message: All evaluation slots are busy. Retry later. }
+            evaluation_timeout:
+              value: { code: evaluation_timeout, message: Evaluation timed out. }
     UnsupportedMediaType:
       description: Unsupported request media type.
       headers:

@@ -15,6 +15,7 @@ var (
 	ErrBlankLabel          = fmt.Errorf("%w: label cannot be blank", ErrInvalidRegistration)
 	ErrModifyIndexRequired = errors.New("modify index required")
 	ErrModifyIndexConflict = errors.New("modify index conflict")
+	ErrTargetMismatch      = errors.New("reviewed target mismatch")
 )
 
 // Dependency inherits the namespace of the evaluated job.
@@ -29,6 +30,7 @@ type Registration struct {
 	Dependencies       []Dependency
 	SetDefault         bool
 	ModifyIndex        *int64
+	ReviewedTarget     *nomad.Identity
 }
 
 // RegistrationStore validates pins and advances the job in the same
@@ -60,6 +62,28 @@ func ValidateLabel(label *string) error {
 	return nil
 }
 
+// Evaluate applies the shared validation rules without touching storage.
+func Evaluate(ctx context.Context, evaluator JobEvaluator, jobspec, variables []byte) (nomad.Identity, error) {
+	if variables == nil {
+		variables = []byte("{}")
+	}
+	if err := CheckDeadline(ctx); err != nil {
+		return nomad.Identity{}, err
+	}
+	id, err := evaluator.Evaluate(jobspec, variables)
+	if expired := CheckDeadline(ctx); expired != nil {
+		return nomad.Identity{}, expired
+	}
+	if err != nil {
+		return nomad.Identity{}, fmt.Errorf("%w: %w", ErrInvalidRegistration, err)
+	}
+	switch id.JobID {
+	case ".", "..", "...":
+		return nomad.Identity{}, fmt.Errorf(`%w: job ID cannot be ".", ".." or "..."`, ErrInvalidRegistration)
+	}
+	return id, nil
+}
+
 // Register evaluates the inputs locally before acquiring a storage write lock.
 func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationStore, r Registration) (Pin, error) {
 	if err := ValidateLabel(r.Label); err != nil {
@@ -68,19 +92,12 @@ func Register(ctx context.Context, evaluator JobEvaluator, store RegistrationSto
 	if r.Variables == nil {
 		r.Variables = []byte("{}")
 	}
-	if err := CheckDeadline(ctx); err != nil {
+	id, err := Evaluate(ctx, evaluator, r.Jobspec, r.Variables)
+	if err != nil {
 		return Pin{}, err
 	}
-	id, err := evaluator.Evaluate(r.Jobspec, r.Variables)
-	if expired := CheckDeadline(ctx); expired != nil {
-		return Pin{}, expired
-	}
-	if err != nil {
-		return Pin{}, fmt.Errorf("%w: %w", ErrInvalidRegistration, err)
-	}
-	switch id.JobID {
-	case ".", "..", "...":
-		return Pin{}, fmt.Errorf(`%w: job ID cannot be ".", ".." or "..."`, ErrInvalidRegistration)
+	if r.ReviewedTarget != nil && *r.ReviewedTarget != id {
+		return Pin{}, ErrTargetMismatch
 	}
 	key := JobKey{Namespace: id.Namespace, JobID: id.JobID}
 	state, err := store.SaveRegistration(ctx, key, r)

@@ -52,16 +52,18 @@ define the separate permission required for release.
 ## Evaluation and registration
 
 The [registration review decision](decisions/0015-registration-review.md)
-describes the planned evaluation and identity checks.
+defines read-only evaluation and identity checks.
 Apply the same input semantics, evaluation limits and target restrictions
 to read-only evaluation and registration. Evaluation has no registry or
 workload side effects. A successful evaluation does not reserve a job,
 version or prerequisite.
 
 An optional reviewed target guards against a change in evaluated identity.
-It is independent of the [modification index](#concurrent-edits), which
-guards against concurrent registry edits. Reject a target mismatch without
-writing, even when the supplied index is current.
+Registration independently evaluates the inputs and rejects a mismatch
+without writing, even when the supplied index is current. The assertion
+never overrides the evaluated target. It is independent of the
+[modification index](#concurrent-edits), which guards against concurrent
+registry edits.
 
 ## Errors and diagnostics
 
@@ -69,11 +71,14 @@ Report registry errors with the appropriate HTTP status, a stable
 `code` and a human-readable `message`. Clients use the status and code
 for recovery. Never parse message text to identify a field or location.
 
-The planned evaluation and registration diagnostics may identify the
-affected input separately from the message. Include a line and column
-only when they reliably locate the error in the submitted input. Clients
-must handle errors without a location or without a diagnostic. Never
-echo jobspec content, supplied variable values or raw parser output.
+Evaluation and registration errors may include a structured `diagnostic`
+alongside the code and message. It identifies the affected `jobspec` or
+`variables` input when known. Include a line and column only when they
+reliably locate the error in the submitted input; omit the location when
+unknown. Clients must handle errors without a location or without a
+diagnostic. Never echo jobspec content, supplied variable values or raw
+parser output. Dependency errors keep their existing code and message
+contract without input diagnostics.
 
 Distinguish a confirmed rejection before commit from a request whose
 outcome is unknown. A lost response or client timeout does not establish

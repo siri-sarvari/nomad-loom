@@ -104,6 +104,7 @@ func routes(lifetime context.Context, ready func(context.Context) bool, register
 	inspectionRoutes(mux, store)
 	editRoutes(mux, store, register.limits.MaxRegistrationBodySize)
 	mux.Handle("POST /v1/jobs", register)
+	mux.Handle("POST /v1/jobs/evaluate", evaluationHandler(register))
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)

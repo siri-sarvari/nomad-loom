@@ -5,6 +5,18 @@ import (
 	"net/http"
 )
 
+type inputDiagnostic struct {
+	Input  string `json:"input"`
+	Line   *int   `json:"line,omitempty"`
+	Column *int   `json:"column,omitempty"`
+}
+
+type errorResponse struct {
+	Code       string           `json:"code"`
+	Message    string           `json:"message"`
+	Diagnostic *inputDiagnostic `json:"diagnostic,omitempty"`
+}
+
 // Encode before committing the HTTP status. Use fixed responses on failure
 // so neither partial input nor encoder diagnostics reach the client.
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -27,8 +39,9 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}{code, message})
+	writeErrorDiagnostic(w, status, code, message, nil)
+}
+
+func writeErrorDiagnostic(w http.ResponseWriter, status int, code, message string, diagnostic *inputDiagnostic) {
+	writeJSON(w, status, errorResponse{Code: code, Message: message, Diagnostic: diagnostic})
 }

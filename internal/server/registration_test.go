@@ -146,6 +146,11 @@ func TestRegisterJob(t *testing.T) {
 		{"null", apiBody(`,"set_default":null`), false, 400, "invalid_request"},
 		{"large index", apiBody(`,"modify_index":9007199254740992`), false, 400, "invalid_request"},
 		{"bad JSON", `{`, false, 400, "invalid_request"},
+		{"null target", apiBody(`,"reviewed_target":null`), false, 400, "invalid_request"},
+		{"target missing field", apiBody(`,"reviewed_target":{"namespace":"default","job_id":"api"}`), false, 400, "invalid_request"},
+		{"target extra field", apiBody(`,"reviewed_target":{"namespace":"default","job_id":"api","region":"global","extra":1}`), false, 400, "invalid_request"},
+		{"target bad namespace", apiBody(`,"reviewed_target":{"namespace":"bad_name","job_id":"api","region":"global"}`), false, 400, "invalid_request"},
+		{"target wrong type", apiBody(`,"reviewed_target":[]`), false, 400, "invalid_request"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { c.reject(t, db, post(tc.body), tc.valid, tc.status, tc.code) })
 	}
@@ -332,13 +337,18 @@ func TestRegistrationDeadline(t *testing.T) {
 
 func checkPartialUpload(t *testing.T, address string, closeWrite bool, status int, code string) {
 	t.Helper()
+	checkPartialUploadPath(t, address, "/v1/jobs", closeWrite, status, code)
+}
+
+func checkPartialUploadPath(t *testing.T, address, path string, closeWrite bool, status int, code string) {
+	t.Helper()
 	conn, err := net.DialTimeout("tcp", address, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(3 * time.Second))
-	fmt.Fprintf(conn, "POST /v1/jobs HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 10\r\n\r\n{")
+	fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 10\r\n\r\n{", path)
 	if closeWrite {
 		if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
 			t.Fatal(err)
@@ -441,5 +451,125 @@ func TestRegistrationInterruptedResponse(t *testing.T) {
 	var job registry.Job
 	if err := json.Unmarshal(got.Body.Bytes(), &job); err != nil || job.VersionCount != 1 || job.DefaultVersion != 1 || job.ModifyIndex != 1 {
 		t.Fatalf("job after interrupted response: %+v, %v", job, err)
+	}
+}
+
+func targetJSON(namespace, jobID, region string) string {
+	return fmt.Sprintf(`{"namespace":%q,"job_id":%q,"region":%q}`, namespace, jobID, region)
+}
+
+func TestRegisterReviewedTarget(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	c.check(t, post(databaseBody), true, 201)
+	matching := targetJSON("default", "api", "global")
+	w := c.check(t, post(apiBody(`,"reviewed_target":`+matching)), true, 201)
+	var got registeredVersion
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got != (registeredVersion{"api", "default", 1}) {
+		t.Fatalf("matching target registered %s", w.Body)
+	}
+	c.check(t, post(apiBody("")), true, 201)
+
+	for _, target := range []string{
+		targetJSON("other", "api", "global"),
+		targetJSON("default", "other", "global"),
+		targetJSON("default", "api", "other"),
+	} {
+		c.reject(t, db, post(apiBody(`,"modify_index":2,"reviewed_target":`+target)), true, 409, "target_mismatch")
+	}
+	c.reject(t, db, post(apiBody(`,"set_default":true,"modify_index":1,"reviewed_target":`+matching)), true, 409, "modify_index_conflict")
+	c.reject(t, db, post(apiBody(`,"set_default":true,"reviewed_target":`+matching)), true, 400, "invalid_request")
+	missing := strings.Replace(apiBody(`,"modify_index":2,"reviewed_target":`+matching), "database", "missing", 1)
+	c.reject(t, db, post(missing), true, 409, "dependency_not_found")
+
+	var last, index, def, versions int
+	err := db.QueryRowContext(t.Context(), `
+		SELECT last_version, modify_index, default_version, (SELECT count(*) FROM versions WHERE job_id = 'api')
+		FROM jobs WHERE namespace = 'default' AND job_id = 'api'`).Scan(&last, &index, &def, &versions)
+	if err != nil || last != 2 || index != 2 || def != 1 || versions != 2 {
+		t.Fatalf("counters after rejected registrations: %d %d %d %d, %v", last, index, def, versions, err)
+	}
+}
+
+type switchingEvaluator struct {
+	mu         sync.Mutex
+	calls      int
+	identities []nomad.Identity
+}
+
+func (e *switchingEvaluator) Evaluate([]byte, []byte) (nomad.Identity, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	index := min(e.calls, len(e.identities)-1)
+	e.calls++
+	return e.identities[index], nil
+}
+
+func TestRegistrationAfterChangedEvaluation(t *testing.T) {
+	first := nomad.Identity{Namespace: "default", JobID: "database", Region: "global"}
+	second := nomad.Identity{Namespace: "team", JobID: "database", Region: "global"}
+	e := &switchingEvaluator{identities: []nomad.Identity{first, second}}
+	c, db := setupRegistration(t, e)
+
+	w := c.check(t, postEvaluation(databaseBody), true, 200)
+	var preview evaluatedTarget
+	if err := json.Unmarshal(w.Body.Bytes(), &preview); err != nil || preview != (evaluatedTarget{"database", "default", "global"}) {
+		t.Fatalf("preview %s, %v", w.Body, err)
+	}
+	body := func(target nomad.Identity) string {
+		return strings.TrimSuffix(databaseBody, "}") + `,"reviewed_target":` +
+			targetJSON(target.Namespace, target.JobID, target.Region) + "}"
+	}
+	c.reject(t, db, post(body(first)), true, 409, "target_mismatch")
+	var count int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM versions").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("versions after mismatch = %d, %v", count, err)
+	}
+	w = c.check(t, post(body(second)), true, 201)
+	var registered registeredVersion
+	if err := json.Unmarshal(w.Body.Bytes(), &registered); err != nil || registered != (registeredVersion{"database", "team", 1}) {
+		t.Fatalf("fresh review registration %s, %v", w.Body, err)
+	}
+}
+
+func TestRegistrationDiagnostics(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	invalidVariables := fmt.Sprintf(`{"jobspec":%q,"variables":{"n":["private-marker"]}}`, source)
+	before := dataVersion(t, db)
+	w := c.check(t, post(invalidVariables), true, 400)
+	var failure errorResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &failure); err != nil {
+		t.Fatal(err)
+	}
+	if failure.Code != "invalid_jobspec" || failure.Diagnostic == nil || failure.Diagnostic.Input != "variables" ||
+		failure.Diagnostic.Line == nil || failure.Diagnostic.Column == nil ||
+		*failure.Diagnostic.Line != 1 || *failure.Diagnostic.Column != 6 ||
+		strings.Contains(w.Body.String(), "private-marker") {
+		t.Fatalf("unexpected variable diagnostic %s", w.Body)
+	}
+	if dataVersion(t, db) != before {
+		t.Fatal("rejected registration changed the registry")
+	}
+
+	w = c.check(t, post(fmt.Sprintf(`{"jobspec":%q}`, source)), true, 400)
+	failure = errorResponse{}
+	if err := json.Unmarshal(w.Body.Bytes(), &failure); err != nil || failure.Code != "invalid_jobspec" ||
+		failure.Diagnostic == nil || failure.Diagnostic.Input != "variables" ||
+		failure.Diagnostic.Line != nil || failure.Diagnostic.Column != nil {
+		t.Fatalf("unexpected missing variable diagnostic %s, %v", w.Body, err)
+	}
+
+	c.check(t, post(databaseBody), true, 201)
+	c.check(t, post(databaseBody), true, 201)
+	conflict := strings.Replace(apiBody(""), "]", `,{"job_id":"database","version":2}]`, 1)
+	before = dataVersion(t, db)
+	w = c.check(t, post(conflict), true, 409)
+	failure = errorResponse{}
+	if err := json.Unmarshal(w.Body.Bytes(), &failure); err != nil || failure.Code != "dependency_conflict" ||
+		failure.Message != `graph requires versions 1 and 2 of job "database"` || failure.Diagnostic != nil ||
+		strings.Contains(w.Body.String(), "diagnostic") {
+		t.Fatalf("dependency conflict contract changed: %s, %v", w.Body, err)
+	}
+	if dataVersion(t, db) != before {
+		t.Fatal("dependency conflict changed the registry")
 	}
 }

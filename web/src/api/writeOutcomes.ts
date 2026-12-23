@@ -2,7 +2,12 @@ import type { operations } from "./schema";
 
 // Every new operation needs a decision about whether it can commit a change.
 type ReadOperation =
-  "listJobs" | "getJob" | "listVersions" | "getVersion" | "getVersionSource";
+  | "listJobs"
+  | "getJob"
+  | "listVersions"
+  | "getVersion"
+  | "getVersionSource"
+  | "evaluateJob";
 export type WriteOperation = Exclude<keyof operations, ReadOperation>;
 type Outcome = "rejected" | "unknown";
 
@@ -39,6 +44,7 @@ export const writes = {
       },
       409: {
         modify_index_conflict: "rejected",
+        target_mismatch: "rejected",
         dependency_not_found: "rejected",
         dependency_conflict: "rejected",
       },
