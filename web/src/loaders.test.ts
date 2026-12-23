@@ -458,13 +458,17 @@ it("reads only metadata through GET requests", async () => {
 });
 
 it("skips metadata revalidation when only local search changes", () => {
-  const revalidate = (current: string, next: string) =>
+  const revalidate = (
+    current: string,
+    next: string,
+    defaultShouldRevalidate = true,
+  ) =>
     shouldRevalidateMetadata({
       currentUrl: new URL("http://localhost" + current),
       nextUrl: new URL("http://localhost" + next),
       currentParams: {},
       nextParams: {},
-      defaultShouldRevalidate: true,
+      defaultShouldRevalidate,
     } as ShouldRevalidateFunctionArgs);
   expect(
     revalidate("/ui/jobs?namespace=dev", "/ui/jobs?namespace=dev&q=cat"),
@@ -474,6 +478,9 @@ it("skips metadata revalidation when only local search changes", () => {
       "/ui/jobs/catalog/versions/2?namespace=dev&q=a",
       "/ui/jobs/catalog/versions/2?namespace=dev&q=ab",
     ),
+  ).toBe(false);
+  expect(
+    revalidate("/ui/jobs?namespace=dev", "/ui/jobs?namespace=dev&q=cat", false),
   ).toBe(false);
   expect(revalidate("/ui/jobs?namespace=dev", "/ui/jobs?namespace=dev")).toBe(
     true,
@@ -491,6 +498,20 @@ it("skips metadata revalidation when only local search changes", () => {
     revalidate(
       "/ui/jobs/catalog/versions/1?namespace=dev&q=a",
       "/ui/jobs/catalog/versions/2?namespace=dev&q=a",
+    ),
+  ).toBe(true);
+  expect(
+    revalidate(
+      "/ui/jobs/a%2Fb?namespace=dev",
+      "/ui/jobs/a%252Fb?namespace=dev",
+      false,
+    ),
+  ).toBe(true);
+  expect(
+    revalidate(
+      "/ui/jobs/a%2Fb/versions/2?namespace=dev",
+      "/ui/jobs/a%252Fb/versions/2?namespace=dev",
+      false,
     ),
   ).toBe(true);
 });

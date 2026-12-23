@@ -127,6 +127,44 @@ it("reads escaped route identities through the URL module, not router params", a
   ).toBe(false);
 });
 
+it.each([
+  ["overview", ""],
+  ["version", "/versions/2"],
+])(
+  "reloads %s when escaped IDs collide in router params",
+  async (key, suffix) => {
+    const send = vi.fn(async (input: string | URL | Request) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      const id = decodeURIComponent(path.split("/")[3]);
+      if (path.endsWith("/versions")) return Response.json([summary(2, true)]);
+      if (path.endsWith("/versions/2")) return Response.json(version(id));
+      return Response.json(job(id));
+    });
+    vi.stubGlobal("fetch", send);
+    const url = (id: string) =>
+      "/ui/jobs/" + encodeURIComponent(id) + suffix + "?namespace=dev";
+    const snapshot = (id: string) => ({
+      selection: { id },
+      reads: {
+        job: { status: "ready", value: { job_id: id } },
+        version: { status: "ready", value: { job_id: id, version: 2 } },
+      },
+    });
+    const router = renderRouter(url("a/b"));
+    await waitFor(() =>
+      expect(router.state.loaderData[key]).toMatchObject(snapshot("a/b")),
+    );
+    send.mockClear();
+    await act(async () => {
+      await router.navigate(url("a%2Fb"));
+    });
+    expect(router.state.loaderData[key]).toMatchObject(snapshot("a%2Fb"));
+    expect(send.mock.calls.map(([input]) => String(input))).toContain(
+      "/v1/jobs/a%252Fb?namespace=dev",
+    );
+  },
+);
+
 it("keeps local search navigation local and revalidates when the resource changes", async () => {
   const send = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(String(input), "http://localhost");

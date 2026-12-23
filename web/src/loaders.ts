@@ -193,14 +193,14 @@ export function shouldRevalidateMetadata({
   const next = readRoute(nextUrl);
   const currentResource = current ? routeResource(current) : null;
   const nextResource = next ? routeResource(next) : null;
+  if (currentResource !== nextResource) return true;
   if (
+    currentResource !== null &&
     current &&
     next &&
     "q" in current &&
     "q" in next &&
-    current.q !== next.q &&
-    currentResource !== null &&
-    currentResource === nextResource
+    current.q !== next.q
   )
     return false;
   return defaultShouldRevalidate;
