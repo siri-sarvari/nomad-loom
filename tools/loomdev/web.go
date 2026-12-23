@@ -36,7 +36,7 @@ func (r runner) webTools() []error {
 		} else if !regexp.MustCompile("^" + tool.major + `\.[0-9]+\.[0-9]+$`).MatchString(strings.TrimSpace(out.String())) {
 			problems = append(problems, fmt.Errorf("install %s %s.x and check PATH", tool.name, tool.major))
 		} else {
-			fmt.Fprintln(r.log, "PASS", tool.name, tool.major+".x")
+			printStatus(r.log, "PASS", tool.name, tool.major+".x")
 		}
 	}
 	if r.ctx.Err() != nil {
@@ -53,7 +53,7 @@ func (r runner) webSetup(command string) error {
 		if err := probe.setup("integration"); err != nil || probe.command(io.Discard, "go", "list", "-deps", ".") != nil {
 			problems = append(problems, errors.New("web integration: check Go version and caches and run go mod download"))
 		} else {
-			fmt.Fprintln(r.log, "PASS web integration Go prerequisites")
+			printStatus(r.log, "PASS", "web integration Go prerequisites")
 		}
 	}
 	if r.ctx.Err() != nil {
@@ -75,7 +75,7 @@ func (r runner) webSetup(command string) error {
 }
 
 func (r runner) installWeb() error {
-	fmt.Fprintln(r.log, "RUN npm ci")
+	printStatus(r.log, "RUN", "npm ci")
 	err := r.webCommand(io.Discard, "", "npm", "ci", "--include=dev", "--no-dry-run", "--prefer-offline", "--no-audit")
 	if ctxErr := r.contextError(err); ctxErr != nil {
 		return ctxErr
@@ -83,7 +83,7 @@ func (r runner) installWeb() error {
 	if err != nil {
 		return fmt.Errorf("npm ci: check registry access and web/package-lock.json: %w", err)
 	}
-	fmt.Fprintln(r.log, "PASS npm ci")
+	printStatus(r.log, "PASS", "npm ci")
 	return r.ctx.Err()
 }
 
@@ -102,7 +102,7 @@ func (r runner) checkWebDependencies() error {
 		}
 		return errors.New("missing or stale web dependencies: run npm ci in web/")
 	}
-	fmt.Fprintln(r.log, "PASS web dependencies")
+	printStatus(r.log, "PASS", "web dependencies")
 	return r.ctx.Err()
 }
 
@@ -185,7 +185,7 @@ func (r runner) webSuite(name, file, title string, args ...string) error {
 	if args[0] == "run" {
 		script = "npm run " + args[1]
 	}
-	fmt.Fprintln(r.log, "RUN", script)
+	printStatus(r.log, "RUN", script)
 	var output bytes.Buffer
 	if err := r.webCommand(&output, report, append([]string{"npm"}, args...)...); err != nil {
 		stage := webFailureStage(script, output.Bytes())
@@ -198,7 +198,7 @@ func (r runner) webSuite(name, file, title string, args ...string) error {
 	if err := checkVitest(r.log, data, file, title); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	fmt.Fprintln(r.log, "PASS", name)
+	printStatus(r.log, "PASS", name)
 	return nil
 }
 
@@ -251,7 +251,7 @@ func checkVitest(log io.Writer, data []byte, file, title string) error {
 					skipped++
 				}
 				if title == "" || selected {
-					fmt.Fprintf(log, "SKIP Vitest file %d test %d\n", i+1, j+1)
+					printStatus(log, "SKIP", fmt.Sprintf("Vitest file %d test %d", i+1, j+1))
 				}
 			default:
 				return invalid

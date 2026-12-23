@@ -100,13 +100,13 @@ func (r runner) buildWeb() error {
 		return fmt.Errorf("fresh web bundle: %w", err)
 	}
 	const script = "npm run build"
-	fmt.Fprintln(r.log, "RUN", script)
+	printStatus(r.log, "RUN", script)
 	var output bytes.Buffer
 	if err := r.webCommand(&output, "", "npm", "run", "build"); err != nil {
 		stage := webFailureStage(script, output.Bytes())
 		return fmt.Errorf("build: %s failed, rerun %s in web/ for local diagnostics: %w", stage, script, err)
 	}
-	fmt.Fprintln(r.log, "PASS", script)
+	printStatus(r.log, "PASS", script)
 	return nil
 }
 
@@ -117,7 +117,7 @@ func (r runner) compileExecutable() error {
 // webArtifact validates a freshly produced bundle and records the reusable
 // artifact manifest. It never rebuilds or installs frontend dependencies.
 func (r runner) webArtifact() error {
-	fmt.Fprintln(r.log, "RUN web bundle")
+	printStatus(r.log, "RUN", "web bundle")
 	files, err := verifyWebBundle(webDistName)
 	if err != nil {
 		return fmt.Errorf("web bundle: %w", err)
@@ -136,7 +136,7 @@ func (r runner) webArtifact() error {
 	if err := writeBundleManifest(webDistName, manifest); err != nil {
 		return fmt.Errorf("web bundle manifest: %w", err)
 	}
-	fmt.Fprintln(r.log, "PASS web bundle")
+	printStatus(r.log, "PASS", "web bundle")
 	return nil
 }
 

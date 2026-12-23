@@ -53,7 +53,7 @@ func (r runner) browser(command string, reuseExecutable bool) error {
 		if err != nil {
 			return fmt.Errorf("web bundle: %w", err)
 		}
-		fmt.Fprintln(r.log, "PASS web bundle (reused)")
+		printStatus(r.log, "PASS", "web bundle (reused)")
 		if err := removeExecutable(); err != nil {
 			return fmt.Errorf("prepare executable: %w", err)
 		}
@@ -158,16 +158,16 @@ func (r runner) checkBrowserPrerequisites() error {
 		if r.ctx.Err() != nil {
 			return r.ctx.Err()
 		}
-		fmt.Fprintln(r.log, "RUN", check.name)
+		printStatus(r.log, "RUN", check.name)
 		err := check.probe()
 		if ctxErr := r.contextError(err); ctxErr != nil {
 			return ctxErr
 		}
 		if err == nil {
-			fmt.Fprintln(r.log, "PASS", check.name)
+			printStatus(r.log, "PASS", check.name)
 			continue
 		}
-		fmt.Fprintln(r.log, "FAIL", check.name)
+		printStatus(r.log, "FAIL", check.name)
 		problems = append(problems, fmt.Errorf("%s: %w", check.name, err))
 	}
 	if len(problems) > 0 {
@@ -249,7 +249,7 @@ func (r runner) browserSuite() error {
 	}
 	report := filepath.Join(r.dir, "browser.json")
 	const script = "npm run browser"
-	fmt.Fprintln(r.log, "RUN", script)
+	printStatus(r.log, "RUN", script)
 	var output bytes.Buffer
 	err = r.webCommandEnv(&output, report, []string{"LOOM_BROWSER_EXECUTABLE=" + executable}, "npm", "run", "browser")
 	if r.ctx.Err() != nil {
@@ -272,7 +272,7 @@ func (r runner) browserSuite() error {
 	if reportErr != nil {
 		return fmt.Errorf("browser: %w; rerun %s in web/ for local diagnostics", reportErr, script)
 	}
-	fmt.Fprintln(r.log, "PASS browser tests")
+	printStatus(r.log, "PASS", "browser tests")
 	return nil
 }
 
@@ -370,15 +370,15 @@ func checkPlaywright(log io.Writer, data []byte) error {
 				current.passed++
 			case "skipped":
 				current.skipped++
-				fmt.Fprintf(log, "SKIP browser %s: %s\n", test.ProjectName, fullTitle)
+				printStatus(log, "SKIP", fmt.Sprintf("browser %s: %s", test.ProjectName, fullTitle))
 			case "unexpected":
 				current.failed++
 				totalFailed++
-				fmt.Fprintf(log, "FAIL browser %s: %s\n", test.ProjectName, fullTitle)
+				printStatus(log, "FAIL", fmt.Sprintf("browser %s: %s", test.ProjectName, fullTitle))
 			case "flaky":
 				current.failed++
 				totalFailed++
-				fmt.Fprintf(log, "FAIL browser %s: %s (flaky)\n", test.ProjectName, fullTitle)
+				printStatus(log, "FAIL", fmt.Sprintf("browser %s: %s (flaky)", test.ProjectName, fullTitle))
 			default:
 				counts[""] = nil
 				return
