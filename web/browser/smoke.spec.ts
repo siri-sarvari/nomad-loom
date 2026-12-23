@@ -74,6 +74,97 @@ test("@focused reloads a direct route and restores history selections", async ({
   ).toBeFocused();
 });
 
+test("@focused verifies loader metadata requests and escaped browser identity", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const response = await request.post(loom.origin + "/v1/jobs", {
+    data: {
+      jobspec:
+        'job "a%2Fb" {\n  namespace = "dev"\n  task "app" { driver = "docker" }\n}\n',
+    },
+  });
+  expect(response.status()).toBe(201);
+
+  const metadata: Array<{ method: string; path: string }> = [];
+  page.on("request", (sent) => {
+    const url = new URL(sent.url());
+    if (url.origin === loom.origin && url.pathname.startsWith("/v1/"))
+      metadata.push({ method: sent.method(), path: url.pathname + url.search });
+  });
+
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  const versionResponse = page.waitForResponse((received) =>
+    received
+      .url()
+      .startsWith(loom.origin + "/v1/jobs/a%252Fb/versions/1?namespace=dev"),
+  );
+  await page.goto(loom.origin + "/ui/jobs/a%252Fb?namespace=dev");
+  await versionResponse;
+  await expect(
+    page.getByRole("heading", { level: 1, name: "a%2Fb" }),
+  ).toBeFocused();
+
+  expect(metadata.length).toBeGreaterThan(0);
+  for (const sent of metadata) {
+    expect(sent.method).toBe("GET");
+    expect(sent.path).not.toContain("/source");
+  }
+  expect(metadata.map((sent) => sent.path)).toEqual(
+    expect.arrayContaining([
+      "/v1/namespaces",
+      "/v1/jobs?namespace=dev",
+      "/v1/jobs/a%252Fb?namespace=dev",
+      "/v1/jobs/a%252Fb/versions/1?namespace=dev",
+    ]),
+  );
+  expect(
+    metadata
+      .filter((sent) => sent.path.startsWith("/v1/jobs/a"))
+      .map((sent) => sent.path),
+  ).toEqual([
+    "/v1/jobs/a%252Fb?namespace=dev",
+    "/v1/jobs/a%252Fb/versions/1?namespace=dev",
+  ]);
+});
+
+test("@focused preserves shell focus and appearance while metadata loads", async ({
+  page,
+  loom,
+}) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route("**/v1/jobs?*", async (route) => {
+    started();
+    await gate;
+    await route.continue();
+  });
+
+  const navigation = page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  await requestStarted;
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("combobox", { name: /Appearance/ }),
+  ).toBeVisible();
+  release();
+  await navigation;
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+});
+
 test("has no automated accessibility violations", async ({ page, loom }) => {
   for (const route of [
     "/ui/jobs?namespace=default",
