@@ -2,6 +2,11 @@ import { createBrowserRouter, replace, type RouteObject } from "react-router";
 import { RoutePlaceholder, Shell } from "./App";
 import { JobsPending, JobsRoute } from "./features/jobs/JobsPage";
 import {
+  InspectionPending,
+  OverviewRoute,
+  VersionsRoute,
+} from "./features/inspection/InspectionPage";
+import {
   jobsLoader,
   overviewLoader,
   shouldRevalidateMetadata,
@@ -54,16 +59,16 @@ export const routes: RouteObject[] = [
         path: "ui/jobs/:id",
         loader: overviewLoader,
         shouldRevalidate: shouldRevalidateMetadata,
-        HydrateFallback: RoutePlaceholder,
-        Component: RoutePlaceholder,
+        HydrateFallback: InspectionPending,
+        Component: OverviewRoute,
       },
       {
         id: "version",
         path: "ui/jobs/:id/versions/:version",
         loader: versionLoader,
         shouldRevalidate: shouldRevalidateMetadata,
-        HydrateFallback: RoutePlaceholder,
-        Component: RoutePlaceholder,
+        HydrateFallback: InspectionPending,
+        Component: VersionsRoute,
       },
       {
         id: "not-found",

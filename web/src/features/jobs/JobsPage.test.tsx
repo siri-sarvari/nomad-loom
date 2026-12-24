@@ -249,6 +249,12 @@ it("distinguishes loading, empty registry and empty namespace states", async () 
   expect(screen.getByText("Loading namespaces…")).toBeTruthy();
   expect(screen.getByText("Loading jobs…")).toBeTruthy();
   expect(
+    screen.getByText("Loading namespaces…").closest('[aria-busy="true"]'),
+  ).toBeNull();
+  expect(
+    screen.getByText("Loading jobs…").closest('[aria-busy="true"]'),
+  ).toBeNull();
+  expect(
     screen.queryByText(/development build supports navigation/),
   ).toBeNull();
   await act(async () => {
@@ -602,11 +608,9 @@ it("keeps stale jobs visible while a route refresh is pending", async () => {
       screen.getByRole("table", { name: "Jobs in namespace default" }),
     ).getByText("catalog-api"),
   ).toBeTruthy();
-  expect(
-    screen
-      .getByRole("region", { name: "Jobs results" })
-      .getAttribute("aria-busy"),
-  ).toBe("true");
+  const results = screen.getByRole("region", { name: "Jobs results" });
+  expect(results.getAttribute("aria-busy")).toBeNull();
+  expect(results.querySelector('[aria-busy="true"]')).toBeTruthy();
 
   await act(async () => {
     resolveRefresh(Response.json([job("catalog-worker", "default", 2, 2)]));
@@ -617,6 +621,71 @@ it("keeps stale jobs visible while a route refresh is pending", async () => {
   });
   expect(within(updated).getByText("catalog-worker")).toBeTruthy();
   expect(screen.queryByText("Refreshing jobs…")).toBeNull();
+});
+
+it("shows pending feedback while opening a job and marks results busy", async () => {
+  const user = userEvent.setup();
+  let releaseJob!: (response: Response) => void;
+  let jobStarted = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/namespaces")
+        return Promise.resolve(Response.json(["dev"]));
+      if (url.pathname === "/v1/jobs")
+        return Promise.resolve(
+          Response.json([job("catalog-api", "dev", 1, 1)]),
+        );
+      if (url.pathname === "/v1/jobs/catalog-api") {
+        jobStarted = true;
+        return new Promise<Response>((resolve) => {
+          releaseJob = resolve;
+        });
+      }
+      if (url.pathname === "/v1/jobs/catalog-api/versions/1")
+        return Promise.resolve(
+          Response.json({
+            job_id: "catalog-api",
+            namespace: "dev",
+            version: 1,
+            label: null,
+            registered_at: "2026-12-18T14:30:00Z",
+            is_default: true,
+            dependencies: [],
+          }),
+        );
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    }),
+  );
+  renderApp("/ui/jobs?namespace=dev");
+  expect(
+    await screen.findByRole("table", { name: "Jobs in namespace dev" }),
+  ).toBeTruthy();
+
+  await user.click(screen.getByRole("link", { name: "catalog-api" }));
+  await waitFor(() => expect(jobStarted).toBe(true));
+  const status = await screen.findByText("Loading job overview…");
+  expect(status.closest('[aria-busy="true"]')).toBeNull();
+  const results = screen.getByRole("region", { name: "Jobs results" });
+  expect(results.getAttribute("aria-busy")).toBeNull();
+  expect(results.querySelector('[aria-busy="true"]')).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs?namespace=dev");
+  expect(
+    screen.getByRole("table", { name: "Jobs in namespace dev" }),
+  ).toBeTruthy();
+
+  await act(async () => {
+    releaseJob(Response.json(job("catalog-api", "dev", 1, 1)));
+  });
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs/catalog-api?namespace=dev"),
+  );
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBe(document.activeElement);
+  expect(screen.queryByText("Loading job overview…")).toBeNull();
+  expect(screen.getByRole("region", { name: "Default version" })).toBeTruthy();
 });
 
 it("discards superseded navigations even when returning to the same URL", async () => {

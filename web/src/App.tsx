@@ -16,7 +16,7 @@ import {
   RouterProvider,
   useLocation,
 } from "react-router";
-import { jobsUrl, jobUrl, readRoute, registerUrl } from "./urls";
+import { jobsUrl, readRoute, registerUrl } from "./urls";
 import { theme } from "./theme";
 
 type AppRouter = Parameters<typeof RouterProvider>[0]["router"];
@@ -164,11 +164,6 @@ export function Shell() {
         maxWidth="lg"
         sx={{ py: 5 }}
       >
-        {namespace && route?.page !== "jobs" && (
-          <Typography variant="body2" color="text.secondary">
-            Namespace · {namespace}
-          </Typography>
-        )}
         <Typography
           component="h1"
           variant="h1"
@@ -195,11 +190,6 @@ export function RoutePlaceholder() {
   const route = readRoute(useLocation());
   return (
     <>
-      {route?.page === "version" && (
-        <Link component={RouterLink} to={jobUrl(route)}>
-          Job overview
-        </Link>
-      )}
       {route?.page === "jobs" && route.q && (
         <Typography>Search · {route.q}</Typography>
       )}

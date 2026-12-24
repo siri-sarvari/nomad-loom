@@ -3,8 +3,14 @@ import type {
   ShouldRevalidateFunctionArgs,
 } from "react-router";
 import { getJob, getVersion, listJobs, listVersions } from "./api";
-import { readResource, resourceKey, type Read } from "./reads";
-import { readJobsResource, readNamespacesResource } from "./resources";
+import { resourceKey, type Read } from "./reads";
+import {
+  readJobResource,
+  readJobsResource,
+  readNamespacesResource,
+  readVersionResource,
+  readVersionsResource,
+} from "./resources";
 import { readRoute, type Route } from "./urls";
 
 type JobsRoute = Extract<Route, { page: "jobs" }>;
@@ -110,19 +116,13 @@ export async function overviewLoader({
     namespace: target.namespace,
     id: target.id,
   };
-  const job = await readResource(
-    resourceKey("job", target.namespace, target.id),
-    signal,
-    (nextSignal) => getJob(target, nextSignal),
-  );
+  const job = await readJobResource(target, signal);
   let version: Read<VersionDetail> | null = null;
   if (job.status === "ready") {
     const versionNumber = job.value.default_version;
-    version = await readResource(
-      resourceKey("version", target.namespace, target.id, versionNumber),
+    version = await readVersionResource(
+      { ...target, version: versionNumber },
       signal,
-      (nextSignal) =>
-        getVersion({ ...target, version: versionNumber }, nextSignal),
     );
   }
   return {
@@ -146,26 +146,13 @@ export async function versionLoader({
     id: target.id,
     version: route.version,
   };
-  const job = await readResource(
-    resourceKey("job", target.namespace, target.id),
-    signal,
-    (nextSignal) => getJob(target, nextSignal),
-  );
+  const job = await readJobResource(target, signal);
   let versions: Read<VersionSummary[]> | null = null;
   let version: Read<VersionDetail> | null = null;
   if (job.status === "ready") {
     [versions, version] = await Promise.all([
-      readResource(
-        resourceKey("versions", target.namespace, target.id),
-        signal,
-        (nextSignal) => listVersions(target, nextSignal),
-      ),
-      readResource(
-        resourceKey("version", target.namespace, target.id, route.version),
-        signal,
-        (nextSignal) =>
-          getVersion({ ...target, version: route.version }, nextSignal),
-      ),
+      readVersionsResource(target, signal),
+      readVersionResource({ ...target, version: route.version }, signal),
     ]);
   }
   return {

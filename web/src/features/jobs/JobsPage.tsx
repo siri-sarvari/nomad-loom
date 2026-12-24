@@ -26,6 +26,7 @@ import {
   useRevalidator,
 } from "react-router";
 import type { JobSummary, JobsLoaderData } from "../../loaders";
+import { pendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
@@ -33,6 +34,7 @@ import {
   NamespaceSelector,
   type NamespaceDiscovery,
 } from "../../shared/NamespaceSelector";
+import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, registerUrl } from "../../urls";
 
 type Props = {
@@ -45,6 +47,7 @@ type Props = {
   jobsPending: boolean;
   onRetryJobs: () => void;
   refreshing: boolean;
+  navigationStatus: string | null;
   onNamespaceChange: (namespace: string) => void;
   onSearchChange: (q: string) => void;
 };
@@ -67,6 +70,7 @@ function JobsList({
   pending,
   onRetry,
   refreshing,
+  navigating,
 }: {
   namespace: string;
   q: string;
@@ -76,16 +80,10 @@ function JobsList({
   pending: boolean;
   onRetry: () => void;
   refreshing: boolean;
+  navigating: boolean;
 }) {
   const loading = pending && read.status === "failed";
-  const region = useRef<HTMLDivElement>(null);
-  const retrying = useRef(false);
-  useEffect(() => {
-    if (retrying.current && !pending) {
-      retrying.current = false;
-      region.current?.focus();
-    }
-  }, [pending, read]);
+  const [region, beginRetry] = useRetryFocus(pending);
   const visibleJobs =
     read.status === "ready"
       ? q
@@ -103,18 +101,7 @@ function JobsList({
   const announced = useAnnouncement(announcement);
 
   let content;
-  if (loading) {
-    content = (
-      <Box role="status" aria-live="polite">
-        <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
-        <Stack spacing={1} aria-hidden="true">
-          <Skeleton variant="rounded" height={36} />
-          <Skeleton variant="rounded" height={36} />
-          <Skeleton variant="rounded" height={36} />
-        </Stack>
-      </Box>
-    );
-  } else if (read.status === "failed") {
+  if (read.status === "failed") {
     content = (
       <Alert
         severity="error"
@@ -122,7 +109,7 @@ function JobsList({
           <Button
             color="inherit"
             onClick={() => {
-              retrying.current = true;
+              beginRetry();
               onRetry();
             }}
           >
@@ -209,13 +196,7 @@ function JobsList({
   }
 
   return (
-    <Box
-      ref={region}
-      tabIndex={-1}
-      role="region"
-      aria-label="Jobs results"
-      aria-busy={refreshing || loading || undefined}
-    >
+    <Box ref={region} tabIndex={-1} role="region" aria-label="Jobs results">
       {!loading && read.status === "ready" && (
         <Box
           role="status"
@@ -235,7 +216,18 @@ function JobsList({
           {announced}
         </Box>
       )}
-      {content}
+      {loading ? (
+        <Box role="status" aria-live="polite">
+          <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
+          <Stack spacing={1} aria-hidden="true">
+            <Skeleton variant="rounded" height={36} />
+            <Skeleton variant="rounded" height={36} />
+            <Skeleton variant="rounded" height={36} />
+          </Stack>
+        </Box>
+      ) : (
+        <Box aria-busy={refreshing || navigating || undefined}>{content}</Box>
+      )}
     </Box>
   );
 }
@@ -250,6 +242,7 @@ export function JobsPage({
   jobsPending,
   onRetryJobs,
   refreshing,
+  navigationStatus,
   onNamespaceChange,
   onSearchChange,
 }: Props) {
@@ -261,14 +254,7 @@ export function JobsPage({
       : { status: "failed", message: discovery.message };
   const registryEmpty =
     discovery.status === "ready" && discovery.value.length === 0;
-  const namespaceGroup = useRef<HTMLDivElement>(null);
-  const retryingNamespaces = useRef(false);
-  useEffect(() => {
-    if (retryingNamespaces.current && !discoveryPending) {
-      retryingNamespaces.current = false;
-      namespaceGroup.current?.focus();
-    }
-  }, [discoveryPending, discovery]);
+  const [namespaceGroup, beginNamespaceRetry] = useRetryFocus(discoveryPending);
 
   const search = useRef<HTMLInputElement>(null);
   function clearSearch() {
@@ -340,11 +326,11 @@ export function JobsPage({
           }}
         />
       </Stack>
-      {refreshing && (
+      {refreshing || navigationStatus ? (
         <Typography role="status" variant="body2" color="text.secondary">
-          Refreshing jobs…
+          {refreshing ? "Refreshing jobs…" : navigationStatus}
         </Typography>
-      )}
+      ) : null}
       {discovery.status === "failed" && !discoveryLoading && (
         <Alert
           severity="warning"
@@ -353,7 +339,7 @@ export function JobsPage({
               color="inherit"
               size="small"
               onClick={() => {
-                retryingNamespaces.current = true;
+                beginNamespaceRetry();
                 onRetryDiscovery();
               }}
             >
@@ -375,6 +361,7 @@ export function JobsPage({
         pending={jobsPending}
         onRetry={onRetryJobs}
         refreshing={refreshing}
+        navigating={navigationStatus !== null}
       />
     </Stack>
   );
@@ -382,7 +369,7 @@ export function JobsPage({
 
 export function JobsPending() {
   return (
-    <Stack spacing={2.5} aria-busy="true">
+    <Stack spacing={2.5}>
       <Stack
         direction={{ xs: "column", md: "row" }}
         spacing={2}
@@ -460,6 +447,10 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
     navigation.state === "loading" &&
     pendingRoute?.page === "jobs" &&
     pendingRoute.namespace !== namespace;
+  const navigationStatus = pendingNavigationStatus(
+    navigation.location,
+    navigation.state,
+  );
   const refreshing = revalidator.state === "loading";
 
   if (switchingNamespace) return <JobsPending />;
@@ -475,6 +466,7 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
       jobsPending={jobs.pending}
       onRetryJobs={jobs.retry}
       refreshing={refreshing}
+      navigationStatus={navigationStatus}
       onNamespaceChange={selectNamespace}
       onSearchChange={changeSearch}
     />

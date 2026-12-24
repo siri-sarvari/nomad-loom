@@ -175,7 +175,11 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace · dev")).toBeVisible();
+  await expect(page.getByText("dev / shared")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 
   await page.goBack();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev&q=shared");
@@ -221,7 +225,7 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace · default")).toBeVisible();
+  await expect(page.getByText("default / shared")).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(
@@ -512,6 +516,12 @@ test("@focused shows the pending Jobs shell while metadata loads", async ({
   await expect(page.getByText("Loading namespaces…")).toBeVisible();
   await expect(page.getByText("Loading jobs…")).toBeVisible();
   await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading namespaces…"),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading jobs…"),
+  ).toHaveCount(0);
+  await expect(
     page.getByText(/development build supports navigation/),
   ).toHaveCount(0);
   await expectNoAxeViolations(page);
@@ -562,6 +572,9 @@ test("@focused shows the pending Jobs shell while the next namespace loads", asy
     .click();
   await requestStarted;
   await expect(page.getByText("Loading jobs…")).toBeVisible();
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading jobs…"),
+  ).toHaveCount(0);
   await expect(defaultTable).toHaveCount(0);
   await expect(page.getByText("Refreshing jobs…")).toHaveCount(0);
 
@@ -573,6 +586,56 @@ test("@focused shows the pending Jobs shell while the next namespace loads", asy
     page.getByRole("heading", { level: 1, name: "Jobs" }),
   ).toBeFocused();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+});
+
+test("@focused shows pending job overview feedback while metadata loads", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  const table = page.getByRole("table", {
+    name: "Jobs in namespace dev",
+  });
+  await expect(table).toBeVisible();
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route(/\/v1\/jobs\/catalog-api\?namespace=dev$/, async (route) => {
+    started();
+    await gate;
+    await route.continue();
+  });
+  await table.getByRole("link", { name: "catalog-api" }).click();
+  await requestStarted;
+  await expect(page.getByText("Loading job overview…")).toBeVisible();
+  const results = page.getByRole("region", { name: "Jobs results" });
+  expect(await results.getAttribute("aria-busy")).toBeNull();
+  await expect(results.locator('[aria-busy="true"]')).toHaveCount(1);
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading job overview…"),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+  await expect(table).toBeVisible();
+
+  release();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  await expect(page.getByText("Loading job overview…")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Default version" }).getByText("v1"),
+  ).toBeVisible();
 });
 
 test("@focused retries only the failed namespace read", async ({

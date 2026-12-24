@@ -49,7 +49,7 @@ test("@focused reloads a direct route and restores history selections", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a/b v2" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace · dev")).toBeVisible();
+  await expect(page.getByText("dev / a/b")).toBeVisible();
   await page.reload();
   await expect(page).toHaveTitle("a/b v2 · Nomad Loom");
   await expect(
@@ -62,10 +62,18 @@ test("@focused reloads a direct route and restores history selections", async ({
   );
   expect(origins.length).toBeGreaterThan(0);
   for (const origin of origins) expect(origin).toBe(loom.origin);
-  await page.getByRole("link", { name: "Job overview" }).click();
-  await expect(page).toHaveURL(loom.origin + "/ui/jobs/a%2Fb?namespace=dev");
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b" }),
+    page.getByText("Job not found in namespace “dev”."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Versions" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Versions" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.getByRole("link", { name: "Return to Jobs" }).click();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
   ).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL(loom.origin + route);
