@@ -1,0 +1,429 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { test } from "./fixture";
+
+function jobspec(id: string, namespace: string) {
+  return `job "${id}" {
+  namespace = "${namespace}"
+  task "app" { driver = "docker" }
+}
+`;
+}
+
+async function registerVersion(
+  request: APIRequestContext,
+  origin: string,
+  namespace: string,
+  id: string,
+  options: { label?: string } = {},
+) {
+  const data: { jobspec: string; label?: string } = {
+    jobspec: jobspec(id, namespace),
+  };
+  if (options.label !== undefined) data.label = options.label;
+  const response = await request.post(origin + "/v1/jobs", { data });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { version: number }).version;
+}
+
+async function makeDefault(
+  request: APIRequestContext,
+  origin: string,
+  namespace: string,
+  id: string,
+  version: number,
+) {
+  const job = await request.get(
+    origin +
+      `/v1/jobs/${encodeURIComponent(id)}?namespace=${encodeURIComponent(namespace)}`,
+  );
+  expect(job.ok()).toBe(true);
+  const { modify_index } = (await job.json()) as { modify_index: number };
+  const update = await request.put(
+    origin +
+      `/v1/jobs/${encodeURIComponent(id)}/default?namespace=${encodeURIComponent(namespace)}`,
+    { data: { version, modify_index } },
+  );
+  expect(update.status()).toBe(204);
+}
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
+function recordMetadata(page: Page, origin: string) {
+  const sent: Array<{ method: string; path: string }> = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === origin && url.pathname.startsWith("/v1/"))
+      sent.push({
+        method: request.method(),
+        path: url.pathname + url.search,
+      });
+  });
+  return sent;
+}
+
+test("@focused inspects the default version, selects history and restores it after refresh", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "legacy",
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "stable",
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  await expect(page.getByText("dev / catalog-api")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Job sections" });
+  await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(nav.getByRole("link", { name: "Versions (3)" })).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  const defaultVersion = page.getByRole("region", {
+    name: "Default version",
+  });
+  await expect(
+    defaultVersion.getByRole("heading", { name: "Default version" }),
+  ).toBeVisible();
+  await expect(defaultVersion.getByText("v2")).toBeVisible();
+  await expect(defaultVersion.getByText("stable")).toBeVisible();
+  await expect(defaultVersion.locator("time")).toHaveText(
+    /\d{1,2} [A-Z][a-z]{2} \d{4}/,
+  );
+  await expect(
+    defaultVersion.getByRole("link", { name: "View version" }),
+  ).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expectNoAxeViolations(page);
+
+  await nav.getByRole("link", { name: "Versions (3)" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
+  await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api?namespace=dev&q=cat",
+  );
+  await expect(nav.getByRole("link", { name: "Versions (3)" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const selected = page.getByRole("region", { name: "Selected version" });
+  await expect(
+    selected.getByRole("heading", { name: "Selected version v2" }),
+  ).toBeVisible();
+  await expect(selected.getByText("stable")).toBeVisible();
+  await expect(selected.getByText("Default", { exact: true })).toBeVisible();
+  const history = page.getByRole("region", { name: "Version history" });
+  const historyLinks = history.getByRole("link");
+  await expect(historyLinks).toHaveCount(3);
+  await expect(historyLinks.nth(0)).toContainText("v3");
+  await expect(historyLinks.nth(0)).toContainText(
+    /\d{1,2} [A-Z][a-z]{2} \d{4}/,
+  );
+  await expect(historyLinks.nth(0)).not.toContainText("Default");
+  await expect(historyLinks.nth(1)).toContainText("v2");
+  await expect(historyLinks.nth(1)).toContainText("stable");
+  await expect(historyLinks.nth(1)).toContainText("Default");
+  await expect(historyLinks.nth(1)).toHaveAttribute("aria-current", "page");
+  await expect(historyLinks.nth(1)).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(historyLinks.nth(2)).toContainText("v1");
+  await expect(historyLinks.nth(2)).toContainText("legacy");
+  await expect(historyLinks.nth(2)).not.toContainText("Default");
+  await expect(historyLinks.nth(2)).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await expectNoAxeViolations(page);
+
+  await historyLinks.nth(2).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(selected.getByText("legacy")).toBeVisible();
+  await expect(selected.getByText("Default", { exact: true })).toHaveCount(0);
+  await expect(historyLinks.nth(2)).toHaveAttribute("aria-current", "page");
+  await expect(historyLinks.nth(1)).toContainText("Default");
+
+  await page.reload();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(selected.getByText("legacy")).toBeVisible();
+  await expect(historyLinks.nth(1)).toContainText("Default");
+
+  await page.goBack();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
+  await expect(selected.getByText("stable")).toBeVisible();
+  await nav.getByRole("link", { name: "Overview" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat",
+  );
+  await expect(page.getByText("dev / catalog-api")).toBeVisible();
+  await expect(defaultVersion.getByText("v2")).toBeVisible();
+
+  expect(sent.length).toBeGreaterThan(0);
+  for (const metadata of sent) {
+    expect(metadata.method).toBe("GET");
+    expect(metadata.path).not.toContain("/source");
+  }
+  expect(sent.map((metadata) => metadata.path)).toEqual(
+    expect.arrayContaining([
+      "/v1/jobs/catalog-api?namespace=dev",
+      "/v1/jobs/catalog-api/versions?namespace=dev",
+      "/v1/jobs/catalog-api/versions/2?namespace=dev",
+      "/v1/jobs/catalog-api/versions/1?namespace=dev",
+    ]),
+  );
+});
+
+test("@focused handles missing jobs and versions while preserving namespace and search", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
+
+  await page.goto(loom.origin + "/ui/jobs/missing?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "missing" }),
+  ).toBeFocused();
+  await expect(page.getByText("dev / missing")).toBeVisible();
+  await expect(
+    page.getByText("Job not found in namespace “dev”."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Return to Jobs" }),
+  ).toHaveAttribute("href", "/ui/jobs?namespace=dev&q=cat");
+  await expectNoAxeViolations(page);
+
+  await page.getByRole("link", { name: "Return to Jobs" }).click();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Namespace" })).toHaveValue(
+    "dev",
+  );
+  await expect(
+    page.getByRole("searchbox", { name: "Search jobs" }),
+  ).toHaveValue("cat");
+
+  await page.goto(
+    loom.origin + "/ui/jobs/catalog-api/versions/99?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v99" }),
+  ).toBeFocused();
+  const selected = page.getByRole("region", { name: "Selected version" });
+  await expect(
+    selected.getByText("Version v99 was not found in namespace “dev”."),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("link", { name: "Job overview" }),
+  ).toHaveAttribute("href", "/ui/jobs/catalog-api?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("region", { name: "Version history" }).getByRole("link"),
+  ).toHaveCount(2);
+  await expectNoAxeViolations(page);
+
+  await selected.getByRole("link", { name: "Job overview" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Versions (2)" }),
+  ).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    page
+      .getByRole("region", { name: "Default version" })
+      .getByText("v2", { exact: true }),
+  ).toBeVisible();
+});
+
+test("@focused distinguishes escaped job IDs from version paths", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "a/versions");
+  await registerVersion(request, loom.origin, "dev", "a%2Fversions");
+  await registerVersion(request, loom.origin, "dev", "a");
+  await registerVersion(request, loom.origin, "dev", "a");
+  await makeDefault(request, loom.origin, "dev", "a", 2);
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(loom.origin + "/ui/jobs/a%2Fversions?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "a/versions" }),
+  ).toBeFocused();
+  await expect(page.getByText("dev / a/versions")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Default version" })
+      .getByText("v1", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Versions (1)" }),
+  ).toHaveAttribute("href", "/ui/jobs/a%2Fversions/versions/1?namespace=dev");
+
+  await page.getByRole("link", { name: "Versions (1)" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/a%2Fversions/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "a/versions v1" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("region", { name: "Version history" }).getByRole("link"),
+  ).toHaveCount(1);
+
+  await page.goto(loom.origin + "/ui/jobs/a%252Fversions?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "a%2Fversions" }),
+  ).toBeFocused();
+  await expect(page.getByText("dev / a%2Fversions")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Default version" })
+      .getByText("v1", { exact: true }),
+  ).toBeVisible();
+
+  await page.goto(loom.origin + "/ui/jobs/a/versions/2?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "a v2" }),
+  ).toBeFocused();
+  await expect(page.getByText("dev / a", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Version history" }).getByRole("link"),
+  ).toHaveCount(2);
+
+  const paths = sent.map((metadata) => metadata.path);
+  expect(paths).toEqual(
+    expect.arrayContaining([
+      "/v1/jobs/a%2Fversions?namespace=dev",
+      "/v1/jobs/a%2Fversions/versions?namespace=dev",
+      "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
+      "/v1/jobs/a%252Fversions?namespace=dev",
+      "/v1/jobs/a%252Fversions/versions/1?namespace=dev",
+      "/v1/jobs/a?namespace=dev",
+      "/v1/jobs/a/versions?namespace=dev",
+      "/v1/jobs/a/versions/2?namespace=dev",
+    ]),
+  );
+  expect(paths).not.toContain("/v1/jobs/a/versions/1?namespace=dev");
+  for (const metadata of sent) {
+    expect(metadata.method).toBe("GET");
+    expect(metadata.path).not.toContain("/source");
+  }
+});
+
+test("@focused retries only the failed history read", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
+  const sent = recordMetadata(page, loom.origin);
+  let historyRequests = 0;
+  await page.route(
+    /\/v1\/jobs\/catalog-api\/versions\?namespace=dev$/,
+    async (route) => {
+      historyRequests += 1;
+      if (historyRequests === 1)
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "internal_error",
+            message: "History unavailable.",
+          }),
+        });
+      else await route.continue();
+    },
+  );
+
+  await page.goto(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(
+    page.getByText("Could not load version history. History unavailable."),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Selected version" })
+      .getByRole("heading", { name: "Selected version v2" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Selected version" })
+      .getByText("Default", { exact: true }),
+  ).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  const count = (path: string) =>
+    sent.filter((metadata) => metadata.path === path).length;
+  expect(count("/v1/jobs/catalog-api?namespace=dev")).toBe(1);
+  expect(count("/v1/jobs/catalog-api/versions/2?namespace=dev")).toBe(1);
+  expect(historyRequests).toBe(1);
+
+  await page.getByRole("button", { name: "Retry history" }).click();
+  await expect(
+    page.getByText("Could not load version history. History unavailable."),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Version history" }).getByRole("link"),
+  ).toHaveCount(2);
+  await expect(
+    page.getByRole("region", { name: "Version history" }),
+  ).toBeFocused();
+  expect(count("/v1/jobs/catalog-api?namespace=dev")).toBe(1);
+  expect(count("/v1/jobs/catalog-api/versions/2?namespace=dev")).toBe(1);
+  expect(historyRequests).toBe(2);
+});

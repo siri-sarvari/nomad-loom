@@ -47,7 +47,8 @@ On Linux, install host libraries with
 Default Go builds and tests run independently of Node and frontend assets.
 The [browser application](docs/architecture/frontend.md) currently
 provides navigation, appearance controls and job browsing with namespace
-selection and local search. Other registry screens are planned.
+selection and local search, plus inspection of registered job versions.
+Other registry screens are planned.
 
 Use Node.js 24 and npm 11 for frontend development and verification.
 Run `go mod download` for the Go-backed integration test. The

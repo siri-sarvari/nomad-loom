@@ -175,7 +175,11 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace · dev")).toBeVisible();
+  await expect(page.getByText("dev / shared")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 
   await page.goBack();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev&q=shared");
@@ -221,7 +225,7 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace · default")).toBeVisible();
+  await expect(page.getByText("default / shared")).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(
