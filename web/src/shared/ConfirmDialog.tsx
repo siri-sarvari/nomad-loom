@@ -13,6 +13,7 @@ type Props = {
   children: ReactNode;
   action: string;
   pending?: boolean;
+  confirmDisabled?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   children,
   action,
   pending,
+  confirmDisabled,
   onCancel,
   onConfirm,
 }: Props) {
@@ -49,7 +51,7 @@ export function ConfirmDialog({
         <Button
           variant="contained"
           loading={pending}
-          disabled={pending}
+          disabled={pending || confirmDisabled}
           onClick={onConfirm}
         >
           {action}

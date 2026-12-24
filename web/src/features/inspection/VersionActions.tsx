@@ -67,12 +67,16 @@ export function VersionActions({
   job,
   version,
   detail,
+  refreshFailure,
+  onRetryRefresh,
   onFocusSelectedVersion,
 }: {
   target: Target;
   job: JobDetail;
   version: number;
   detail: VersionDetail | null;
+  refreshFailure: string | null;
+  onRetryRefresh: () => void;
   onFocusSelectedVersion: () => void;
 }) {
   const revalidator = useRevalidator();
@@ -106,22 +110,34 @@ export function VersionActions({
 
   const refreshing = revalidator.state === "loading";
   const labelConflictRefreshed = Boolean(
-    labelConflict && job !== labelConflict.jobAtFailure,
+    labelConflict && job !== labelConflict.jobAtFailure && detail !== null,
   );
   const labelWaitingForRefresh =
     labelConflict !== null && !labelConflictRefreshed;
+  const labelRecoveryFailed = labelWaitingForRefresh && refreshFailure !== null;
   const labelBusy =
     labelPending !== null || refreshing || labelWaitingForRefresh;
   const defaultRefreshed = Boolean(
-    defaultFlow?.jobAtFailure && job !== defaultFlow.jobAtFailure,
+    defaultFlow?.jobAtFailure &&
+    job !== defaultFlow.jobAtFailure &&
+    detail !== null,
   );
+  const defaultRecoveryFailed =
+    defaultFlow?.phase === "refreshing" &&
+    !defaultRefreshed &&
+    refreshFailure !== null;
   const defaultRefreshing =
-    defaultFlow?.phase === "refreshing" && !defaultRefreshed;
+    defaultFlow?.phase === "refreshing" &&
+    !defaultRefreshed &&
+    !defaultRecoveryFailed;
   const defaultPending =
     defaultFlow !== null &&
     (defaultFlow.phase === "submitting" ||
-      (defaultFlow.phase === "refreshing" &&
-        (!defaultRefreshed || refreshing)));
+      (defaultFlow.phase === "refreshing" && defaultRefreshing));
+  const defaultConfirmDisabled =
+    defaultFlow !== null &&
+    defaultFlow.phase === "refreshing" &&
+    !defaultRefreshed;
   const defaultReason = defaultFlow?.reason;
   const defaultFlowError = defaultFlow?.error;
   const currentDefault = defaultFlow
@@ -181,8 +197,9 @@ export function VersionActions({
   }, [labelConflictRefreshed]);
 
   useEffect(() => {
-    if (defaultRefreshed && defaultReason) defaultWarning.current?.focus();
-  }, [defaultRefreshed, defaultReason]);
+    if ((defaultRefreshed && defaultReason) || defaultRecoveryFailed)
+      defaultWarning.current?.focus();
+  }, [defaultRefreshed, defaultReason, defaultRecoveryFailed]);
 
   useEffect(() => {
     if (defaultFlowError) defaultError.current?.focus();
@@ -387,9 +404,14 @@ export function VersionActions({
   let defaultDialogContent: ReactNode = null;
   if (defaultFlow && currentDefault !== null && proposedDefault !== null) {
     let warning: ReactNode = null;
-    if (defaultFlow.reason && (defaultRefreshed || defaultRefreshing)) {
+    if (
+      defaultFlow.reason &&
+      (defaultRefreshed || defaultRefreshing || defaultRecoveryFailed)
+    ) {
       let message: string;
-      if (!defaultRefreshed) {
+      if (defaultRecoveryFailed) {
+        message = `The latest job details could not be refreshed. ${refreshFailure} Your review is preserved; retry the refresh before confirming again.`;
+      } else if (!defaultRefreshed) {
         message =
           defaultFlow.reason === "conflict"
             ? "The job changed before this update was saved. Refreshing the latest job details…"
@@ -405,7 +427,24 @@ export function VersionActions({
         message = `The default change may have succeeded. The latest default is v${currentDefault}. Check the refreshed details and confirm again only if you still want to make v${proposedDefault} the default.`;
       }
       warning = (
-        <Alert ref={defaultWarning} tabIndex={-1} severity="warning">
+        <Alert
+          ref={defaultWarning}
+          tabIndex={-1}
+          severity={defaultRecoveryFailed ? "error" : "warning"}
+          action={
+            defaultRecoveryFailed ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={onRetryRefresh}
+                disabled={refreshing}
+                loading={refreshing}
+              >
+                Retry refresh
+              </Button>
+            ) : undefined
+          }
+        >
           {message}
         </Alert>
       );
@@ -556,7 +595,7 @@ export function VersionActions({
         <Alert
           ref={labelConflictNotice}
           tabIndex={-1}
-          severity="warning"
+          severity={labelRecoveryFailed ? "error" : "warning"}
           sx={{ alignItems: "center" }}
         >
           {labelConflictRefreshed ? (
@@ -582,6 +621,16 @@ export function VersionActions({
                     : "Check the refreshed information before choosing Save again."}
               </Typography>
             </Stack>
+          ) : labelRecoveryFailed ? (
+            <Stack spacing={0.5}>
+              <Typography component="span" sx={{ fontWeight: 600 }}>
+                The latest job details could not be refreshed.
+              </Typography>
+              <Typography component="span" variant="body2">
+                Your draft is preserved. Choose Retry refresh above before
+                trying again.
+              </Typography>
+            </Stack>
           ) : (
             "Refreshing the latest job details after a concurrent change…"
           )}
@@ -602,6 +651,7 @@ export function VersionActions({
           }
           action={alreadyDefault ? "Close" : "Make default"}
           pending={defaultPending}
+          confirmDisabled={defaultConfirmDisabled}
           onCancel={cancelDefault}
           onConfirm={() => void confirmDefault()}
         >
