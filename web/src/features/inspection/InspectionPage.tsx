@@ -362,13 +362,7 @@ function OverviewDetails({
     );
   }
   return (
-    <Box
-      ref={region}
-      tabIndex={-1}
-      role="region"
-      aria-label="Default version"
-      aria-busy={state.pending || undefined}
-    >
+    <Box ref={region} tabIndex={-1} role="region" aria-label="Default version">
       <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
         Default version
       </Typography>
@@ -413,13 +407,7 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
   const status = refreshing ? "Refreshing job…" : navigationStatus;
   const busy = refreshing || navigationStatus !== null;
   return (
-    <Box
-      ref={region}
-      tabIndex={-1}
-      role="region"
-      aria-label="Job inspection"
-      aria-busy={busy || undefined}
-    >
+    <Box ref={region} tabIndex={-1} role="region" aria-label="Job inspection">
       <Stack spacing={2.5}>
         <InspectionHeader target={target} q={q} active="overview" job={job} />
         {status && (
@@ -427,27 +415,29 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
             {status}
           </Typography>
         )}
-        {job.status === "failed" ? (
-          <JobFailureAlert
-            read={job}
-            target={target}
-            q={q}
-            retrying={refreshing}
-            onRetry={() => {
-              beginRetry();
-              void revalidator.revalidate();
-            }}
-          />
-        ) : data.reads.version ? (
-          <OverviewDetails
-            target={target}
-            q={q}
-            job={job.value}
-            version={data.reads.version}
-          />
-        ) : (
-          <Alert severity="error">Could not load default version.</Alert>
-        )}
+        <Box aria-busy={busy || undefined}>
+          {job.status === "failed" ? (
+            <JobFailureAlert
+              read={job}
+              target={target}
+              q={q}
+              retrying={refreshing}
+              onRetry={() => {
+                beginRetry();
+                void revalidator.revalidate();
+              }}
+            />
+          ) : data.reads.version ? (
+            <OverviewDetails
+              target={target}
+              q={q}
+              job={job.value}
+              version={data.reads.version}
+            />
+          ) : (
+            <Alert severity="error">Could not load default version.</Alert>
+          )}
+        </Box>
       </Stack>
     </Box>
   );
@@ -758,7 +748,6 @@ function VersionsDetails({
       tabIndex={-1}
       role="region"
       aria-label="Version history"
-      aria-busy={historyState.pending || undefined}
     >
       <HistoryContent
         read={historyState.read}
@@ -781,7 +770,6 @@ function VersionsDetails({
       tabIndex={-1}
       role="region"
       aria-label="Selected version"
-      aria-busy={versionState.pending || undefined}
     >
       <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
         Selected version v{selectedVersion}
@@ -866,13 +854,7 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   const status = refreshing ? "Refreshing job…" : navigationStatus;
   const busy = refreshing || navigationStatus !== null;
   return (
-    <Box
-      ref={region}
-      tabIndex={-1}
-      role="region"
-      aria-label="Job inspection"
-      aria-busy={busy || undefined}
-    >
+    <Box ref={region} tabIndex={-1} role="region" aria-label="Job inspection">
       <Stack spacing={2.5}>
         <InspectionHeader
           target={target}
@@ -886,28 +868,30 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
             {status}
           </Typography>
         )}
-        {job.status === "failed" ? (
-          <JobFailureAlert
-            read={job}
-            target={target}
-            q={q}
-            retrying={refreshing}
-            onRetry={() => {
-              beginRetry();
-              void revalidator.revalidate();
-            }}
-          />
-        ) : data.reads.versions && data.reads.version ? (
-          <VersionsDetails
-            target={target}
-            q={q}
-            selectedVersion={data.selection.version}
-            versions={data.reads.versions}
-            version={data.reads.version}
-          />
-        ) : (
-          <Alert severity="error">Could not load version details.</Alert>
-        )}
+        <Box aria-busy={busy || undefined}>
+          {job.status === "failed" ? (
+            <JobFailureAlert
+              read={job}
+              target={target}
+              q={q}
+              retrying={refreshing}
+              onRetry={() => {
+                beginRetry();
+                void revalidator.revalidate();
+              }}
+            />
+          ) : data.reads.versions && data.reads.version ? (
+            <VersionsDetails
+              target={target}
+              q={q}
+              selectedVersion={data.selection.version}
+              versions={data.reads.versions}
+              version={data.reads.version}
+            />
+          ) : (
+            <Alert severity="error">Could not load version details.</Alert>
+          )}
+        </Box>
       </Stack>
     </Box>
   );
@@ -928,7 +912,7 @@ export function InspectionPending() {
       ? route
       : null;
   return (
-    <Stack spacing={2.5} aria-busy="true">
+    <Stack spacing={2.5}>
       {target && (
         <Stack spacing={1.5}>
           <Typography variant="body2" color="text.secondary" component="p">

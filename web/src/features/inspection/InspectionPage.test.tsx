@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -481,6 +482,7 @@ it("offers the job overview when a selected version is missing", async () => {
 it("retries only the failed version history read and restores focus", async () => {
   const user = userEvent.setup();
   const counts = { job: 0, history: 0, version: 0 };
+  let releaseHistory!: (response: Response) => void;
   const send = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(String(input), "http://localhost");
     if (url.pathname === "/v1/jobs/catalog-api") {
@@ -494,7 +496,9 @@ it("retries only the failed version history read and restores focus", async () =
           { code: "internal_error", message: "History unavailable." },
           { status: 500 },
         );
-      return Response.json([summary(2, { is_default: true }), summary(1)]);
+      return new Promise<Response>((resolve) => {
+        releaseHistory = resolve;
+      });
     }
     if (url.pathname === "/v1/jobs/catalog-api/versions/2") {
       counts.version += 1;
@@ -518,6 +522,13 @@ it("retries only the failed version history read and restores focus", async () =
     ),
   ).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Retry history" }));
+  const loading = await screen.findByText("Loading version history…");
+  expect(loading.closest('[aria-busy="true"]')).toBeNull();
+  await act(async () => {
+    releaseHistory(
+      Response.json([summary(2, { is_default: true }), summary(1)]),
+    );
+  });
   const history = await screen.findByRole("link", { name: /v1/ });
   expect(history).toBeTruthy();
   await waitFor(() =>

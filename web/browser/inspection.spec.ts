@@ -529,6 +529,10 @@ test("@focused announces pending version navigation", async ({
     .click();
   await requestStarted;
   await expect(page.getByText("Loading version v1…")).toBeVisible();
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading version v1…"),
+  ).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(1);
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
