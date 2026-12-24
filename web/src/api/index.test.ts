@@ -8,14 +8,32 @@ import {
   listNamespaces,
   listVersions,
   registerJob,
+  REQUEST_TIMEOUT_MS,
   setDefault,
   setLabel,
   unregisterJob,
   validateVariables,
 } from "./index";
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+function stalledFetch() {
+  return vi.fn(
+    (_input: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(new Error("aborted"));
+          return;
+        }
+        signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+          once: true,
+        });
+      }),
+  );
+}
 
 it.each([
   [400, "invalid_jobspec", "rejected"],
@@ -383,14 +401,89 @@ it("lists populated namespaces from the namespaces endpoint", async () => {
 
 it("forwards cancellation signals on metadata reads", async () => {
   const controller = new AbortController();
-  const send = vi.fn(async () => Response.json([]));
+  let seenSignal: AbortSignal | undefined;
+  const send = vi.fn(
+    (_input: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        seenSignal = init?.signal ?? undefined;
+        init?.signal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        );
+      }),
+  );
   vi.stubGlobal("fetch", send);
-  await listJobs("dev", controller.signal);
+  const pending = listJobs("dev", controller.signal);
+  expect(seenSignal).toBeInstanceOf(AbortSignal);
+  expect(seenSignal?.aborted).toBe(false);
   expect(send).toHaveBeenCalledWith(
     "/v1/jobs?namespace=dev",
     expect.objectContaining({
       method: "GET",
-      signal: controller.signal,
+      signal: expect.any(AbortSignal),
     }),
   );
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({
+    status: 0,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+  expect(seenSignal?.aborted).toBe(true);
+});
+
+it.each([
+  [
+    "registration",
+    () => registerJob({ jobspec: "job" }),
+    "unknown",
+    "The change may have succeeded",
+  ],
+  [
+    "evaluation",
+    () => evaluateJob({ jobspec: "job" }),
+    "failed",
+    "The request timed out.",
+  ],
+] as const)(
+  "times out a stalled %s request without retrying",
+  async (_, start, outcome, message) => {
+    vi.useFakeTimers();
+    const send = stalledFetch();
+    vi.stubGlobal("fetch", send);
+    const pending = start();
+    const assertion = expect(pending).rejects.toMatchObject({
+      status: 0,
+      code: "request_timeout",
+      outcome,
+      message: expect.stringContaining(message),
+    });
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await assertion;
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("applies an explicit timeout to optional metadata reads", async () => {
+  vi.useFakeTimers();
+  const send = stalledFetch();
+  vi.stubGlobal("fetch", send);
+  const pending = getJob({ namespace: "dev", id: "catalog" }, undefined, 50);
+  const assertion = expect(pending).rejects.toMatchObject({
+    status: 0,
+    code: "request_timeout",
+    outcome: "failed",
+    message: "The request timed out.",
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  await assertion;
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("clears timeout timers after completed requests", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async () => Response.json([]));
+  await expect(listNamespaces()).resolves.toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
+  await expect(listJobs("dev")).resolves.toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
 });

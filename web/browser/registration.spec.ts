@@ -293,6 +293,54 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
   });
 });
 
+test("@focused reports an unconfirmed default when post-registration metadata fails", async ({
+  page,
+  loom,
+}) => {
+  let registered = false;
+  let metadataFailures = 0;
+  await page.route(/\/v1\/jobs\/catalog-api\?namespace=dev$/, async (route) => {
+    if (registered && metadataFailures === 0) {
+      metadataFailures += 1;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "internal_error",
+          message: "Metadata unavailable.",
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route("**/v1/jobs", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    registered = response.status() === 201;
+    await route.fulfill({ response });
+  });
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("catalog-api", "dev"));
+  await evaluateToReview(page);
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(
+      "Registered catalog-api v1 in namespace dev. No workloads were started. Could not confirm the current default; check version history.",
+    ),
+  ).toBeVisible();
+  expect(metadataFailures).toBe(1);
+});
+
 test("@focused recovers when a replacement upload is rejected during evaluation", async ({
   page,
   loom,

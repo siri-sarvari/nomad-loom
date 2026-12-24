@@ -57,6 +57,15 @@ it("explains evaluation failures without treating them as writes", () => {
     detail: "Your inputs are unchanged. Try again when ready.",
   });
   expect(
+    evaluationFailure(
+      error(0, "request_timeout", "The request timed out.", "failed"),
+    ),
+  ).toMatchObject({
+    category: "timeout",
+    message: "Evaluation timed out.",
+    detail: "Your inputs are unchanged. Try again when ready.",
+  });
+  expect(
     evaluationFailure(error(500, "internal_error", "Broken.", "failed")),
   ).toMatchObject({
     category: "other",
@@ -161,6 +170,7 @@ it("classifies committed, rejected and unknown registration outcomes", () => {
 it.each([
   error(500, "internal_error", "Server failed.", "unknown"),
   error(0, "invalid_response", "Lost response.", "unknown"),
+  error(0, "request_timeout", "The request timed out.", "unknown"),
   new Error("network failed"),
 ])("keeps uncertain registration outcomes unknown", (failure) => {
   expect(registrationFailure(failure)).toMatchObject({

@@ -66,12 +66,15 @@ export function evaluationFailure(error: unknown): Failure {
       detail: "Your inputs are unchanged. Try again later.",
     };
   }
-  if (error.code === "evaluation_timeout") {
+  if (error.code === "evaluation_timeout" || error.code === "request_timeout") {
     return {
       category: "timeout",
       status: error.status,
       code: error.code,
-      message: "Evaluation did not complete before the timeout.",
+      message:
+        error.code === "request_timeout"
+          ? "Evaluation timed out."
+          : "Evaluation did not complete before the timeout.",
       detail: "Your inputs are unchanged. Try again when ready.",
     };
   }

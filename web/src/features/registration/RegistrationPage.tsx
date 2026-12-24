@@ -70,6 +70,8 @@ import {
   type Failure,
 } from "./failures";
 
+const POST_REGISTRATION_METADATA_TIMEOUT_MS = 5_000;
+
 function messageOf(error: unknown) {
   return error instanceof Error && error.message
     ? error.message
@@ -1071,10 +1073,14 @@ export function RegistrationPage() {
       let defaultVersion: number | null = null;
       let defaultUnconfirmed = false;
       try {
-        const job = await getJob({
-          namespace: result.namespace,
-          id: result.job_id,
-        });
+        const job = await getJob(
+          {
+            namespace: result.namespace,
+            id: result.job_id,
+          },
+          undefined,
+          POST_REGISTRATION_METADATA_TIMEOUT_MS,
+        );
         defaultVersion = job.default_version;
       } catch {
         defaultUnconfirmed = true;
