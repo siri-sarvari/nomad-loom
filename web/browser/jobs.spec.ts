@@ -579,6 +579,56 @@ test("@focused shows the pending Jobs shell while the next namespace loads", asy
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
 });
 
+test("@focused shows pending job overview feedback while metadata loads", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  const table = page.getByRole("table", {
+    name: "Jobs in namespace dev",
+  });
+  await expect(table).toBeVisible();
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route(/\/v1\/jobs\/catalog-api\?namespace=dev$/, async (route) => {
+    started();
+    await gate;
+    await route.continue();
+  });
+  await table.getByRole("link", { name: "catalog-api" }).click();
+  await requestStarted;
+  await expect(page.getByText("Loading job overview…")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Jobs results" }),
+  ).toHaveAttribute("aria-busy", "true");
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading job overview…"),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+  await expect(table).toBeVisible();
+
+  release();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  await expect(page.getByText("Loading job overview…")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Default version" }).getByText("v1"),
+  ).toBeVisible();
+});
+
 test("@focused retries only the failed namespace read", async ({
   page,
   loom,

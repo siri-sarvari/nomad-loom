@@ -16,7 +16,6 @@ import {
   Link as RouterLink,
   useLoaderData,
   useLocation,
-  useNavigation,
   useRevalidator,
 } from "react-router";
 import { RegistryError } from "../../api";
@@ -27,6 +26,7 @@ import type {
   VersionLoaderData,
   VersionSummary,
 } from "../../loaders";
+import { usePendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readVersionResource, readVersionsResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
@@ -369,29 +369,6 @@ function OverviewDetails({
       {content}
     </Box>
   );
-}
-
-function pendingNavigationStatus(
-  location: Pick<Location, "pathname" | "search"> | null | undefined,
-  state: string,
-) {
-  if (state !== "loading" || !location) return null;
-  const route = readRoute(location);
-  switch (route?.page) {
-    case "version":
-      return `Loading version v${route.version}…`;
-    case "overview":
-      return "Loading job overview…";
-    case "jobs":
-      return "Loading jobs…";
-    default:
-      return null;
-  }
-}
-
-function usePendingNavigationStatus() {
-  const navigation = useNavigation();
-  return pendingNavigationStatus(navigation.location, navigation.state);
 }
 
 function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {

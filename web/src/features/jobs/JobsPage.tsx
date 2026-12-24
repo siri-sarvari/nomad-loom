@@ -26,6 +26,7 @@ import {
   useRevalidator,
 } from "react-router";
 import type { JobSummary, JobsLoaderData } from "../../loaders";
+import { pendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
@@ -45,6 +46,7 @@ type Props = {
   jobsPending: boolean;
   onRetryJobs: () => void;
   refreshing: boolean;
+  navigationStatus: string | null;
   onNamespaceChange: (namespace: string) => void;
   onSearchChange: (q: string) => void;
 };
@@ -67,6 +69,7 @@ function JobsList({
   pending,
   onRetry,
   refreshing,
+  navigating,
 }: {
   namespace: string;
   q: string;
@@ -76,6 +79,7 @@ function JobsList({
   pending: boolean;
   onRetry: () => void;
   refreshing: boolean;
+  navigating: boolean;
 }) {
   const loading = pending && read.status === "failed";
   const region = useRef<HTMLDivElement>(null);
@@ -214,7 +218,7 @@ function JobsList({
       tabIndex={-1}
       role="region"
       aria-label="Jobs results"
-      aria-busy={refreshing || loading || undefined}
+      aria-busy={refreshing || loading || navigating || undefined}
     >
       {!loading && read.status === "ready" && (
         <Box
@@ -250,6 +254,7 @@ export function JobsPage({
   jobsPending,
   onRetryJobs,
   refreshing,
+  navigationStatus,
   onNamespaceChange,
   onSearchChange,
 }: Props) {
@@ -340,11 +345,11 @@ export function JobsPage({
           }}
         />
       </Stack>
-      {refreshing && (
+      {refreshing || navigationStatus ? (
         <Typography role="status" variant="body2" color="text.secondary">
-          Refreshing jobs…
+          {refreshing ? "Refreshing jobs…" : navigationStatus}
         </Typography>
-      )}
+      ) : null}
       {discovery.status === "failed" && !discoveryLoading && (
         <Alert
           severity="warning"
@@ -375,6 +380,7 @@ export function JobsPage({
         pending={jobsPending}
         onRetry={onRetryJobs}
         refreshing={refreshing}
+        navigating={navigationStatus !== null}
       />
     </Stack>
   );
@@ -460,6 +466,10 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
     navigation.state === "loading" &&
     pendingRoute?.page === "jobs" &&
     pendingRoute.namespace !== namespace;
+  const navigationStatus = pendingNavigationStatus(
+    navigation.location,
+    navigation.state,
+  );
   const refreshing = revalidator.state === "loading";
 
   if (switchingNamespace) return <JobsPending />;
@@ -475,6 +485,7 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
       jobsPending={jobs.pending}
       onRetryJobs={jobs.retry}
       refreshing={refreshing}
+      navigationStatus={navigationStatus}
       onNamespaceChange={selectNamespace}
       onSearchChange={changeSearch}
     />
