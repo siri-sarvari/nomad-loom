@@ -18,6 +18,10 @@ import {
   Box,
   Button,
   Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   FormControlLabel,
   Link,
   MenuItem,
@@ -494,6 +498,12 @@ export function RegistrationPage() {
   const variablesHelpId = useId();
   const [variablesOpen, setVariablesOpen] = useState(false);
   const [resubmitOpen, setResubmitOpen] = useState(false);
+  const [completedNavigation, setCompletedNavigation] = useState<{
+    url: string;
+    notice: RegistrationNotice;
+  } | null>(null);
+  const inProgressTitle = useId();
+  const inProgressDescription = useId();
 
   const fileInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
@@ -521,9 +531,10 @@ export function RegistrationPage() {
   const conflictSequence = useRef(0);
   const conflictController = useRef<AbortController | null>(null);
   const submissionInFlight = useRef(false);
-  const submissionController = useRef<AbortController | null>(null);
+  const submissionPendingRef = useRef(false);
   const allowLeave = useRef(false);
   const dirtyRef = useRef(false);
+  const mounted = useRef(true);
 
   const dirty = isDraftDirty(draft);
 
@@ -572,13 +583,14 @@ export function RegistrationPage() {
   );
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    return (
-      !allowLeave.current &&
-      dirtyRef.current &&
-      (currentLocation.pathname !== nextLocation.pathname ||
-        currentLocation.search !== nextLocation.search)
-    );
+    const locationChanged =
+      currentLocation.pathname !== nextLocation.pathname ||
+      currentLocation.search !== nextLocation.search;
+    if (!locationChanged) return false;
+    if (submissionPendingRef.current) return true;
+    return !allowLeave.current && dirtyRef.current;
   });
+  const blockerRef = useRef(blocker);
 
   function cancelEvaluation() {
     evaluationSequence.current += 1;
@@ -596,7 +608,6 @@ export function RegistrationPage() {
     rowControllers.current.clear();
     prerequisiteController.current?.abort();
     conflictController.current?.abort();
-    submissionController.current?.abort();
   }
 
   useEffect(() => {
@@ -604,8 +615,18 @@ export function RegistrationPage() {
   }, [dirty]);
 
   useEffect(() => {
+    blockerRef.current = blocker;
+  }, [blocker]);
+
+  useEffect(() => {
+    submissionPendingRef.current = submitting;
+  }, [submitting]);
+
+  useEffect(() => {
     const rows = rowControllers.current;
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       evaluationSequence.current += 1;
       evaluationController.current?.abort();
       jobController.current?.abort();
@@ -614,9 +635,16 @@ export function RegistrationPage() {
       rows.clear();
       prerequisiteController.current?.abort();
       conflictController.current?.abort();
-      submissionController.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (!completedNavigation || blocker.state !== "unblocked") return;
+    dispatch({ type: "discardDraft" });
+    navigate(completedNavigation.url, {
+      state: { registrationNotice: completedNavigation.notice },
+    });
+  }, [completedNavigation, blocker.state, navigate]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -833,6 +861,11 @@ export function RegistrationPage() {
     if (file) void chooseFile(file);
   }
 
+  function removeUpload() {
+    cancelEvaluation();
+    dispatch({ type: "uploadRemoved" });
+  }
+
   function loadDependencyVersions(
     rowId: number,
     jobId: string,
@@ -1011,13 +1044,11 @@ export function RegistrationPage() {
     if (!payload) return;
     const capturedReview = review;
     submissionInFlight.current = true;
-    const controller = new AbortController();
-    submissionController.current = controller;
+    submissionPendingRef.current = true;
     dispatch({ type: "submissionStarted" });
     try {
       const result = await registerJob(payload);
-      submissionInFlight.current = false;
-      submissionController.current = null;
+      if (!mounted.current) return;
       let defaultVersion: number | null = null;
       let defaultUnconfirmed = false;
       try {
@@ -1029,8 +1060,15 @@ export function RegistrationPage() {
       } catch {
         defaultUnconfirmed = true;
       }
+      if (!mounted.current) return;
+      submissionInFlight.current = false;
+      submissionPendingRef.current = false;
       allowLeave.current = true;
-      dispatch({ type: "discardDraft" });
+      const url = versionUrl({
+        namespace: result.namespace,
+        id: result.job_id,
+        version: result.version,
+      });
       const notice: RegistrationNotice = {
         jobId: result.job_id,
         namespace: result.namespace,
@@ -1038,17 +1076,20 @@ export function RegistrationPage() {
         defaultVersion,
         defaultUnconfirmed,
       };
-      navigate(
-        versionUrl({
-          namespace: result.namespace,
-          id: result.job_id,
-          version: result.version,
-        }),
-        { state: { registrationNotice: notice } },
-      );
+      if (blockerRef.current.state === "blocked") {
+        setCompletedNavigation({ url, notice });
+        blockerRef.current.reset?.();
+        return;
+      }
+      dispatch({ type: "discardDraft" });
+      navigate(url, { state: { registrationNotice: notice } });
     } catch (error) {
       submissionInFlight.current = false;
-      submissionController.current = null;
+      submissionPendingRef.current = false;
+      if (!mounted.current) return;
+      if (blockerRef.current.state === "blocked") {
+        blockerRef.current.reset?.();
+      }
       const failure = registrationFailure(error);
       if (failure.category === "index_conflict") {
         void refreshAfterConflict();
@@ -1201,6 +1242,7 @@ export function RegistrationPage() {
             <input
               ref={fileInput}
               type="file"
+              tabIndex={-1}
               aria-label="Upload jobspec file"
               onChange={handleFileInputChange}
               style={{
@@ -1258,7 +1300,7 @@ export function RegistrationPage() {
                         type="button"
                         variant="outlined"
                         size="small"
-                        onClick={() => dispatch({ type: "uploadRemoved" })}
+                        onClick={removeUpload}
                       >
                         Remove
                       </Button>
@@ -1819,8 +1861,29 @@ export function RegistrationPage() {
         )
       )}
 
+      <Dialog
+        open={blocker.state === "blocked" && Boolean(submitting)}
+        aria-labelledby={inProgressTitle}
+        aria-describedby={inProgressDescription}
+        onClose={() => blocker.reset?.()}
+        fullWidth
+        maxWidth="sm"
+        slotProps={{ paper: { sx: { m: 2, width: "calc(100% - 32px)" } } }}
+      >
+        <DialogTitle id={inProgressTitle}>Registration in progress</DialogTitle>
+        <DialogContent id={inProgressDescription}>
+          Wait for the registration response before leaving. The request may
+          still register a version even if you leave, and this page is where you
+          will see whether it succeeded.
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => blocker.reset?.()}>
+            Stay here
+          </Button>
+        </DialogActions>
+      </Dialog>
       <ConfirmDialog
-        open={blocker.state === "blocked"}
+        open={blocker.state === "blocked" && !submitting}
         title="Discard registration draft?"
         action="Discard draft"
         onCancel={() => blocker.reset?.()}

@@ -233,17 +233,12 @@ export function localVariablesFailure(
     code: "invalid_variables",
     message,
     detail: "Correct the JSON variables and evaluate again.",
-    ...(location?.line === undefined
-      ? {}
-      : {
-          diagnostic: {
-            input: "variables",
-            line: location.line,
-            ...(location.column === undefined
-              ? {}
-              : { column: location.column }),
-          },
-        }),
+    diagnostic: {
+      input: "variables",
+      ...(location?.line !== undefined && location.column !== undefined
+        ? { line: location.line, column: location.column }
+        : {}),
+    },
   };
 }
 

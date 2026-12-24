@@ -15,6 +15,8 @@ export function AutoDismissNotice({
   const remaining = useRef(timeout);
   const started = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hovered = useRef(false);
+  const focused = useRef(false);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export function AutoDismissNotice({
     };
   }, []);
 
-  function pause() {
+  function pauseTimer() {
     if (timer.current === null) return;
     clearTimeout(timer.current);
     timer.current = null;
@@ -48,7 +50,7 @@ export function AutoDismissNotice({
     started.current = null;
   }
 
-  function resume() {
+  function resumeTimer() {
     if (timer.current !== null) return;
     started.current = Date.now();
     timer.current = setTimeout(() => {
@@ -57,22 +59,37 @@ export function AutoDismissNotice({
     }, remaining.current);
   }
 
+  function syncTimer() {
+    if (hovered.current || focused.current) pauseTimer();
+    else resumeTimer();
+  }
+
   return (
     <Alert
       severity="success"
       role="status"
       variant="outlined"
       onClose={onClose}
-      onMouseEnter={pause}
-      onMouseLeave={resume}
-      onFocusCapture={pause}
+      onMouseEnter={() => {
+        hovered.current = true;
+        syncTimer();
+      }}
+      onMouseLeave={() => {
+        hovered.current = false;
+        syncTimer();
+      }}
+      onFocusCapture={() => {
+        focused.current = true;
+        syncTimer();
+      }}
       onBlurCapture={(event) => {
         if (
           event.relatedTarget instanceof Node &&
           event.currentTarget.contains(event.relatedTarget)
         )
           return;
-        resume();
+        focused.current = false;
+        syncTimer();
       }}
       sx={{ alignItems: "center", mb: 2.5 }}
     >

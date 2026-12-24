@@ -12,7 +12,6 @@ import { Compartment, EditorState } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
-  highlightSpecialChars,
   keymap,
   lineNumbers,
 } from "@codemirror/view";
@@ -196,7 +195,6 @@ export function CodeEditor({
         lineNumbers(),
         history(),
         drawSelection(),
-        highlightSpecialChars(),
         bracketMatching(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         syntaxHighlighting(highlight),

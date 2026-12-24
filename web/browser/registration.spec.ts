@@ -172,6 +172,10 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
     mimeType: "text/plain",
     buffer: Buffer.from(jobspecWithCrlf, "utf8"),
   });
+  await expect(page.getByLabel("Upload jobspec file")).toHaveAttribute(
+    "tabindex",
+    "-1",
+  );
   await expect(page.getByText("catalog-api.hcl")).toBeVisible();
   const preview = page.getByRole("textbox", {
     name: "Uploaded jobspec preview",
@@ -220,12 +224,19 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
   await expect(
     page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
   ).toBeFocused();
-  await expect(
-    page.getByText(
+  const successNotice = page.getByRole("status").filter({
+    hasText:
       "Registered catalog-api v1 in namespace dev. No workloads were started. Default version is v1.",
-    ),
-  ).toBeVisible();
+  });
+  await expect(successNotice).toBeVisible();
   await expectNoAxeViolations(page);
+  await successNotice.getByRole("button", { name: /close/i }).click();
+  await expect(successNotice).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(successNotice).toHaveCount(0);
 
   const sourceResponse = await request.get(
     loom.origin + "/v1/jobs/catalog-api/versions/1/source?namespace=dev",
@@ -471,11 +482,27 @@ test("@focused registers a dependent subsequent version with exact pins", async 
   await expect(
     page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
   ).toBeFocused();
-  await expect(
-    page.getByText(
+  const successNotice = page.getByRole("status").filter({
+    hasText:
       "Registered catalog-api v2 in namespace dev. No workloads were started. Default version is v1.",
-    ),
-  ).toBeVisible();
+  });
+  await expect(successNotice).toBeVisible();
+  await page
+    .getByRole("region", { name: "Version history" })
+    .getByRole("link", { name: /v1/ })
+    .click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(successNotice).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
+  await expect(successNotice).toHaveCount(0);
   await expectNoAxeViolations(page);
 
   const job = await jobMetadata(request, loom.origin, "dev", "catalog-api");
@@ -685,6 +712,245 @@ test("@focused explains invalid inputs and preserves both drafts", async ({
   await fillCode(page, hcl, normalJobspec("catalog-api", "dev"));
   await evaluateToReview(page);
   await expect(page.getByRole("heading", { name: "New job" })).toBeVisible();
+});
+
+test("@focused expands Variables for a local non-object error", async ({
+  page,
+  loom,
+}) => {
+  let evaluateRequests = 0;
+  page.on("request", (sent) => {
+    if (new URL(sent.url()).pathname === "/v1/jobs/evaluate")
+      evaluateRequests += 1;
+  });
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("catalog-api", "dev"));
+  const variables = await openVariables(page);
+  await fillCode(page, variables, "[]");
+  const toggle = page.getByRole("button", {
+    name: /Variables \(optional JSON object\)/,
+  });
+  await toggle.click();
+  await expect(
+    page.getByRole("textbox", { name: "Variables JSON" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  const summary = page.getByRole("alert").first();
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText("Variables must be a JSON object.");
+  await expect(summary).toContainText("The error is in Variables.");
+  const reopened = page.getByRole("textbox", { name: "Variables JSON" });
+  await expect(reopened).toBeVisible();
+  await expect(reopened).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page.getByText("Variables must be a JSON object.").last(),
+  ).toBeVisible();
+  expect(evaluateRequests).toBe(0);
+});
+
+test("@focused recovers from target mismatch and invalid dependency declarations", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  let attempts = 0;
+  await page.route("**/v1/jobs", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    attempts += 1;
+    if (attempts === 1) {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "target_mismatch",
+          message:
+            "The evaluated target changed. Evaluate the inputs again before registering.",
+        }),
+      });
+      return;
+    }
+    if (attempts === 2) {
+      await route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "invalid_dependencies",
+          message: "Check for duplicate pins and dependency cycles.",
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("catalog-api", "dev"));
+  await evaluateToReview(page);
+  await page.getByLabel("Version label").fill("keep");
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(
+    page.getByRole("region", { name: "Job definition" }),
+  ).toBeVisible();
+  const mismatch = page.getByRole("alert").first();
+  await expect(mismatch).toBeFocused();
+  await expect(mismatch).toContainText("The evaluated target changed.");
+  expect(attempts).toBe(1);
+  expect(
+    await editorLines(page.getByRole("textbox", { name: "HCL jobspec" })),
+  ).toEqual(expectedLines(normalJobspec("catalog-api", "dev")));
+
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Version label")).toHaveValue("keep");
+  await expect(
+    (await dependencyRow(page, 1)).getByText("v1 (Default)"),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  const dependencyAlert = page.getByRole("alert").filter({
+    hasText: /Check for duplicate pins and dependency cycles/,
+  });
+  await expect(dependencyAlert).toBeVisible();
+  await expect(dependencyAlert).toBeFocused();
+  await expect(dependencyAlert).toContainText(
+    "Review the selected prerequisites and try again.",
+  );
+  await expect(dependencyAlert.getByRole("link")).toHaveCount(0);
+  await expect(
+    (await dependencyRow(page, 1)).getByText("v1 (Default)"),
+  ).toBeVisible();
+  expect(attempts).toBe(2);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  expect(attempts).toBe(3);
+  const detailResponse = await request.get(
+    loom.origin + "/v1/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  expect(await detailResponse.json()).toMatchObject({
+    label: "keep",
+    dependencies: [{ job_id: "postgres", version: 1 }],
+  });
+});
+
+test("@focused prevents duplicate pending requests and does not abandon a pending registration", async ({
+  page,
+  loom,
+  request,
+}) => {
+  let evaluateAttempts = 0;
+  let startEvaluate!: () => void;
+  const evaluateStarted = new Promise<void>((resolve) => {
+    startEvaluate = resolve;
+  });
+  let releaseEvaluate!: () => void;
+  const evaluateGate = new Promise<void>((resolve) => {
+    releaseEvaluate = resolve;
+  });
+  await page.route("**/v1/jobs/evaluate", async (route) => {
+    evaluateAttempts += 1;
+    startEvaluate();
+    await evaluateGate;
+    await route.continue();
+  });
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("catalog-api", "dev"));
+  const definitionForm = page
+    .getByRole("region", { name: "Job definition" })
+    .locator("form");
+  await definitionForm.evaluate((element) => {
+    const form = element as HTMLFormElement;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await evaluateStarted;
+  expect(evaluateAttempts).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Evaluate and continue" }),
+  ).toBeDisabled();
+  releaseEvaluate();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toBeVisible();
+  expect(evaluateAttempts).toBe(1);
+
+  let registerAttempts = 0;
+  let startRegister!: () => void;
+  const registerStarted = new Promise<void>((resolve) => {
+    startRegister = resolve;
+  });
+  let releaseRegister!: () => void;
+  const registerGate = new Promise<void>((resolve) => {
+    releaseRegister = resolve;
+  });
+  await page.route("**/v1/jobs", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    registerAttempts += 1;
+    startRegister();
+    await registerGate;
+    await route.continue();
+  });
+  const reviewForm = page
+    .getByRole("region", { name: "Review and register" })
+    .locator("form");
+  await reviewForm.evaluate((element) => {
+    const form = element as HTMLFormElement;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await registerStarted;
+  expect(registerAttempts).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeDisabled();
+
+  await page.getByRole("link", { name: "Jobs" }).click();
+  const progress = page.getByRole("dialog", {
+    name: "Registration in progress",
+  });
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText(
+    "Wait for the registration response before leaving.",
+  );
+  await expect(
+    page.getByRole("dialog", { name: "Discard registration draft?" }),
+  ).toHaveCount(0);
+  await progress.getByRole("button", { name: "Stay here" }).click();
+  await expect(progress).toHaveCount(0);
+  await expect(page).toHaveURL(loom.origin + "/ui/register");
+
+  await page.getByRole("link", { name: "Jobs" }).click();
+  await expect(progress).toBeVisible();
+  releaseRegister();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(/Registered catalog-api v1 in namespace dev/),
+  ).toBeVisible();
+  await expect(progress).toHaveCount(0);
+  expect(registerAttempts).toBe(1);
+  const job = await jobMetadata(request, loom.origin, "dev", "catalog-api");
+  expect(job).toMatchObject({ default_version: 1, version_count: 1 });
 });
 
 test("@focused explains capacity, timeout, request-size and uncertain outcomes without retrying automatically", async ({

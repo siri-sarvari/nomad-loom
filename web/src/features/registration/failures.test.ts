@@ -186,4 +186,10 @@ it("keeps local input failures safe and structured", () => {
     code: "invalid_variables",
     diagnostic: { input: "variables", line: 2, column: 5 },
   });
+  expect(
+    localVariablesFailure("Variables must be a JSON object."),
+  ).toMatchObject({
+    code: "invalid_variables",
+    diagnostic: { input: "variables" },
+  });
 });

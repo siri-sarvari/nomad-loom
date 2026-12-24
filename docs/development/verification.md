@@ -393,8 +393,9 @@ navigation and pending feedback.
 [Registration browser tests](../../web/browser/registration.spec.ts) verify
 uploaded and pasted jobspecs, exact variable values, standalone and dependent
 registrations, subsequent versions, prerequisite conflicts and missing pins,
-concurrent edits, validation, capacity, timeout, request-size and uncertain
-outcomes, discard warnings and narrow registration layouts.
+concurrent edits, validation, pending duplicate prevention, capacity, timeout,
+request-size and uncertain outcomes, discard warnings and narrow registration
+layouts.
 
 The repository-pinned Playwright projects run full Chromium coverage,
 including axe-core checks, and focused `@focused` checks in Firefox and

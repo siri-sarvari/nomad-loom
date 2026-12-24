@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -782,19 +782,23 @@ function VersionsDetails({
   );
 }
 
-const announcedNoticeKeys = new Set<string>();
-
 function RegistrationSuccessNotice() {
   const location = useLocation();
-  const notice = readRegistrationNotice(location.state);
-  const [open, setOpen] = useState(() => {
-    if (!notice || announcedNoticeKeys.has(location.key)) return false;
-    announcedNoticeKeys.add(location.key);
-    return true;
-  });
-  if (!notice || !open) return null;
+  const [notice, setNotice] = useState(() =>
+    readRegistrationNotice(location.state),
+  );
+  useEffect(() => {
+    if (!notice) return;
+    const state = window.history.state;
+    if (state && typeof state === "object" && "usr" in state) {
+      // Clear the one-shot location state so reloads and history do not
+      // announce the same registration again.
+      window.history.replaceState({ ...state, usr: null }, "");
+    }
+  }, [notice]);
+  if (!notice) return null;
   return (
-    <AutoDismissNotice onClose={() => setOpen(false)}>
+    <AutoDismissNotice onClose={() => setNotice(null)}>
       {formatRegistrationNotice(notice)}
     </AutoDismissNotice>
   );
@@ -815,7 +819,9 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   return (
     <Box ref={region} tabIndex={-1} role="region" aria-label="Job inspection">
       <Stack spacing={2.5}>
-        <RegistrationSuccessNotice />
+        <RegistrationSuccessNotice
+          key={`${data.selection.namespace}\u0000${data.selection.id}\u0000${data.selection.version}`}
+        />
         <InspectionHeader
           target={target}
           q={q}
