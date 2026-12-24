@@ -318,7 +318,7 @@ test("@focused keeps metadata usable after a source failure and downloads {} for
   await expectNoAxeViolations(page);
 });
 
-test("@focused serves escaped job identities with read-only viewers and safe download filenames", async ({
+test("@focused serves escaped job identities with read-only viewers and distinct escaped filenames", async ({
   page,
   loom,
   request,
@@ -353,16 +353,51 @@ test("@focused serves escaped job identities with read-only viewers and safe dow
   });
   await expect(jobspecViewer).toHaveAttribute("contenteditable", "false");
   const jobspecDownload = await downloadBytes(page, "Download jobspec");
-  expect(jobspecDownload.filename).toMatch(/^production_a[^/\\?#]+_v1\.nomad$/);
-  expect(jobspecDownload.filename).not.toContain(" ");
+  expect(jobspecDownload.filename).toBe(
+    "production_a~2Fb~252F~E9~9B~AA~3F~23_v1.nomad",
+  );
   expect(jobspecDownload.bytes.equals(Buffer.from(jobspec, "utf8"))).toBe(true);
-  const stem = jobspecDownload.filename.slice(0, -".nomad".length);
 
   await sourceRegion.getByRole("tab", { name: "Variables" }).click();
   await expect(
     sourceRegion.getByRole("textbox", { name: "Variable values JSON" }),
   ).toHaveAttribute("contenteditable", "false");
   const variablesDownload = await downloadBytes(page, "Download {}");
-  expect(variablesDownload.filename).toBe(stem + ".variables.json");
+  expect(variablesDownload.filename).toBe(
+    "production_a~2Fb~252F~E9~9B~AA~3F~23_v1.variables.json",
+  );
   expect(variablesDownload.bytes.toString("utf8")).toBe("{}");
+
+  for (const [collisionId, filename] of [
+    ["a/b", "production_a~2Fb_v1.nomad"],
+    ["a_2Fb", "production_a_2Fb_v1.nomad"],
+    ["a%2Fb", "production_a~252Fb_v1.nomad"],
+    ["a_252Fb", "production_a_252Fb_v1.nomad"],
+    ["a~2Fb", "production_a~7E2Fb_v1.nomad"],
+  ]) {
+    const collisionJobspec = `job "${collisionId}" {\r\n  namespace = "production"\r\n  task "app" { driver = "docker" }\r\n}\r\n`;
+    const collision = await request.post(loom.origin + "/v1/jobs", {
+      data: { jobspec: collisionJobspec },
+    });
+    expect(collision.status()).toBe(201);
+    await page.goto(
+      loom.origin +
+        "/ui/jobs/" +
+        encodeURIComponent(collisionId) +
+        "/versions/1?namespace=production",
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: `${collisionId} v1` }),
+    ).toBeFocused();
+    const collisionSection = page.getByRole("region", {
+      name: "Source",
+      exact: true,
+    });
+    await collisionSection.getByRole("button", { name: "View source" }).click();
+    const download = await downloadBytes(page, "Download jobspec");
+    expect(download.filename).toBe(filename);
+    expect(download.bytes.equals(Buffer.from(collisionJobspec, "utf8"))).toBe(
+      true,
+    );
+  }
 });

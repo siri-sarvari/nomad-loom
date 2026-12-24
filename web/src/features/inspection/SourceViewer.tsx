@@ -21,11 +21,26 @@ type SourceState =
   | { status: "ready"; source: SourceData }
   | { status: "failed"; message: string };
 
-function filenamePart(value: string) {
-  return encodeURIComponent(value).replace(
-    /[!'()*]/g,
-    (character) => "%" + character.charCodeAt(0).toString(16).toUpperCase(),
+function safeFilenameByte(byte: number) {
+  return (
+    (byte >= 0x30 && byte <= 0x39) ||
+    (byte >= 0x41 && byte <= 0x5a) ||
+    (byte >= 0x61 && byte <= 0x7a) ||
+    byte === 0x2d ||
+    byte === 0x2e ||
+    byte === 0x5f
   );
+}
+
+// Tilde escapes survive browser download filename sanitization, unlike `%`.
+function filenamePart(value: string) {
+  let encoded = "";
+  for (const byte of new TextEncoder().encode(value)) {
+    encoded += safeFilenameByte(byte)
+      ? String.fromCharCode(byte)
+      : "~" + byte.toString(16).toUpperCase().padStart(2, "0");
+  }
+  return encoded;
 }
 
 export function sourceFilename(
