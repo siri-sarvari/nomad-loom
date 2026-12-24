@@ -11,8 +11,10 @@ import {
   versionLoader,
 } from "./loaders";
 import { ReadSuperseded } from "./reads";
+import { invalidateDependentsResources } from "./resources";
 
 afterEach(() => {
+  invalidateDependentsResources();
   vi.unstubAllGlobals();
 });
 

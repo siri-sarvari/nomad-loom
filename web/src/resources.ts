@@ -13,33 +13,23 @@ type Exact = Target & { version: number };
 type Dependents = Awaited<ReturnType<typeof listDependents>>;
 
 type DependentsSnapshot = {
-  entries: Map<string, Read<Dependents>>;
-  generation: number;
+  fetchKey: object;
+  key: string;
+  read: Read<Dependents>;
 };
 
-const dependentsSnapshots = new WeakMap<object, DependentsSnapshot>();
+let activeDependentsSnapshot: DependentsSnapshot | null = null;
+let dependentsGeneration = 0;
 
 function activeFetch() {
-  // Scope snapshots to the active transport implementation so isolated test
-  // transports never share registry data.
+  // Isolate snapshots to the active transport implementation.
   const candidate: unknown = Reflect.get(globalThis, "fetch");
   return typeof candidate === "function" ? candidate : null;
 }
 
-function dependentsCache() {
-  const fetchKey = activeFetch();
-  if (!fetchKey) return null;
-  let snapshot = dependentsSnapshots.get(fetchKey);
-  if (!snapshot) {
-    snapshot = { entries: new Map(), generation: 0 };
-    dependentsSnapshots.set(fetchKey, snapshot);
-  }
-  return snapshot;
-}
-
 export function invalidateDependentsResources() {
-  const fetchKey = activeFetch();
-  if (fetchKey) dependentsSnapshots.delete(fetchKey);
+  activeDependentsSnapshot = null;
+  dependentsGeneration += 1;
 }
 
 export function readNamespacesResource(signal?: AbortSignal) {
@@ -91,27 +81,36 @@ export function readDependentsResource(
   { fresh = false }: { fresh?: boolean } = {},
 ) {
   const key = resourceKey("dependents", namespace, id);
-  const snapshot = dependentsCache();
-  if (fresh && snapshot) {
-    snapshot.entries.delete(key);
-    snapshot.generation += 1;
-  } else if (!signal?.aborted) {
-    const cached = snapshot?.entries.get(key);
-    if (cached) return Promise.resolve(cached);
+  const fetchKey = activeFetch();
+  const reusable =
+    !fresh &&
+    !signal?.aborted &&
+    fetchKey !== null &&
+    activeDependentsSnapshot?.fetchKey === fetchKey &&
+    activeDependentsSnapshot.key === key;
+  if (reusable && activeDependentsSnapshot)
+    return Promise.resolve(activeDependentsSnapshot.read);
+  if (
+    activeDependentsSnapshot &&
+    (fresh ||
+      activeDependentsSnapshot.fetchKey !== fetchKey ||
+      activeDependentsSnapshot.key !== key)
+  ) {
+    activeDependentsSnapshot = null;
+    dependentsGeneration += 1;
   }
-  const generation = snapshot?.generation;
+  const requestGeneration = dependentsGeneration;
   return readResource(key, signal, (nextSignal) =>
     listDependents({ namespace, id }, nextSignal),
   ).then((read) => {
-    const current = dependentsCache();
     if (
       read.status === "ready" &&
       !signal?.aborted &&
-      current &&
-      current === snapshot &&
-      current.generation === generation
+      fetchKey &&
+      activeFetch() === fetchKey &&
+      dependentsGeneration === requestGeneration
     )
-      current.entries.set(key, read);
+      activeDependentsSnapshot = { fetchKey, key, read };
     return read;
   });
 }

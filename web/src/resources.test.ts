@@ -6,6 +6,7 @@ import {
 } from "./resources";
 
 afterEach(() => {
+  invalidateDependentsResources();
   vi.unstubAllGlobals();
 });
 

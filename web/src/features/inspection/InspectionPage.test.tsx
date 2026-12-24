@@ -762,6 +762,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
       "/v1/jobs/a%2Fversions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
+      "/v1/jobs/a%2Fversions/dependents?namespace=dev",
     ]),
   );
 

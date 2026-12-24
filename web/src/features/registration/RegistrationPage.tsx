@@ -1114,6 +1114,7 @@ export function RegistrationPage() {
       dispatch({ type: "discardDraft" });
       navigate(url, { state: { registrationNotice: notice } });
     } catch (error) {
+      invalidateDependentsResources();
       submissionInFlight.current = false;
       submissionPendingRef.current = false;
       if (!mounted.current) return;
