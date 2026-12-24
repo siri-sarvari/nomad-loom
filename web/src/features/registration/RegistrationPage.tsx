@@ -952,6 +952,9 @@ export function RegistrationPage() {
 
   async function refreshPrerequisites() {
     if (!review) return;
+    for (const controller of rowControllers.current.values())
+      controller.abort();
+    rowControllers.current.clear();
     const target = review.target;
     const selectedJobs = [
       ...new Set(review.dependencies.map((row) => row.jobId).filter(Boolean)),

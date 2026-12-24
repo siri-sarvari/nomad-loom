@@ -888,6 +888,88 @@ test("@focused refreshes and exposes a missing prerequisite until it is removed"
   expect(await detailResponse.json()).toMatchObject({ dependencies: [] });
 });
 
+test("@focused ignores stale prerequisite versions after a refresh", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  let startVersionResponse!: () => void;
+  const versionResponseStarted = new Promise<void>((resolve) => {
+    startVersionResponse = resolve;
+  });
+  let releaseVersionResponse!: () => void;
+  const versionResponseGate = new Promise<void>((resolve) => {
+    releaseVersionResponse = resolve;
+  });
+  let versionRequests = 0;
+  await page.route(
+    /\/v1\/jobs\/postgres\/versions\?namespace=dev$/,
+    async (route) => {
+      versionRequests += 1;
+      if (versionRequests === 1) {
+        const response = await route.fetch();
+        startVersionResponse();
+        await versionResponseGate;
+        try {
+          await route.fulfill({ response });
+        } catch {
+          // The browser aborts the stale row request when refresh starts.
+        }
+        return;
+      }
+      await route.continue();
+    },
+  );
+  let registerRequests = 0;
+  page.on("request", (sent) => {
+    const url = new URL(sent.url());
+    if (sent.method() === "POST" && url.pathname === "/v1/jobs")
+      registerRequests += 1;
+  });
+
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("newapp", "dev"));
+  await evaluateToReview(page);
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+  await versionResponseStarted;
+
+  const postgres = await jobMetadata(request, loom.origin, "dev", "postgres");
+  const removed = await request.delete(
+    loom.origin +
+      `/v1/jobs/postgres?namespace=dev&modify_index=${postgres.modify_index}`,
+  );
+  expect(removed.status()).toBe(204);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: /A required job version is missing\./,
+    }),
+  ).toBeVisible();
+  const missingMessage =
+    "Prerequisite job “postgres” is no longer registered. Choose another job or remove this dependency.";
+  await expect(row.getByText(missingMessage)).toBeVisible();
+  await expect(row.getByText(/v1 \(Unavailable\)/)).toBeVisible();
+
+  releaseVersionResponse();
+  await page.waitForTimeout(200);
+  await expect(row.getByText(missingMessage)).toBeVisible();
+  await expect(row.getByText(/v1 \(Unavailable\)/)).toBeVisible();
+  expect(registerRequests).toBe(1);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(row).toBeFocused();
+  await expect(
+    page.getByText(
+      "Complete the job and version for dependency 1, or remove that row.",
+    ),
+  ).toBeVisible();
+  expect(registerRequests).toBe(1);
+});
+
 test("@focused explains invalid inputs and preserves both drafts", async ({
   page,
   loom,
