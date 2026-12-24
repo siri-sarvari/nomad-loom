@@ -573,6 +573,47 @@ it("replaces confirmation with refreshed blockers after a new reference appears"
   expect(store.job("dev", "database")).toBeTruthy();
 });
 
+it.each([
+  { status: 500, code: "modify_index_conflict" },
+  { status: 400, code: "job_referenced" },
+] as const)(
+  "treats an unexpected $status $code removal error as an unknown outcome",
+  async ({ status, code }) => {
+    const user = userEvent.setup();
+    const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });
+    store.setDeleteOverride(() =>
+      Response.json({ code, message: "Unexpected removal error." }, { status }),
+    );
+    vi.stubGlobal("fetch", store.send);
+    renderApp("/ui/jobs/catalog-api?namespace=dev");
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+
+    const { dialog } = await openUnregister(user);
+    await waitForEligible(dialog);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Unregister job" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        /The removal may not have completed\. The latest job details are shown\. Check them and confirm again only if you still want to unregister the job\./,
+      ),
+    ).toBeTruthy();
+    expect(
+      within(dialog).queryByText(
+        /The job changed before it could be removed\./,
+      ),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByText(/A new reference blocks removal\./),
+    ).toBeNull();
+    expect(store.deletes).toHaveLength(1);
+    const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+      name: "Unregister job",
+    });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+  },
+);
+
 it("refreshes after an unknown removal outcome without replaying the write", async () => {
   const user = userEvent.setup();
   const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });

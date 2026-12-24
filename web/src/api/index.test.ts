@@ -476,6 +476,25 @@ it.each([
   });
 });
 
+it.each([
+  [409, "modify_index_conflict", "rejected"],
+  [409, "job_referenced", "rejected"],
+  [500, "modify_index_conflict", "unknown"],
+  [400, "job_referenced", "unknown"],
+] as const)(
+  "classifies unregister error %s %s as %s",
+  async (status, code, outcome) => {
+    const send = vi.fn(async () =>
+      Response.json({ code, message: "Removal failed." }, { status }),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(
+      unregisterJob({ namespace: "dev", id: "catalog-api" }, 1),
+    ).rejects.toMatchObject({ status, code, outcome });
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
 it("unregisters a job with encoded identity and the reviewed modification index", async () => {
   const send = vi.fn(async () => new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", send);

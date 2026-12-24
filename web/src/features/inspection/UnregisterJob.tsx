@@ -49,12 +49,20 @@ function isJobNotFound(error: unknown) {
 
 function isIndexConflict(error: unknown) {
   return (
-    error instanceof RegistryError && error.code === "modify_index_conflict"
+    error instanceof RegistryError &&
+    error.outcome === "rejected" &&
+    error.status === 409 &&
+    error.code === "modify_index_conflict"
   );
 }
 
 function isJobReferenced(error: unknown) {
-  return error instanceof RegistryError && error.code === "job_referenced";
+  return (
+    error instanceof RegistryError &&
+    error.outcome === "rejected" &&
+    error.status === 409 &&
+    error.code === "job_referenced"
+  );
 }
 
 function isUnknownOutcome(error: unknown) {
@@ -324,16 +332,16 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       finishRemoval();
       return;
     }
+    if (isUnknownOutcome(failure)) {
+      runCheck("unknown");
+      return;
+    }
     if (isIndexConflict(failure)) {
       runCheck("conflict");
       return;
     }
     if (isJobReferenced(failure)) {
       runCheck("references");
-      return;
-    }
-    if (isUnknownOutcome(failure)) {
-      runCheck("unknown");
       return;
     }
     if (isJobNotFound(failure)) {
