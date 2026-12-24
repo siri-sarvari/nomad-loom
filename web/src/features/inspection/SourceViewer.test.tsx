@@ -167,7 +167,9 @@ it("fetches source only on request and downloads exact inputs separately", async
     <SourceViewer target={target} version={version} />,
   );
 
-  expect(screen.getByText("production / catalog-api v3")).toBeTruthy();
+  expect(
+    screen.getByText("Namespace: production · Job: catalog-api · Version: 3"),
+  ).toBeTruthy();
   expect(
     screen.getByText("Original inputs may contain unmasked sensitive values."),
   ).toBeTruthy();

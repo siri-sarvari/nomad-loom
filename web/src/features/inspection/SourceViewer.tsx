@@ -191,7 +191,8 @@ export function SourceViewer({
               Source
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {identity}
+              Namespace: {target.namespace} · Job: {target.id} · Version:{" "}
+              {version}
             </Typography>
           </Box>
           <Stack

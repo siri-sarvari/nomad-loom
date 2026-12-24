@@ -135,7 +135,9 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   });
   await expect(sourceSection).toBeVisible();
   await expect(
-    sourceSection.getByText("production / catalog-api v1"),
+    sourceSection.getByText(
+      "Namespace: production · Job: catalog-api · Version: 1",
+    ),
   ).toBeVisible();
   await expect(
     sourceSection.getByText(
@@ -343,7 +345,9 @@ test("@focused serves escaped job identities with read-only viewers and distinct
     name: "Source",
     exact: true,
   });
-  await expect(sourceSection.getByText(`production / ${id} v1`)).toBeVisible();
+  await expect(
+    sourceSection.getByText(`Namespace: production · Job: ${id} · Version: 1`),
+  ).toBeVisible();
   await sourceSection.getByRole("button", { name: "View source" }).click();
   const sourceRegion = page.getByRole("region", {
     name: `Source for production / ${id} v1`,

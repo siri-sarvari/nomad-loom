@@ -3400,7 +3400,11 @@ it("fetches source only on request and closes it when the selection changes", as
       "Original inputs may contain unmasked sensitive values.",
     ),
   ).toBeTruthy();
-  expect(within(selected).getByText("dev / catalog-api v2")).toBeTruthy();
+  expect(
+    within(selected).getByText(
+      "Namespace: dev · Job: catalog-api · Version: 2",
+    ),
+  ).toBeTruthy();
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
     false,
   );
@@ -3425,7 +3429,11 @@ it("fetches source only on request and closes it when the selection changes", as
     screen.queryByRole("textbox", { name: "Original jobspec HCL" }),
   ).toBeNull();
   selected = screen.getByRole("region", { name: "Selected version" });
-  expect(within(selected).getByText("dev / catalog-api v1")).toBeTruthy();
+  expect(
+    within(selected).getByText(
+      "Namespace: dev · Job: catalog-api · Version: 1",
+    ),
+  ).toBeTruthy();
   await user.click(
     within(selected).getByRole("button", { name: "View source" }),
   );
@@ -3453,7 +3461,11 @@ it("fetches source only on request and closes it when the selection changes", as
   const defaultVersion = screen.getByRole("region", {
     name: "Default version",
   });
-  expect(within(defaultVersion).getByText("dev / catalog-api v2")).toBeTruthy();
+  expect(
+    within(defaultVersion).getByText(
+      "Namespace: dev · Job: catalog-api · Version: 2",
+    ),
+  ).toBeTruthy();
   await user.click(
     within(defaultVersion).getByRole("button", { name: "View source" }),
   );
