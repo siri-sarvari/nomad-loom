@@ -195,7 +195,13 @@ it("keeps local search navigation local and revalidates when the resource change
     selection: { page: "jobs", namespace: "dev" },
   });
   expect(router.state.loaderData.jobs).not.toHaveProperty("selection.q");
-  expect(screen.getByText("Search · cat")).toBeTruthy();
+  expect(
+    (
+      await screen.findByRole<HTMLInputElement>("searchbox", {
+        name: "Search jobs",
+      })
+    ).value,
+  ).toBe("cat");
 
   await act(async () => {
     await router.navigate("/ui/jobs?namespace=default");

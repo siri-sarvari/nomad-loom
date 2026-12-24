@@ -80,6 +80,18 @@ function routeResource(route: Route): string | null {
   }
 }
 
+export function readNamespacesResource(signal?: AbortSignal) {
+  return readResource(resourceKey("namespaces"), signal, (nextSignal) =>
+    listNamespaces(nextSignal),
+  );
+}
+
+export function readJobsResource(namespace: string, signal?: AbortSignal) {
+  return readResource(resourceKey("jobs", namespace), signal, (nextSignal) =>
+    listJobs(namespace, nextSignal),
+  );
+}
+
 export async function jobsLoader({
   request,
 }: LoaderFunctionArgs): Promise<JobsLoaderData> {
@@ -92,12 +104,8 @@ export async function jobsLoader({
     namespace: route.namespace,
   };
   const [namespaces, jobs] = await Promise.all([
-    readResource(resourceKey("namespaces"), signal, (nextSignal) =>
-      listNamespaces(nextSignal),
-    ),
-    readResource(resourceKey("jobs", route.namespace), signal, (nextSignal) =>
-      listJobs(route.namespace, nextSignal),
-    ),
+    readNamespacesResource(signal),
+    readJobsResource(route.namespace, signal),
   ]);
   return {
     resource: routeResource(route),

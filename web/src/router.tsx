@@ -1,5 +1,6 @@
 import { createBrowserRouter, replace, type RouteObject } from "react-router";
 import { RoutePlaceholder, Shell } from "./App";
+import { JobsPending, JobsRoute } from "./features/jobs/JobsPage";
 import {
   jobsLoader,
   overviewLoader,
@@ -45,8 +46,8 @@ export const routes: RouteObject[] = [
         path: "ui/jobs",
         loader: jobsLoader,
         shouldRevalidate: shouldRevalidateMetadata,
-        HydrateFallback: RoutePlaceholder,
-        Component: RoutePlaceholder,
+        HydrateFallback: JobsPending,
+        Component: JobsRoute,
       },
       {
         id: "overview",

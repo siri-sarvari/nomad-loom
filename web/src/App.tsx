@@ -210,7 +210,7 @@ export function RoutePlaceholder() {
       )}
       <Typography color="text.secondary">
         {route
-          ? "This development build supports navigation only. Registry screens are being built."
+          ? "This development build supports navigation only. Other registry screens are being built."
           : "Check the address or return to Jobs."}
       </Typography>
     </>

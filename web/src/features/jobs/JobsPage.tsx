@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -17,26 +17,41 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Link as RouterLink } from "react-router";
-import { listJobs, listNamespaces } from "../../api";
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useRevalidator,
+} from "react-router";
+import {
+  readJobsResource,
+  readNamespacesResource,
+  type JobSummary,
+  type JobsLoaderData,
+} from "../../loaders";
+import type { Read } from "../../reads";
+import { useScopedRead } from "../../scopedReads";
 import {
   NamespaceSelector,
   type NamespaceDiscovery,
 } from "../../shared/NamespaceSelector";
-import { jobUrl, registerUrl } from "../../urls";
-
-type JobSummary = Awaited<ReturnType<typeof listJobs>>[number];
+import { jobUrl, jobsUrl, readRoute, registerUrl } from "../../urls";
 
 type Props = {
   namespace: string;
   q: string;
+  discovery: Read<string[]>;
+  discoveryPending: boolean;
+  onRetryDiscovery: () => void;
+  jobs: Read<JobSummary[]>;
+  jobsPending: boolean;
+  onRetryJobs: () => void;
+  refreshing: boolean;
   onNamespaceChange: (namespace: string) => void;
   onSearchChange: (q: string) => void;
 };
-
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
 
 function useAnnouncement(message: string) {
   const [announcement, setAnnouncement] = useState("");
@@ -47,72 +62,44 @@ function useAnnouncement(message: string) {
   return announcement;
 }
 
-type JobsRead =
-  | { status: "loading" }
-  | { status: "ready"; jobs: JobSummary[] }
-  | { status: "failed"; message: string };
-
 function JobsList({
   namespace,
   q,
   registryEmpty,
   onClearSearch,
+  read,
+  pending,
+  onRetry,
+  refreshing,
 }: {
   namespace: string;
   q: string;
   registryEmpty: boolean;
   onClearSearch: () => void;
+  read: Read<JobSummary[]>;
+  pending: boolean;
+  onRetry: () => void;
+  refreshing: boolean;
 }) {
-  const [attempt, setAttempt] = useState(0);
-  const [read, setRead] = useState<{ attempt: number; state: JobsRead }>({
-    attempt: 0,
-    state: { status: "loading" },
-  });
-  useEffect(() => {
-    let active = true;
-    listJobs(namespace).then(
-      (jobs) => {
-        if (active) setRead({ attempt, state: { status: "ready", jobs } });
-      },
-      (error) => {
-        if (active)
-          setRead({
-            attempt,
-            state: {
-              status: "failed",
-              message: errorMessage(error, "Registry request failed."),
-            },
-          });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [namespace, attempt]);
-  const state =
-    read.attempt === attempt ? read.state : ({ status: "loading" } as const);
+  const loading = pending && read.status === "failed";
   const region = useRef<HTMLDivElement>(null);
-  const focusedAttempt = useRef(0);
+  const retrying = useRef(false);
   useEffect(() => {
-    if (
-      attempt === 0 ||
-      state.status === "loading" ||
-      focusedAttempt.current === attempt
-    )
-      return;
-    focusedAttempt.current = attempt;
-    region.current?.focus();
-  }, [attempt, state.status]);
+    if (retrying.current && !pending) {
+      retrying.current = false;
+      region.current?.focus();
+    }
+  }, [pending, read]);
   const visibleJobs =
-    state.status === "ready"
+    read.status === "ready"
       ? q
-        ? state.jobs.filter((job) =>
+        ? read.value.filter((job) =>
             job.job_id.toLowerCase().includes(q.toLowerCase()),
           )
-        : state.jobs
+        : read.value
       : [];
   const announcement =
-    state.status !== "ready" || state.jobs.length === 0
+    loading || read.status !== "ready" || read.value.length === 0
       ? ""
       : visibleJobs.length === 0
         ? "No jobs match the current search."
@@ -120,7 +107,7 @@ function JobsList({
   const announced = useAnnouncement(announcement);
 
   let content;
-  if (state.status === "loading") {
+  if (loading) {
     content = (
       <Box role="status" aria-live="polite">
         <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
@@ -131,23 +118,26 @@ function JobsList({
         </Stack>
       </Box>
     );
-  } else if (state.status === "failed") {
+  } else if (read.status === "failed") {
     content = (
       <Alert
         severity="error"
         action={
           <Button
             color="inherit"
-            onClick={() => setAttempt((value) => value + 1)}
+            onClick={() => {
+              retrying.current = true;
+              onRetry();
+            }}
           >
             Retry jobs
           </Button>
         }
       >
-        Could not load jobs. {state.message}
+        Could not load jobs. {read.message}
       </Alert>
     );
-  } else if (state.jobs.length === 0) {
+  } else if (read.value.length === 0) {
     content = registryEmpty ? (
       <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
         <Typography>No jobs are registered yet.</Typography>
@@ -223,8 +213,14 @@ function JobsList({
   }
 
   return (
-    <Box ref={region} tabIndex={-1} role="region" aria-label="Jobs results">
-      {state.status === "ready" && (
+    <Box
+      ref={region}
+      tabIndex={-1}
+      role="region"
+      aria-label="Jobs results"
+      aria-busy={refreshing || loading || undefined}
+    >
+      {!loading && read.status === "ready" && (
         <Box
           role="status"
           aria-live="polite"
@@ -251,56 +247,32 @@ function JobsList({
 export function JobsPage({
   namespace,
   q,
+  discovery,
+  discoveryPending,
+  onRetryDiscovery,
+  jobs,
+  jobsPending,
+  onRetryJobs,
+  refreshing,
   onNamespaceChange,
   onSearchChange,
 }: Props) {
-  const [namespaceAttempt, setNamespaceAttempt] = useState(0);
-  const [discoveryRead, setDiscoveryRead] = useState<{
-    attempt: number;
-    state: NamespaceDiscovery;
-  }>({
-    attempt: 0,
-    state: { status: "loading" },
-  });
-  useEffect(() => {
-    let active = true;
-    listNamespaces().then(
-      (namespaces) => {
-        if (active)
-          setDiscoveryRead({
-            attempt: namespaceAttempt,
-            state: { status: "ready", namespaces },
-          });
-      },
-      (error) => {
-        if (active)
-          setDiscoveryRead({
-            attempt: namespaceAttempt,
-            state: {
-              status: "failed",
-              message: errorMessage(error, "Registry request failed."),
-            },
-          });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [namespaceAttempt]);
-  const discovery: NamespaceDiscovery =
-    discoveryRead.attempt === namespaceAttempt
-      ? discoveryRead.state
-      : { status: "loading" };
+  const discoveryLoading = discoveryPending && discovery.status === "failed";
+  const discoveryView: NamespaceDiscovery = discoveryLoading
+    ? { status: "loading" }
+    : discovery.status === "ready"
+      ? { status: "ready", namespaces: discovery.value }
+      : { status: "failed", message: discovery.message };
   const registryEmpty =
-    discovery.status === "ready" && discovery.namespaces.length === 0;
+    discovery.status === "ready" && discovery.value.length === 0;
   const namespaceGroup = useRef<HTMLDivElement>(null);
   const retryingNamespaces = useRef(false);
   useEffect(() => {
-    if (retryingNamespaces.current && discovery.status !== "loading") {
+    if (retryingNamespaces.current && !discoveryPending) {
       retryingNamespaces.current = false;
       namespaceGroup.current?.focus();
     }
-  }, [discovery.status]);
+  }, [discoveryPending, discovery]);
 
   const search = useRef<HTMLInputElement>(null);
   function clearSearch() {
@@ -322,7 +294,7 @@ export function JobsPage({
       >
         <NamespaceSelector
           value={namespace}
-          discovery={discovery}
+          discovery={discoveryView}
           onSelect={onNamespaceChange}
           rootRef={namespaceGroup}
         />
@@ -381,7 +353,12 @@ export function JobsPage({
           }}
         />
       </Stack>
-      {discovery.status === "failed" && (
+      {refreshing && (
+        <Typography role="status" variant="body2" color="text.secondary">
+          Refreshing jobs…
+        </Typography>
+      )}
+      {discovery.status === "failed" && !discoveryLoading && (
         <Alert
           severity="warning"
           action={
@@ -390,7 +367,7 @@ export function JobsPage({
               size="small"
               onClick={() => {
                 retryingNamespaces.current = true;
-                setNamespaceAttempt((value) => value + 1);
+                onRetryDiscovery();
               }}
             >
               Retry namespaces
@@ -407,7 +384,121 @@ export function JobsPage({
         q={q}
         registryEmpty={registryEmpty}
         onClearSearch={clearSearch}
+        read={jobs}
+        pending={jobsPending}
+        onRetry={onRetryJobs}
+        refreshing={refreshing}
       />
     </Stack>
   );
+}
+
+export function JobsPending() {
+  return (
+    <Stack spacing={2.5} aria-busy="true">
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        useFlexGap
+        sx={{
+          alignItems: { md: "flex-start" },
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+        }}
+      >
+        <Stack spacing={1} sx={{ width: { xs: "100%", sm: 280 } }}>
+          <Skeleton variant="rounded" height={56} aria-hidden="true" />
+          <Typography variant="body2" color="text.secondary" role="status">
+            Loading namespaces…
+          </Typography>
+        </Stack>
+        <Skeleton
+          variant="rounded"
+          height={56}
+          aria-hidden="true"
+          sx={{
+            flexGrow: 1,
+            minWidth: 0,
+            maxWidth: { md: 440 },
+            width: { xs: "100%", md: "auto" },
+          }}
+        />
+      </Stack>
+      <Box role="status" aria-live="polite">
+        <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
+        <Stack spacing={1} aria-hidden="true">
+          <Skeleton variant="rounded" height={36} />
+          <Skeleton variant="rounded" height={36} />
+          <Skeleton variant="rounded" height={36} />
+        </Stack>
+      </Box>
+    </Stack>
+  );
+}
+
+type LoadedJobsData = Extract<JobsLoaderData, { resource: string }>;
+
+function JobsLoaderView({ data }: { data: LoadedJobsData }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navigation = useNavigation();
+  const revalidator = useRevalidator();
+  const route = readRoute(location);
+  const namespace = data.selection.namespace;
+  const q = route?.page === "jobs" ? route.q : "";
+  const namespaces = useScopedRead(
+    data.reads.namespaces,
+    readNamespacesResource,
+  );
+  const loadJobs = useCallback(
+    (signal: AbortSignal | undefined) => readJobsResource(namespace, signal),
+    [namespace],
+  );
+  const jobs = useScopedRead(data.reads.jobs, loadJobs);
+
+  function selectNamespace(next: string) {
+    if (next === namespace) return;
+    navigate(jobsUrl({ namespace: next, q }));
+  }
+  function changeSearch(next: string) {
+    if (next === q) return;
+    navigate(jobsUrl({ namespace, q: next }), { replace: true });
+  }
+
+  const pendingRoute =
+    navigation.state === "loading" && navigation.location
+      ? readRoute(navigation.location)
+      : null;
+  const refreshing =
+    revalidator.state === "loading" ||
+    (navigation.state === "loading" &&
+      pendingRoute?.page === "jobs" &&
+      !(route?.page === "jobs" && route.namespace === pendingRoute.namespace));
+
+  return (
+    <JobsPage
+      namespace={namespace}
+      q={q}
+      discovery={namespaces.read}
+      discoveryPending={namespaces.pending}
+      onRetryDiscovery={namespaces.retry}
+      jobs={jobs.read}
+      jobsPending={jobs.pending}
+      onRetryJobs={jobs.retry}
+      refreshing={refreshing}
+      onNamespaceChange={selectNamespace}
+      onSearchChange={changeSearch}
+    />
+  );
+}
+
+export function JobsRoute() {
+  const data = useLoaderData<JobsLoaderData>();
+  if (!data.selection || !data.reads)
+    return (
+      <Typography color="text.secondary">
+        Check the address or return to Jobs.
+      </Typography>
+    );
+  return <JobsLoaderView data={data as LoadedJobsData} />;
 }

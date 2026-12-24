@@ -9,8 +9,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BrowserRouter } from "react-router";
+import { createBrowserRouter } from "react-router";
 import { App } from "../../App";
+import { routes } from "../../router";
+
+const routers: Array<{ dispose(): void }> = [];
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({
@@ -21,17 +24,18 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  for (const router of routers.splice(0)) router.dispose();
   localStorage.clear();
+  history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
 function renderApp(path: string) {
   history.replaceState(null, "", path);
-  return render(
-    <BrowserRouter useTransitions={false}>
-      <App />
-    </BrowserRouter>,
-  );
+  const router = createBrowserRouter(routes);
+  routers.push(router);
+  const view = render(<App router={router} />);
+  return { router, view };
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -239,8 +243,14 @@ it("distinguishes loading, empty registry and empty namespace states", async () 
     ),
   );
   renderApp("/ui/jobs?namespace=dev");
+  expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBe(
+    document.activeElement,
+  );
   expect(screen.getByText("Loading namespaces…")).toBeTruthy();
   expect(screen.getByText("Loading jobs…")).toBeTruthy();
+  expect(
+    screen.queryByText(/development build supports navigation/),
+  ).toBeNull();
   await act(async () => {
     resolvers["/v1/namespaces"]!(Response.json(["default", "dev"]));
     resolvers["/v1/jobs?namespace=dev"]!(Response.json([]));
@@ -257,6 +267,7 @@ it("distinguishes loading, empty registry and empty namespace states", async () 
   expect(await namespaceOptions(user)).toEqual(["default", "dev"]);
 
   cleanup();
+  for (const router of routers.splice(0)) router.dispose();
   vi.stubGlobal(
     "fetch",
     registryFetch({ namespaces: [], jobs: { default: [] } }),
@@ -283,7 +294,7 @@ it("clears search without leaving the namespace and keeps focus in search", asyn
     }),
   );
   renderApp("/ui/jobs?namespace=dev");
-  const search = screen.getByRole<HTMLInputElement>("searchbox", {
+  const search = await screen.findByRole<HTMLInputElement>("searchbox", {
     name: "Search jobs",
   });
   await screen.findByRole("table", { name: "Jobs in namespace dev" });
@@ -433,7 +444,7 @@ it("announces filtered result summaries and no-match states", async () => {
     }),
   );
   renderApp("/ui/jobs?namespace=dev");
-  const search = screen.getByRole<HTMLInputElement>("searchbox", {
+  const search = await screen.findByRole<HTMLInputElement>("searchbox", {
     name: "Search jobs",
   });
   await screen.findByRole("table", { name: "Jobs in namespace dev" });
@@ -457,13 +468,16 @@ it("announces filtered result summaries and no-match states", async () => {
   );
 });
 
-it("retries failed jobs while keeping filters", async () => {
+it("retries failed jobs without refetching ready namespaces", async () => {
   const user = userEvent.setup();
+  let namespaceCalls = 0;
   let jobsCalls = 0;
   const fetch = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(String(input), "http://localhost");
-    if (url.pathname === "/v1/namespaces")
+    if (url.pathname === "/v1/namespaces") {
+      namespaceCalls += 1;
       return Response.json(["default", "dev"]);
+    }
     jobsCalls += 1;
     if (jobsCalls === 1)
       return Response.json(
@@ -482,6 +496,7 @@ it("retries failed jobs while keeping filters", async () => {
       .value,
   ).toBe("cat");
   expect(namespaceCombobox().value).toBe("dev");
+  const discoveryRequests = namespaceCalls;
   await user.click(screen.getByRole("button", { name: "Retry jobs" }));
   const table = await screen.findByRole("table", {
     name: "Jobs in namespace dev",
@@ -492,6 +507,7 @@ it("retries failed jobs while keeping filters", async () => {
   );
   expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat");
   expect(jobsCalls).toBe(2);
+  expect(namespaceCalls).toBe(discoveryRequests);
   expect(
     fetch.mock.calls
       .map(([input]) => String(input))
@@ -502,6 +518,7 @@ it("retries failed jobs while keeping filters", async () => {
 it("keeps manual entry and retries namespace discovery failures", async () => {
   const user = userEvent.setup();
   let namespaceCalls = 0;
+  let jobsCalls = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request) => {
@@ -515,6 +532,7 @@ it("keeps manual entry and retries namespace discovery failures", async () => {
           );
         return Response.json(["default", "alpha", "dev"]);
       }
+      jobsCalls += 1;
       return Response.json([job("catalog-api", "dev")]);
     }),
   );
@@ -540,56 +558,145 @@ it("keeps manual entry and retries namespace discovery failures", async () => {
   );
   expect(await namespaceOptions(user)).toEqual(["default", "alpha", "dev"]);
   expect(namespaceCalls).toBe(2);
+  expect(jobsCalls).toBe(1);
+  expect(
+    within(screen.getByRole("region", { name: "Jobs results" })).getByText(
+      "catalog-api",
+    ),
+  ).toBeTruthy();
 });
 
-it("discards superseded job responses even when returning to the same namespace", async () => {
-  const user = userEvent.setup();
-  const pendingJobs: Array<{
-    namespace: string;
-    resolve: (response: Response) => void;
-  }> = [];
+it("keeps stale jobs visible while a route refresh is pending", async () => {
+  let jobsCalls = 0;
+  let resolveRefresh!: (response: Response) => void;
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string | URL | Request) => {
       const url = new URL(String(input), "http://localhost");
       if (url.pathname === "/v1/namespaces")
-        return Promise.resolve(Response.json(["default", "dev"]));
+        return Promise.resolve(Response.json(["default"]));
+      jobsCalls += 1;
+      if (jobsCalls === 1)
+        return Promise.resolve(
+          Response.json([job("catalog-api", "default", 1, 1)]),
+        );
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    }),
+  );
+  const { router } = renderApp("/ui/jobs?namespace=default");
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  expect(within(table).getByText("catalog-api")).toBeTruthy();
+
+  let refresh!: Promise<void>;
+  act(() => {
+    refresh = router.revalidate();
+  });
+  await waitFor(() => expect(router.state.revalidation).toBe("loading"));
+  expect(screen.getByText("Refreshing jobs…")).toBeTruthy();
+  expect(
+    within(
+      screen.getByRole("table", { name: "Jobs in namespace default" }),
+    ).getByText("catalog-api"),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("region", { name: "Jobs results" })
+      .getAttribute("aria-busy"),
+  ).toBe("true");
+
+  await act(async () => {
+    resolveRefresh(Response.json([job("catalog-worker", "default", 2, 2)]));
+    await refresh;
+  });
+  const updated = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  expect(within(updated).getByText("catalog-worker")).toBeTruthy();
+  expect(screen.queryByText("Refreshing jobs…")).toBeNull();
+});
+
+it("discards superseded navigations even when returning to the same URL", async () => {
+  const pendingJobs: Array<{
+    namespace: string;
+    signal: AbortSignal | null | undefined;
+    resolve: (response: Response) => void;
+  }> = [];
+  let deferJobs = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/namespaces")
+        return Promise.resolve(Response.json(["default", "dev", "other"]));
+      const namespace = url.searchParams.get("namespace") ?? "";
+      if (!deferJobs)
+        return Promise.resolve(Response.json([job("initial", namespace)]));
       return new Promise<Response>((resolve) => {
         pendingJobs.push({
-          namespace: url.searchParams.get("namespace") ?? "",
+          namespace,
+          signal: options?.signal,
           resolve,
         });
       });
     }),
   );
-  renderApp("/ui/jobs?namespace=default");
-  await waitFor(() =>
-    expect(screen.queryByText("Loading namespaces…")).toBeNull(),
-  );
-  await waitFor(() => expect(pendingJobs).toHaveLength(1));
-  await chooseNamespace(user, "dev");
-  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=dev"));
-  await waitFor(() => expect(pendingJobs).toHaveLength(2));
-  await chooseNamespace(user, "default");
-  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=default"));
-  await waitFor(() => expect(pendingJobs).toHaveLength(3));
-  expect(pendingJobs.map((request) => request.namespace)).toEqual([
-    "default",
-    "dev",
-    "default",
-  ]);
-
-  await act(async () => {
-    pendingJobs[0].resolve(Response.json([job("stale", "default", 9, 9)]));
-    await Promise.resolve();
-  });
-  expect(screen.queryByText("stale")).toBeNull();
-  await act(async () => {
-    pendingJobs[2].resolve(Response.json([job("current", "default", 2, 3)]));
-  });
-  const table = await screen.findByRole("table", {
+  const { router } = renderApp("/ui/jobs?namespace=default");
+  const initialTable = await screen.findByRole("table", {
     name: "Jobs in namespace default",
   });
+  expect(within(initialTable).getByText("initial")).toBeTruthy();
+
+  deferJobs = true;
+  let firstDev!: Promise<void>;
+  let other!: Promise<void>;
+  let secondDev!: Promise<void>;
+  act(() => {
+    firstDev = router.navigate("/ui/jobs?namespace=dev");
+  });
+  await waitFor(() => expect(pendingJobs).toHaveLength(1));
+  act(() => {
+    other = router.navigate("/ui/jobs?namespace=other");
+  });
+  await waitFor(() => expect(pendingJobs).toHaveLength(2));
+  act(() => {
+    secondDev = router.navigate("/ui/jobs?namespace=dev");
+  });
+  await waitFor(() => expect(pendingJobs).toHaveLength(3));
+  expect(pendingJobs.map((request) => request.namespace)).toEqual([
+    "dev",
+    "other",
+    "dev",
+  ]);
+  expect(pendingJobs[0].signal?.aborted).toBe(true);
+  expect(pendingJobs[1].signal?.aborted).toBe(true);
+  expect(pendingJobs[2].signal?.aborted).toBe(false);
+  expect(screen.getByText("Refreshing jobs…")).toBeTruthy();
+  expect(
+    screen.getByRole("table", { name: "Jobs in namespace default" }),
+  ).toBeTruthy();
+
+  await act(async () => {
+    pendingJobs[2].resolve(Response.json([job("current", "dev")]));
+    await secondDev;
+  });
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace dev",
+  });
   expect(within(table).getByText("current")).toBeTruthy();
-  expect(within(table).queryByText("stale")).toBeNull();
+
+  await act(async () => {
+    pendingJobs[0].resolve(Response.json([job("stale", "dev")]));
+    pendingJobs[1].resolve(Response.json([job("other", "other")]));
+    await Promise.allSettled([firstDev, other]);
+  });
+  expect(screen.queryByText("stale")).toBeNull();
+  expect(
+    within(
+      screen.getByRole("table", { name: "Jobs in namespace dev" }),
+    ).getByText("current"),
+  ).toBeTruthy();
 });

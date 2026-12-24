@@ -481,6 +481,148 @@ test("@focused keeps narrow tables and alert actions readable", async ({
   }
 });
 
+test("@focused shows the pending Jobs shell while metadata loads", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route("**/v1/jobs?*", async (route) => {
+    started();
+    await gate;
+    await route.continue();
+  });
+
+  const navigation = page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  await requestStarted;
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("combobox", { name: /Appearance/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Loading namespaces…")).toBeVisible();
+  await expect(page.getByText("Loading jobs…")).toBeVisible();
+  await expect(
+    page.getByText(/development build supports navigation/),
+  ).toHaveCount(0);
+  await expectNoAxeViolations(page);
+
+  release();
+  await navigation;
+  await expect(
+    page.getByRole("table", { name: "Jobs in namespace dev" }),
+  ).toBeVisible();
+  await expect(page.getByText("Loading jobs…")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+});
+
+test("@focused keeps stale Jobs visible while the next namespace loads", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "default", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "worker");
+  await page.goto(loom.origin + "/ui/jobs?namespace=default");
+  const defaultTable = page.getByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  await expect(defaultTable).toBeVisible();
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route("**/v1/jobs?namespace=dev", async (route) => {
+    started();
+    await gate;
+    await route.continue();
+  });
+  const namespace = page.getByRole("combobox", { name: "Namespace" });
+  await namespace.click();
+  await namespace.fill("dev");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "dev", exact: true })
+    .click();
+  await requestStarted;
+  await expect(page.getByText("Refreshing jobs…")).toBeVisible();
+  await expect(defaultTable).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Jobs results" }),
+  ).toHaveAttribute("aria-busy", "true");
+
+  release();
+  const devTable = page.getByRole("table", { name: "Jobs in namespace dev" });
+  await expect(devTable).toBeVisible();
+  await expect(devTable.getByText("worker")).toBeVisible();
+  await expect(page.getByText("Refreshing jobs…")).toHaveCount(0);
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+});
+
+test("@focused retries only the failed namespace read", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  let jobsRequests = 0;
+  let namespaceRequests = 0;
+  await page.route("**/v1/jobs?*", async (route) => {
+    jobsRequests += 1;
+    await route.continue();
+  });
+  await page.route("**/v1/namespaces", async (route) => {
+    namespaceRequests += 1;
+    if (namespaceRequests === 1)
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "internal_error",
+          message: "Namespace read failed.",
+        }),
+      });
+    else await route.continue();
+  });
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  const table = page.getByRole("table", { name: "Jobs in namespace dev" });
+  await expect(table).toBeVisible();
+  await expect(
+    page.getByText(/Could not load namespaces\. Namespace read failed\./),
+  ).toBeVisible();
+  expect(jobsRequests).toBe(1);
+
+  await page.getByRole("button", { name: "Retry namespaces" }).click();
+  await expect(page.getByText(/Could not load namespaces\./)).toHaveCount(0);
+  await expect(table).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Namespace selection" }),
+  ).toBeFocused();
+  expect(namespaceRequests).toBe(2);
+  expect(jobsRequests).toBe(1);
+  await page.getByRole("combobox", { name: "Namespace" }).click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+    "default",
+    "dev",
+  ]);
+});
+
 test("failed jobs and namespace alerts have no automated accessibility violations", async ({
   page,
   loom,
