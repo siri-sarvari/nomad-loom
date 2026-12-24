@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useReducer,
   useRef,
   useState,
   type FormEvent,
@@ -62,6 +63,49 @@ function isUnknownOutcome(error: unknown) {
   return error instanceof RegistryError && error.outcome === "unknown";
 }
 
+type RecoverySnapshot = {
+  jobAtFailure: JobDetail;
+  job: JobDetail;
+  detail: VersionDetail;
+};
+
+function recoverySnapshotReducer(
+  current: RecoverySnapshot | null,
+  next: RecoverySnapshot | null,
+) {
+  if (next === null) return current === null ? current : null;
+  if (
+    current &&
+    current.jobAtFailure === next.jobAtFailure &&
+    current.job === next.job &&
+    current.detail === next.detail
+  )
+    return current;
+  return next;
+}
+
+function useRecoverySnapshot(
+  jobAtFailure: JobDetail | null,
+  job: JobDetail,
+  detail: VersionDetail | null,
+  refreshFailure: string | null,
+) {
+  const [snapshot, remember] = useReducer(recoverySnapshotReducer, null);
+  useEffect(() => {
+    if (!jobAtFailure) {
+      if (snapshot) remember(null);
+      return;
+    }
+    if (snapshot && snapshot.jobAtFailure === jobAtFailure) return;
+    if (job !== jobAtFailure && detail !== null && refreshFailure === null) {
+      remember({ jobAtFailure, job, detail });
+    }
+  }, [jobAtFailure, job, detail, refreshFailure, snapshot]);
+  return snapshot && jobAtFailure && snapshot.jobAtFailure === jobAtFailure
+    ? snapshot
+    : null;
+}
+
 export function VersionActions({
   target,
   job,
@@ -115,19 +159,48 @@ export function VersionActions({
   const blocked = blocker.state === "blocked";
 
   const refreshing = revalidator.state === "loading";
-  const labelConflictRefreshed = Boolean(
-    labelConflict && job !== labelConflict.jobAtFailure && detail !== null,
+  const labelRecovery = useRecoverySnapshot(
+    labelConflict?.jobAtFailure ?? null,
+    job,
+    detail,
+    refreshFailure,
   );
+  const defaultRecovery = useRecoverySnapshot(
+    defaultFlow?.jobAtFailure ?? null,
+    job,
+    detail,
+    refreshFailure,
+  );
+  const labelLiveRefreshed = Boolean(
+    labelConflict &&
+    job !== labelConflict.jobAtFailure &&
+    detail !== null &&
+    refreshFailure === null,
+  );
+  const labelConflictRefreshed = Boolean(
+    labelConflict && (labelRecovery !== null || labelLiveRefreshed),
+  );
+  const labelReviewedJob =
+    labelRecovery?.job ?? (labelLiveRefreshed ? job : null);
+  const labelReviewedDetail =
+    labelRecovery?.detail ?? (labelLiveRefreshed ? detail : null);
   const labelWaitingForRefresh =
     labelConflict !== null && !labelConflictRefreshed;
   const labelRecoveryFailed = labelWaitingForRefresh && refreshFailure !== null;
   const labelBusy =
     labelPending !== null || refreshing || labelWaitingForRefresh;
-  const defaultRefreshed = Boolean(
+  const defaultLiveRefreshed = Boolean(
     defaultFlow?.jobAtFailure &&
     job !== defaultFlow.jobAtFailure &&
-    detail !== null,
+    detail !== null &&
+    refreshFailure === null,
   );
+  const defaultRefreshed = Boolean(
+    defaultFlow?.jobAtFailure &&
+    (defaultRecovery !== null || defaultLiveRefreshed),
+  );
+  const defaultReviewedJob =
+    defaultRecovery?.job ?? (defaultLiveRefreshed ? job : null);
   const defaultRecoveryFailed =
     defaultFlow?.phase === "refreshing" &&
     !defaultRefreshed &&
@@ -147,8 +220,8 @@ export function VersionActions({
   const defaultReason = defaultFlow?.reason;
   const defaultFlowError = defaultFlow?.error;
   const currentDefault = defaultFlow
-    ? defaultRefreshed
-      ? job.default_version
+    ? defaultRefreshed && defaultReviewedJob
+      ? defaultReviewedJob.default_version
       : defaultFlow.currentDefault
     : null;
   const proposedDefault = defaultFlow?.proposedVersion ?? null;
@@ -156,7 +229,7 @@ export function VersionActions({
     defaultFlow !== null &&
     defaultRefreshed &&
     defaultFlow.reason !== undefined &&
-    job.default_version === defaultFlow.proposedVersion;
+    defaultReviewedJob?.default_version === defaultFlow.proposedVersion;
 
   useEffect(() => {
     mounted.current = true;
@@ -253,9 +326,13 @@ export function VersionActions({
   async function submitLabel(action: LabelAction) {
     if (!detail || labelBusy) return;
     const label = labelDraft.trim();
+    const reviewedLabel =
+      labelConflictRefreshed && labelReviewedDetail
+        ? labelReviewedDetail.label
+        : detail.label;
     if (action === "save" && !label) {
       setLabelFieldError(
-        detail.label !== null
+        reviewedLabel !== null
           ? "Enter a label, or use Remove label to clear the existing label."
           : "Enter a label before saving.",
       );
@@ -263,7 +340,9 @@ export function VersionActions({
       return;
     }
     const index =
-      labelConflict && labelConflictRefreshed ? job.modify_index : labelIndex;
+      labelConflict && labelConflictRefreshed && labelReviewedJob
+        ? labelReviewedJob.modify_index
+        : labelIndex;
     const requestJob = job;
     beginWrite();
     setLabelPending(action);
@@ -353,10 +432,14 @@ export function VersionActions({
     }
     const request: DefaultFlow = {
       phase: "submitting",
-      index: defaultRefreshed ? job.modify_index : defaultFlow.index,
-      currentDefault: defaultRefreshed
-        ? job.default_version
-        : defaultFlow.currentDefault,
+      index:
+        defaultRefreshed && defaultReviewedJob
+          ? defaultReviewedJob.modify_index
+          : defaultFlow.index,
+      currentDefault:
+        defaultRefreshed && defaultReviewedJob
+          ? defaultReviewedJob.default_version
+          : defaultFlow.currentDefault,
       proposedVersion: defaultFlow.proposedVersion,
     };
     const requestJob = job;
@@ -482,13 +565,18 @@ export function VersionActions({
   }
 
   const currentLabel = detail?.label ?? null;
+  const reviewedLabel =
+    labelConflictRefreshed && labelReviewedDetail
+      ? labelReviewedDetail.label
+      : currentLabel;
   const labelAlreadyRemoved =
     labelConflict !== null &&
     labelConflictRefreshed &&
     labelConflict.action === "remove" &&
-    currentLabel === null;
+    reviewedLabel === null;
   const labelForm = Boolean(detail && labelEditing && !labelAlreadyRemoved);
-  const currentLabelText = currentLabel === null ? "none" : `“${currentLabel}”`;
+  const currentLabelText =
+    reviewedLabel === null ? "none" : `“${reviewedLabel}”`;
 
   return (
     <Stack spacing={1.5} sx={{ mb: 1.5 }}>
@@ -558,7 +646,7 @@ export function VersionActions({
                 >
                   Cancel
                 </Button>
-                {currentLabel !== null && (
+                {reviewedLabel !== null && (
                   <Button
                     type="button"
                     size="small"
