@@ -13,6 +13,32 @@ import { createBrowserRouter } from "react-router";
 import { App } from "../../App";
 import { routes } from "../../router";
 
+if (!Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = function () {
+    return {
+      length: 0,
+      item: () => null,
+      [Symbol.iterator]: function* () {
+        // Empty list.
+      },
+    } as unknown as DOMRectList;
+  };
+}
+if (!Range.prototype.getBoundingClientRect) {
+  Range.prototype.getBoundingClientRect = () =>
+    ({
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+}
+
 const routers: Array<{ dispose(): void }> = [];
 
 function stubMatchMedia(narrow = false) {
@@ -690,6 +716,9 @@ it("offers the job overview when a selected version is missing", async () => {
   expect(
     within(selected).getByText("Version v9 was not found in namespace “dev”."),
   ).toBeTruthy();
+  expect(
+    within(selected).queryByRole("button", { name: "View source" }),
+  ).toBeNull();
   const overview = within(selected).getByRole("link", { name: "Job overview" });
   expect(overview.getAttribute("href")).toBe(
     "/ui/jobs/catalog-api?namespace=dev&q=cat",
@@ -3323,4 +3352,189 @@ it("auto-expands failed history on narrow screens", async () => {
       .getAttribute("aria-expanded"),
   ).toBe("true");
   expect(screen.getByRole("button", { name: "Retry history" })).toBeTruthy();
+});
+
+it("fetches source only on request and closes it when the selection changes", async () => {
+  const user = userEvent.setup();
+  const base = fixture({
+    jobs: { [key("dev", "catalog-api")]: job("catalog-api", "dev", 2, 2) },
+    histories: {
+      [key("dev", "catalog-api")]: [
+        summary(2, { is_default: true }),
+        summary(1),
+      ],
+    },
+    versions: {
+      [key("dev", "catalog-api", 2)]: version("catalog-api", "dev", 2, {
+        is_default: true,
+      }),
+      [key("dev", "catalog-api", 1)]: version("catalog-api", "dev", 1),
+    },
+  });
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const match = /^\/v1\/jobs\/catalog-api\/versions\/(\d+)\/source$/.exec(
+        url.pathname,
+      );
+      if (match) {
+        const variables =
+          match[1] === "1" ? '{"serial":9007199254740993}' : "{}";
+        return new Response(
+          `{"jobspec":"# version ${match[1]}\\r\\njob \\"catalog-api\\" {}\\r\\n","variables":${variables}}`,
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }
+      return base(input, options);
+    },
+  );
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  let selected = screen.getByRole("region", { name: "Selected version" });
+  expect(
+    within(selected).getByText("Source may contain unmasked values."),
+  ).toBeTruthy();
+  expect(within(selected).getByText("dev / catalog-api v2")).toBeTruthy();
+  expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
+    false,
+  );
+
+  await user.click(
+    within(selected).getByRole("button", { name: "View source" }),
+  );
+  await screen.findByRole("textbox", { name: "Original jobspec HCL" });
+  await user.click(screen.getByRole("tab", { name: "Variables" }));
+  expect(
+    await screen.findByText(/No separate variable values were supplied\./),
+  ).toBeTruthy();
+
+  await chooseVersion(user, /v1/);
+  await waitFor(() =>
+    expect(locationNow()).toBe(
+      "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+    ),
+  );
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  expect(
+    screen.queryByRole("textbox", { name: "Original jobspec HCL" }),
+  ).toBeNull();
+  selected = screen.getByRole("region", { name: "Selected version" });
+  expect(within(selected).getByText("dev / catalog-api v1")).toBeTruthy();
+  await user.click(
+    within(selected).getByRole("button", { name: "View source" }),
+  );
+  await screen.findByRole("textbox", { name: "Original jobspec HCL" });
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/source")),
+  ).toEqual([
+    "/v1/jobs/catalog-api/versions/2/source?namespace=dev",
+    "/v1/jobs/catalog-api/versions/1/source?namespace=dev",
+  ]);
+
+  await user.click(
+    within(screen.getByRole("navigation", { name: "Job sections" })).getByRole(
+      "link",
+      { name: "Overview" },
+    ),
+  );
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs/catalog-api?namespace=dev&q=cat"),
+  );
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  expect(
+    screen.queryByRole("textbox", { name: "Original jobspec HCL" }),
+  ).toBeNull();
+  const defaultVersion = screen.getByRole("region", {
+    name: "Default version",
+  });
+  expect(within(defaultVersion).getByText("dev / catalog-api v2")).toBeTruthy();
+  await user.click(
+    within(defaultVersion).getByRole("button", { name: "View source" }),
+  );
+  await screen.findByRole("textbox", { name: "Original jobspec HCL" });
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/source")),
+  ).toEqual([
+    "/v1/jobs/catalog-api/versions/2/source?namespace=dev",
+    "/v1/jobs/catalog-api/versions/1/source?namespace=dev",
+    "/v1/jobs/catalog-api/versions/2/source?namespace=dev",
+  ]);
+});
+
+it("keeps version details usable when source fails and retries only source", async () => {
+  const user = userEvent.setup();
+  const base = fixture({
+    jobs: { [key("dev", "catalog-api")]: job("catalog-api", "dev", 2, 2) },
+    histories: {
+      [key("dev", "catalog-api")]: [
+        summary(2, { is_default: true }),
+        summary(1),
+      ],
+    },
+    versions: {
+      [key("dev", "catalog-api", 2)]: version("catalog-api", "dev", 2, {
+        is_default: true,
+        dependencies: [{ job_id: "database", version: 1 }],
+      }),
+      [key("dev", "catalog-api", 1)]: version("catalog-api", "dev", 1),
+    },
+  });
+  let sourceCalls = 0;
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/jobs/catalog-api/versions/2/source") {
+        sourceCalls += 1;
+        if (sourceCalls === 1)
+          return Response.json(
+            { code: "internal_error", message: "Source unavailable." },
+            { status: 500 },
+          );
+        return Response.json({
+          jobspec: 'job "catalog-api" {}\r\n',
+          variables: {},
+        });
+      }
+      return base(input, options);
+    },
+  );
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const metadataBefore = requestedPaths(send).filter(
+    (path) => !path.includes("/source"),
+  ).length;
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "View source" }),
+  );
+  expect(
+    await screen.findByText("Could not load source. Source unavailable."),
+  ).toBeTruthy();
+  expect(sourceCalls).toBe(1);
+  expect(within(selected).getByText("Depends on (1)")).toBeTruthy();
+  expect(within(selected).getByText("Required by (0)")).toBeTruthy();
+  expect(
+    within(selected).getByRole("link", { name: "database v1" }),
+  ).toBeTruthy();
+  expect(
+    within(selected).getByRole("button", { name: "Add label" }),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Version history" })).getByRole(
+      "link",
+      { name: /v1/ },
+    ),
+  ).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Retry source" }));
+  await screen.findByRole("textbox", { name: "Original jobspec HCL" });
+  expect(sourceCalls).toBe(2);
+  expect(
+    requestedPaths(send).filter((path) => !path.includes("/source")),
+  ).toHaveLength(metadataBefore);
 });

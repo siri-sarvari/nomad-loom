@@ -1,0 +1,315 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { parse, stringify } from "lossless-json";
+import { test } from "./fixture";
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
+async function fillCode(page: Page, editor: Locator, text: string) {
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.insertText(text);
+}
+
+async function openVariables(page: Page) {
+  const toggle = page.getByRole("button", {
+    name: /Variables \(optional JSON object\)/,
+  });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  return page.getByRole("textbox", { name: "Variables JSON" });
+}
+
+async function downloadBytes(page: Page, buttonName: string) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: buttonName }).click(),
+  ]);
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  return {
+    filename: download.suggestedFilename(),
+    bytes: readFileSync(path!),
+  };
+}
+
+test("@focused retrieves and downloads uploaded source with exact fidelity and browser hygiene", async ({
+  page,
+  loom,
+}) => {
+  const consoleMessages: string[] = [];
+  page.on("console", (message) => consoleMessages.push(message.text()));
+  await page.addInitScript(() => {
+    const created: string[] = [];
+    const revoked: string[] = [];
+    const create = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (value: Blob | MediaSource) => {
+      const url = create(value);
+      created.push(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url: string) => {
+      revoked.push(url);
+      revoke(url);
+    };
+    (
+      window as unknown as {
+        __sourceBlobUrls?: { created: string[]; revoked: string[] };
+      }
+    ).__sourceBlobUrls = { created, revoked };
+  });
+  const sourceRequests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      url.origin === loom.origin &&
+      url.pathname.startsWith("/v1/") &&
+      url.pathname.endsWith("/source")
+    )
+      sourceRequests.push(url.pathname + url.search);
+  });
+  const blobUrls = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __sourceBlobUrls?: { created: string[]; revoked: string[] };
+          }
+        ).__sourceBlobUrls ?? { created: [], revoked: [] },
+    );
+
+  const jobspecLines = [
+    "# café 雪 sentinel-secret",
+    'variable "serial" { type = number }',
+    'variable "token" { type = string }',
+    'job "catalog-api" {',
+    '  namespace = "production"',
+    '  type = "service"',
+    "  meta {",
+    "    token = var.token",
+    "  }",
+    '  group "api" {',
+    '    task "app" { driver = "docker" }',
+    "  }",
+    "}",
+    "",
+  ];
+  const jobspec = "\uFEFF" + jobspecLines.join("\r\n");
+  const variables = '{"serial":9007199254740993,"token":"sentinel-secret"}';
+
+  await page.goto(loom.origin + "/ui/register");
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "catalog.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(jobspec, "utf8"),
+  });
+  await expect(
+    page.getByRole("textbox", { name: "Uploaded jobspec preview" }),
+  ).toContainText("café 雪 sentinel-secret");
+  const variablesEditor = await openVariables(page);
+  await fillCode(page, variablesEditor, variables);
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=production",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+
+  expect(sourceRequests).toEqual([]);
+  const sourceSection = page.getByRole("region", {
+    name: "Source",
+    exact: true,
+  });
+  await expect(sourceSection).toBeVisible();
+  await expect(
+    sourceSection.getByText("production / catalog-api v1"),
+  ).toBeVisible();
+  await expect(
+    sourceSection.getByText("Source may contain unmasked values."),
+  ).toBeVisible();
+  await expect(
+    sourceSection.getByRole("button", { name: "View source" }),
+  ).toBeVisible();
+
+  await sourceSection.getByRole("button", { name: "View source" }).click();
+  const sourceRegion = page.getByRole("region", {
+    name: "Source for production / catalog-api v1",
+  });
+  await expect(sourceRegion).toBeVisible();
+  await expect
+    .poll(() => sourceRequests)
+    .toEqual(["/v1/jobs/catalog-api/versions/1/source?namespace=production"]);
+  const jobspecEditor = sourceRegion.getByRole("textbox", {
+    name: "Original jobspec HCL",
+  });
+  await expect(jobspecEditor).toBeVisible();
+  await expect(jobspecEditor).toContainText("café 雪 sentinel-secret");
+  await expect(
+    sourceRegion.getByRole("tab", { name: "Jobspec" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    sourceRegion.getByText(/no resolved jobspec is exported\./),
+  ).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  const jobspecDownload = await downloadBytes(page, "Download jobspec");
+  expect(jobspecDownload.filename).toBe("production_catalog-api_v1.nomad");
+  expect(jobspecDownload.bytes.equals(Buffer.from(jobspec, "utf8"))).toBe(true);
+
+  await sourceRegion.getByRole("tab", { name: "Variables" }).click();
+  const variablesViewer = sourceRegion.getByRole("textbox", {
+    name: "Variable values JSON",
+  });
+  await expect(variablesViewer).toBeVisible();
+  await expect(variablesViewer).toContainText(
+    '{"serial":9007199254740993,"token":"sentinel-secret"}',
+  );
+  const variablesDownload = await downloadBytes(page, "Download variables");
+  expect(variablesDownload.filename).toBe(
+    "production_catalog-api_v1.variables.json",
+  );
+  expect(variablesDownload.bytes.toString("utf8")).toBe(variables);
+  expect(stringify(parse(variablesDownload.bytes.toString("utf8")))).toBe(
+    variables,
+  );
+  expect((await blobUrls()).created).toHaveLength(2);
+
+  expect(page.url()).not.toContain("sentinel-secret");
+  expect(page.url()).not.toContain("9007199254740993");
+  const storage = await page.evaluate(() => ({
+    local: JSON.stringify(localStorage),
+    session: JSON.stringify(sessionStorage),
+  }));
+  expect(storage.local).not.toContain("sentinel-secret");
+  expect(storage.local).not.toContain("9007199254740993");
+  expect(storage.session).not.toContain("sentinel-secret");
+  expect(storage.session).not.toContain("9007199254740993");
+  const logged = consoleMessages.join("\n");
+  expect(logged).not.toContain("sentinel-secret");
+  expect(logged).not.toContain("9007199254740993");
+
+  await sourceSection.getByRole("button", { name: "Hide source" }).click();
+  await expect(sourceRegion).toHaveCount(0);
+  await expect(sourceSection.getByRole("textbox")).toHaveCount(0);
+  await expect.poll(async () => (await blobUrls()).revoked.length).toBe(2);
+
+  await sourceSection.getByRole("button", { name: "View source" }).click();
+  await expect(sourceRegion).toBeVisible();
+  await expect
+    .poll(() => sourceRequests)
+    .toEqual([
+      "/v1/jobs/catalog-api/versions/1/source?namespace=production",
+      "/v1/jobs/catalog-api/versions/1/source?namespace=production",
+    ]);
+  await expect(
+    sourceRegion.getByRole("tab", { name: "Jobspec" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await downloadBytes(page, "Download jobspec");
+  await expect.poll(async () => (await blobUrls()).created.length).toBe(3);
+  expect((await blobUrls()).revoked).toHaveLength(2);
+
+  await page
+    .getByRole("navigation", { name: "Job sections" })
+    .getByRole("link", { name: "Overview" })
+    .click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=production",
+  );
+  await expect(
+    page.getByRole("region", {
+      name: "Source for production / catalog-api v1",
+    }),
+  ).toHaveCount(0);
+  await expect.poll(async () => (await blobUrls()).revoked.length).toBe(3);
+  expect(sourceRequests).toHaveLength(2);
+  await expect(
+    page
+      .getByRole("region", { name: "Default version" })
+      .getByRole("button", { name: "View source" }),
+  ).toBeVisible();
+});
+
+test("@focused keeps metadata usable after a source failure and downloads {} for omitted variables", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const jobspec =
+    'job "plain" {\n  namespace = "production"\n  task "app" { driver = "docker" }\n}\n';
+  const registered = await request.post(loom.origin + "/v1/jobs", {
+    data: { jobspec },
+  });
+  expect(registered.status()).toBe(201);
+  let sourceCalls = 0;
+  await page.route(
+    /\/v1\/jobs\/plain\/versions\/1\/source\?namespace=production$/,
+    async (route) => {
+      sourceCalls += 1;
+      if (sourceCalls === 1)
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "internal_error",
+            message: "Source unavailable.",
+          }),
+        });
+      else await route.continue();
+    },
+  );
+
+  await page.goto(
+    loom.origin + "/ui/jobs/plain/versions/1?namespace=production",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "plain v1" }),
+  ).toBeFocused();
+  const selected = page.getByRole("region", {
+    name: "Selected version",
+  });
+  await selected.getByRole("button", { name: "View source" }).click();
+  await expect(
+    selected.getByText("Could not load source. Source unavailable."),
+  ).toBeVisible();
+  expect(sourceCalls).toBe(1);
+  await expect(
+    selected.getByRole("heading", { name: "Depends on (0)" }),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("heading", { name: "Required by (0)" }),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("button", { name: "Add label" }),
+  ).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await selected.getByRole("button", { name: "Retry source" }).click();
+  const sourceRegion = page.getByRole("region", {
+    name: "Source for production / plain v1",
+  });
+  await expect(
+    sourceRegion.getByRole("textbox", { name: "Original jobspec HCL" }),
+  ).toBeVisible();
+  expect(sourceCalls).toBe(2);
+  await sourceRegion.getByRole("tab", { name: "Variables" }).click();
+  await expect(
+    sourceRegion.getByText(/No separate variable values were supplied\./),
+  ).toBeVisible();
+  const variablesDownload = await downloadBytes(page, "Download {}");
+  expect(variablesDownload.filename).toBe("production_plain_v1.variables.json");
+  expect(variablesDownload.bytes.toString("utf8")).toBe("{}");
+  await expectNoAxeViolations(page);
+});

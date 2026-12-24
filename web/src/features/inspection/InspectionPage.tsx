@@ -43,6 +43,7 @@ import {
 } from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
+import { SourceViewer } from "./SourceViewer";
 import { VersionActions } from "./VersionActions";
 import {
   failureCode,
@@ -379,6 +380,13 @@ function OverviewDetails({
             beginRetry();
             versionState.retry();
           }}
+          source={
+            <SourceViewer
+              key={`${target.namespace}\u0000${target.id}\u0000${job.default_version}`}
+              target={target}
+              version={job.default_version}
+            />
+          }
         />
       </Box>
       <IncomingReferencesSection
@@ -736,6 +744,13 @@ function VersionsDetails({
           beginVersionRetry();
           versionState.retry();
         }}
+        source={
+          <SourceViewer
+            key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}`}
+            target={target}
+            version={selectedVersion}
+          />
+        }
       />
     </Box>
   );

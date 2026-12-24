@@ -233,6 +233,25 @@ it("rejects invalid UTF-8 inside an otherwise valid source response", async () =
   });
 });
 
+it("aborts a pending source request without retrying", async () => {
+  const controller = new AbortController();
+  const send = stalledFetch();
+  vi.stubGlobal("fetch", send);
+  const pending = getSource(
+    { namespace: "dev", id: "catalog", version: 1 },
+    controller.signal,
+  );
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({
+    status: 0,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  const options = send.mock.calls[0]?.[1] as RequestInit | undefined;
+  expect(options?.signal?.aborted).toBe(true);
+});
+
 it("preserves valid Unicode including a literal replacement character", async () => {
   const jobspec = "\uFEFF# 雪 \uFFFD\r\n";
   vi.stubGlobal("fetch", async () => Response.json({ jobspec, variables: {} }));

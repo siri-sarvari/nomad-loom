@@ -383,6 +383,7 @@ export function VersionDetails({
   detail,
   dependents,
   onRetryDetail,
+  source,
 }: {
   mode: "summary" | "full";
   target: InspectionTarget;
@@ -391,6 +392,7 @@ export function VersionDetails({
   detail: ScopedRead<VersionDetail>;
   dependents: ScopedRead<Dependent[]>;
   onRetryDetail: () => void;
+  source?: ReactNode;
 }) {
   const narrow = useNarrowLayout();
   const ready = detail.read.status === "ready" ? detail.read.value : null;
@@ -432,6 +434,7 @@ export function VersionDetails({
           />
         </Box>
       </Stack>
+      {ready ? source : null}
     </Stack>
   );
 }
