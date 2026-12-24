@@ -54,7 +54,7 @@ function failure(operation: Operation, status = 0, error?: Schema["Error"]) {
   );
 }
 
-function isPosition(value: unknown): value is number {
+function isCounter(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
@@ -75,7 +75,7 @@ function isDiagnostic(value: unknown): value is Schema["InputDiagnostic"] {
   const hasColumn = diagnostic.column !== undefined;
   return (
     hasLine === hasColumn &&
-    (!hasLine || (isPosition(diagnostic.line) && isPosition(diagnostic.column)))
+    (!hasLine || (isCounter(diagnostic.line) && isCounter(diagnostic.column)))
   );
 }
 
@@ -294,6 +294,36 @@ export async function listVersions(target: Target, signal?: AbortSignal) {
   const versions = await get("/v1/jobs/{job_id}/versions", target, signal);
   if (!Array.isArray(versions)) throw failure("GET", 200);
   return versions;
+}
+
+function isDependent(value: unknown): value is Schema["Dependent"] {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.job_id === "string" &&
+    entry.job_id.length > 0 &&
+    !/^\.{1,3}$/.test(entry.job_id) &&
+    isCounter(entry.version) &&
+    isCounter(entry.required_version)
+  );
+}
+
+export async function listDependents(target: Target, signal?: AbortSignal) {
+  const dependents = await get("/v1/jobs/{job_id}/dependents", target, signal);
+  if (!Array.isArray(dependents) || !dependents.every(isDependent))
+    throw failure("GET", 200);
+  const seen = new Set<string>();
+  for (const entry of dependents) {
+    const reference = JSON.stringify([
+      entry.job_id,
+      entry.version,
+      entry.required_version,
+    ]);
+    if (seen.has(reference)) throw failure("GET", 200);
+    seen.add(reference);
+  }
+  return dependents;
 }
 
 export async function getVersion(target: Exact, signal?: AbortSignal) {

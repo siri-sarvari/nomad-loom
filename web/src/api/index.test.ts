@@ -4,6 +4,7 @@ import {
   getJob,
   getSource,
   getVersion,
+  listDependents,
   listJobs,
   listNamespaces,
   listVersions,
@@ -373,6 +374,31 @@ it.each([
   ],
   ["listJobs missing entry", () => listJobs("dev"), [null]],
   ["listVersions shape", () => listVersions(target), {}],
+  ["listDependents shape", () => listDependents(target), {}],
+  ["listDependents missing entry", () => listDependents(target), [null]],
+  [
+    "listDependents job ID",
+    () => listDependents(target),
+    [{ job_id: "..", version: 1, required_version: 1 }],
+  ],
+  [
+    "listDependents consumer version",
+    () => listDependents(target),
+    [{ job_id: "worker", version: 0, required_version: 1 }],
+  ],
+  [
+    "listDependents required version type",
+    () => listDependents(target),
+    [{ job_id: "worker", version: 1, required_version: "1" }],
+  ],
+  [
+    "listDependents duplicate reference",
+    () => listDependents(target),
+    [
+      { job_id: "worker", version: 1, required_version: 2 },
+      { job_id: "worker", version: 1, required_version: 2 },
+    ],
+  ],
 ] as const)("fails a metadata read with invalid %s", async (_, read, body) => {
   vi.stubGlobal("fetch", async () => Response.json(body));
   await expect(read()).rejects.toMatchObject({
@@ -387,6 +413,21 @@ it("accepts empty metadata collections", async () => {
   await expect(listJobs("dev")).resolves.toEqual([]);
   await expect(listNamespaces()).resolves.toEqual([]);
   await expect(listVersions(target)).resolves.toEqual([]);
+  await expect(listDependents(target)).resolves.toEqual([]);
+});
+
+it("lists direct dependents with an encoded job identity", async () => {
+  const dependents = [
+    { job_id: "catalog/worker", version: 2, required_version: 1 },
+    { job_id: "reports", version: 1, required_version: 2 },
+  ];
+  const send = vi.fn(async () => Response.json(dependents));
+  vi.stubGlobal("fetch", send);
+  await expect(listDependents(target)).resolves.toEqual(dependents);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/a%252Fb/dependents?namespace=dev",
+    expect.objectContaining({ method: "GET", cache: "no-store" }),
+  );
 });
 
 it("lists populated namespaces from the namespaces endpoint", async () => {

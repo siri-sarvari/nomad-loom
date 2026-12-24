@@ -87,6 +87,7 @@ function version(
     label = null as string | null,
     registered_at = "2026-12-18T14:30:00Z",
     is_default = false,
+    dependencies = [] as Array<{ job_id: string; version: number }>,
   } = {},
 ) {
   return {
@@ -96,23 +97,49 @@ function version(
     label,
     registered_at,
     is_default,
-    dependencies: [],
+    dependencies,
   };
 }
+
+type DependentRow = {
+  job_id: string;
+  version: number;
+  required_version: number;
+};
 
 function fixture({
   jobs = {},
   histories = {},
   versions = {},
+  dependents = {},
 }: {
   jobs?: Record<string, ReturnType<typeof job>>;
   histories?: Record<string, ReturnType<typeof summary>[]>;
   versions?: Record<string, ReturnType<typeof version>>;
+  dependents?: Record<string, DependentRow[]>;
 }) {
   return vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
     if (options?.method && options.method !== "GET")
       throw new Error("metadata reads must use GET");
     const url = new URL(String(input), "http://localhost");
+    const namespace = url.searchParams.get("namespace") ?? "default";
+    const dependentMatch = /^\/v1\/jobs\/([^/]+)\/dependents$/.exec(
+      url.pathname,
+    );
+    if (dependentMatch) {
+      let id: string;
+      try {
+        id = decodeURIComponent(dependentMatch[1]);
+      } catch {
+        return new Response("not found", { status: 404 });
+      }
+      if (!jobs[key(namespace, id)])
+        return Response.json(
+          { code: "job_not_found", message: "Job not found." },
+          { status: 404 },
+        );
+      return Response.json(dependents[key(namespace, id)] ?? []);
+    }
     const match = /^\/v1\/jobs\/([^/]+)(?:\/versions(?:\/([1-9]\d*))?)?$/.exec(
       url.pathname,
     );
@@ -123,7 +150,6 @@ function fixture({
     } catch {
       return new Response("not found", { status: 404 });
     }
-    const namespace = url.searchParams.get("namespace") ?? "default";
     if (!match[2] && !url.pathname.endsWith("/versions")) {
       const found = jobs[key(namespace, id)];
       return found
@@ -220,6 +246,7 @@ it("shows the default version summary and links Versions to that exact default",
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/catalog-api?namespace=dev",
     "/v1/jobs/catalog-api/versions/2?namespace=dev",
+    "/v1/jobs/catalog-api/dependents?namespace=dev",
   ]);
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
     false,
@@ -322,6 +349,7 @@ it("lists version history newest first with dates, labels and independent defaul
     "/v1/jobs/catalog-api?namespace=dev",
     "/v1/jobs/catalog-api/versions?namespace=dev",
     "/v1/jobs/catalog-api/versions/2?namespace=dev",
+    "/v1/jobs/catalog-api/dependents?namespace=dev",
   ]);
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
     false,
@@ -506,6 +534,8 @@ it("retries only the failed version history read and restores focus", async () =
         version("catalog-api", "dev", 2, { is_default: true }),
       );
     }
+    if (url.pathname === "/v1/jobs/catalog-api/dependents")
+      return Response.json([]);
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", send);
@@ -566,6 +596,10 @@ it("retries only the failed selected version read and restores focus", async () 
         }),
       );
     }
+    if (url.pathname === "/v1/jobs/catalog-api/dependents")
+      return Response.json([
+        { job_id: "worker", version: 1, required_version: 2 },
+      ]);
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", send);
@@ -575,6 +609,14 @@ it("retries only the failed selected version read and restores focus", async () 
     await screen.findByText("Could not load version v2. Version unavailable."),
   ).toBeTruthy();
   expect(screen.getByRole("region", { name: "Version history" })).toBeTruthy();
+  const requiredBy = screen.getByRole("region", { name: "Required by" });
+  expect(within(requiredBy).getByText("Required by (1)")).toBeTruthy();
+  expect(
+    within(requiredBy)
+      .getByRole("link", { name: "worker v1" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/worker/versions/1?namespace=dev");
+  expect(screen.getByRole("button", { name: "Retry version" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Retry version" }));
   const selected = await screen.findByRole("region", {
     name: "Selected version",
@@ -582,6 +624,9 @@ it("retries only the failed selected version read and restores focus", async () 
   expect(await within(selected).findByText("stable")).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(selected));
   expect(counts).toEqual({ job: 1, history: 1, version: 2 });
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/dependents")),
+  ).toHaveLength(1);
 });
 
 it("retries the overview default version locally and the job through the route loader", async () => {
@@ -612,6 +657,8 @@ it("retries the overview default version locally and the job through the route l
           version("catalog-api", "dev", 2, { is_default: true }),
         );
       }
+      if (url.pathname === "/v1/jobs/catalog-api/dependents")
+        return Response.json([]);
       return new Response("not found", { status: 404 });
     }),
   );
@@ -682,6 +729,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/a%2Fversions?namespace=dev",
     "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
+    "/v1/jobs/a%2Fversions/dependents?namespace=dev",
   ]);
 
   cleanup();
@@ -695,6 +743,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/a%252Fversions?namespace=dev",
     "/v1/jobs/a%252Fversions/versions/1?namespace=dev",
+    "/v1/jobs/a%252Fversions/dependents?namespace=dev",
   ]);
 
   cleanup();
@@ -713,6 +762,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
       "/v1/jobs/a%2Fversions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
+      "/v1/jobs/a%2Fversions/dependents?namespace=dev",
     ]),
   );
 
@@ -729,11 +779,395 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
       "/v1/jobs/a?namespace=dev",
       "/v1/jobs/a/versions?namespace=dev",
       "/v1/jobs/a/versions/2?namespace=dev",
+      "/v1/jobs/a/dependents?namespace=dev",
     ]),
   );
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
     false,
   );
+});
+
+it("shows default prerequisites, filtered dependents and the job-wide reference table", async () => {
+  const user = userEvent.setup();
+  const send = fixture({
+    jobs: { [key("dev", "database")]: job("database", "dev", 1, 2) },
+    dependents: {
+      [key("dev", "database")]: [
+        { job_id: "catalog-api", version: 2, required_version: 1 },
+        { job_id: "reports", version: 1, required_version: 2 },
+        { job_id: "worker", version: 3, required_version: 1 },
+      ],
+    },
+    versions: {
+      [key("dev", "database", 1)]: version("database", "dev", 1, {
+        label: "baseline",
+        registered_at: "2026-12-15T14:30:00Z",
+        is_default: true,
+        dependencies: [{ job_id: "foundation", version: 2 }],
+      }),
+    },
+  });
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/database?namespace=dev&q=cat");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "database" }),
+  ).toBe(document.activeElement);
+  const defaultVersion = screen.getByRole("region", {
+    name: "Default version",
+  });
+  expect(within(defaultVersion).getByText("v1")).toBeTruthy();
+  expect(within(defaultVersion).getByText("baseline")).toBeTruthy();
+  expect(
+    within(defaultVersion)
+      .getByRole("link", { name: "View version" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/database/versions/1?namespace=dev&q=cat");
+
+  const dependsOn = within(defaultVersion).getByRole("region", {
+    name: "Depends on",
+  });
+  expect(within(dependsOn).getByText("Depends on")).toBeTruthy();
+  expect(
+    within(dependsOn)
+      .getByRole("link", { name: "foundation v2" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/foundation/versions/2?namespace=dev&q=cat");
+
+  const requiredBy = within(defaultVersion).getByRole("region", {
+    name: "Required by",
+  });
+  expect(within(requiredBy).getByText("Required by")).toBeTruthy();
+  expect(
+    within(requiredBy)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["catalog-api v2", "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat"],
+    ["worker v3", "/ui/jobs/worker/versions/3?namespace=dev&q=cat"],
+  ]);
+
+  const toggle = screen.getByRole("button", {
+    name: "Incoming references across all versions (3)",
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await user.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const table = screen.getByRole("table", { name: "Incoming references" });
+  expect(
+    within(table)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["catalog-api v2", "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat"],
+    ["database v1", "/ui/jobs/database/versions/1?namespace=dev&q=cat"],
+    ["reports v1", "/ui/jobs/reports/versions/1?namespace=dev&q=cat"],
+    ["database v2", "/ui/jobs/database/versions/2?namespace=dev&q=cat"],
+    ["worker v3", "/ui/jobs/worker/versions/3?namespace=dev&q=cat"],
+    ["database v1", "/ui/jobs/database/versions/1?namespace=dev&q=cat"],
+  ]);
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/dependents")),
+  ).toEqual(["/v1/jobs/database/dependents?namespace=dev"]);
+});
+
+it("lists selected version prerequisites and locates dependents from one job-wide response", async () => {
+  const user = userEvent.setup();
+  const send = fixture({
+    jobs: { [key("dev", "database")]: job("database", "dev", 2, 2) },
+    histories: {
+      [key("dev", "database")]: [
+        summary(2, { is_default: true }),
+        summary(1, { label: "legacy" }),
+      ],
+    },
+    versions: {
+      [key("dev", "database", 1)]: version("database", "dev", 1, {
+        label: "legacy",
+        dependencies: [
+          { job_id: "foundation", version: 2 },
+          { job_id: "metrics", version: 1 },
+        ],
+      }),
+      [key("dev", "database", 2)]: version("database", "dev", 2, {
+        is_default: true,
+      }),
+    },
+    dependents: {
+      [key("dev", "database")]: [
+        { job_id: "catalog-api", version: 2, required_version: 1 },
+        { job_id: "reports", version: 1, required_version: 2 },
+        { job_id: "worker", version: 3, required_version: 1 },
+      ],
+    },
+  });
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/database/versions/1?namespace=dev&q=cat");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "database v1" }),
+  ).toBe(document.activeElement);
+  let selected = screen.getByRole("region", { name: "Selected version" });
+  const dependsOn = within(selected).getByRole("region", {
+    name: "Depends on",
+  });
+  expect(within(dependsOn).getByText("Depends on (2)")).toBeTruthy();
+  expect(
+    within(dependsOn)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["foundation v2", "/ui/jobs/foundation/versions/2?namespace=dev&q=cat"],
+    ["metrics v1", "/ui/jobs/metrics/versions/1?namespace=dev&q=cat"],
+  ]);
+  const requiredBy = within(selected).getByRole("region", {
+    name: "Required by",
+  });
+  expect(within(requiredBy).getByText("Required by (2)")).toBeTruthy();
+  expect(
+    within(requiredBy)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["catalog-api v2", "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat"],
+    ["worker v3", "/ui/jobs/worker/versions/3?namespace=dev&q=cat"],
+  ]);
+  expect(
+    screen.queryByRole("button", { name: /Incoming references/ }),
+  ).toBeNull();
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/dependents")),
+  ).toEqual(["/v1/jobs/database/dependents?namespace=dev"]);
+
+  const history = screen.getByRole("region", { name: "Version history" });
+  await user.click(within(history).getByRole("link", { name: /v2/ }));
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "database v2" }),
+  ).toBe(document.activeElement);
+  selected = screen.getByRole("region", { name: "Selected version" });
+  const emptyDepends = within(selected).getByRole("region", {
+    name: "Depends on",
+  });
+  expect(within(emptyDepends).getByText("Depends on (0)")).toBeTruthy();
+  expect(within(emptyDepends).getByText("None")).toBeTruthy();
+  const reportsOnly = within(selected).getByRole("region", {
+    name: "Required by",
+  });
+  expect(within(reportsOnly).getByText("Required by (1)")).toBeTruthy();
+  expect(
+    within(reportsOnly)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["reports v1", "/ui/jobs/reports/versions/1?namespace=dev&q=cat"],
+  ]);
+});
+
+it("distinguishes empty incoming references from a known zero total", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    fixture({
+      jobs: { [key("dev", "database")]: job("database", "dev", 1, 1) },
+      versions: {
+        [key("dev", "database", 1)]: version("database", "dev", 1, {
+          is_default: true,
+        }),
+      },
+    }),
+  );
+  renderApp("/ui/jobs/database?namespace=dev");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "database" }),
+  ).toBe(document.activeElement);
+  const defaultVersion = screen.getByRole("region", {
+    name: "Default version",
+  });
+  const requiredBy = within(defaultVersion).getByRole("region", {
+    name: "Required by",
+  });
+  expect(within(requiredBy).getByText("Required by")).toBeTruthy();
+  expect(within(requiredBy).getByText("None")).toBeTruthy();
+  expect(within(requiredBy).queryByRole("alert")).toBeNull();
+  expect(
+    within(defaultVersion).getByRole("region", { name: "Depends on" })
+      .textContent,
+  ).toContain("None");
+
+  const toggle = screen.getByRole("button", {
+    name: "Incoming references across all versions (0)",
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await user.click(toggle);
+  const incoming = screen.getByRole("region", {
+    name: "Incoming references across all versions",
+  });
+  expect(within(incoming).getByText("No incoming references.")).toBeTruthy();
+  expect(within(incoming).queryByRole("alert")).toBeNull();
+});
+
+it("keeps relationships usable when dependents fail and retries only that read", async () => {
+  const user = userEvent.setup();
+  const base = fixture({
+    jobs: { [key("dev", "database")]: job("database", "dev", 1, 1) },
+    versions: {
+      [key("dev", "database", 1)]: version("database", "dev", 1, {
+        is_default: true,
+        dependencies: [{ job_id: "foundation", version: 2 }],
+      }),
+    },
+    dependents: {
+      [key("dev", "database")]: [
+        { job_id: "catalog-api", version: 2, required_version: 1 },
+      ],
+    },
+  });
+  let dependentCalls = 0;
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/dependents")) {
+        dependentCalls += 1;
+        if (dependentCalls < 3)
+          return Response.json(
+            { code: "internal_error", message: "Dependents unavailable." },
+            { status: 500 },
+          );
+      }
+      return base(input, options);
+    },
+  );
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/database?namespace=dev");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "database" }),
+  ).toBe(document.activeElement);
+  expect(
+    await screen.findAllByText(
+      "Could not load incoming references. Dependents unavailable.",
+    ),
+  ).toHaveLength(2);
+  const defaultVersion = screen.getByRole("region", {
+    name: "Default version",
+  });
+  expect(
+    within(
+      within(defaultVersion).getByRole("region", { name: "Depends on" }),
+    ).getByRole("link", { name: "foundation v2" }),
+  ).toBeTruthy();
+  const requiredBy = within(defaultVersion).getByRole("region", {
+    name: "Required by",
+  });
+  expect(within(requiredBy).queryByText("None")).toBeNull();
+  const toggle = screen.getByRole("button", {
+    name: "Incoming references across all versions",
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+  await user.click(
+    within(requiredBy).getByRole("button", { name: "Retry required by" }),
+  );
+  await waitFor(() => expect(dependentCalls).toBe(2));
+  expect(
+    await within(requiredBy).findByRole("button", {
+      name: "Retry required by",
+    }),
+  ).toBeTruthy();
+  await user.click(
+    screen.getByRole("button", { name: "Retry incoming references" }),
+  );
+  const incoming = screen.getByRole("region", {
+    name: "Incoming references across all versions",
+  });
+  const table = await within(incoming).findByRole("table", {
+    name: "Incoming references",
+  });
+  expect(
+    within(table).getByRole("link", { name: "catalog-api v2" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", {
+      name: "Incoming references across all versions (1)",
+    }),
+  ).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(incoming));
+  expect(dependentCalls).toBe(3);
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/versions/1")),
+  ).toHaveLength(1);
+});
+
+it("keeps selected version details usable when dependents fail", async () => {
+  const user = userEvent.setup();
+  const base = fixture({
+    jobs: { [key("dev", "database")]: job("database", "dev", 2, 2) },
+    histories: {
+      [key("dev", "database")]: [summary(2, { is_default: true }), summary(1)],
+    },
+    versions: {
+      [key("dev", "database", 2)]: version("database", "dev", 2, {
+        label: "stable",
+        is_default: true,
+      }),
+    },
+    dependents: {
+      [key("dev", "database")]: [
+        { job_id: "reports", version: 1, required_version: 2 },
+      ],
+    },
+  });
+  let dependentCalls = 0;
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/dependents")) {
+        dependentCalls += 1;
+        if (dependentCalls === 1)
+          return Response.json(
+            { code: "internal_error", message: "Dependents unavailable." },
+            { status: 500 },
+          );
+      }
+      return base(input, options);
+    },
+  );
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/database/versions/2?namespace=dev");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "database v2" }),
+  ).toBe(document.activeElement);
+  expect(
+    await screen.findByText(
+      "Could not load incoming references. Dependents unavailable.",
+    ),
+  ).toBeTruthy();
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  expect(within(selected).getByText("stable")).toBeTruthy();
+  const dependsOn = within(selected).getByRole("region", {
+    name: "Depends on",
+  });
+  expect(within(dependsOn).getByText("Depends on (0)")).toBeTruthy();
+  expect(within(dependsOn).getByText("None")).toBeTruthy();
+  const requiredBy = within(selected).getByRole("region", {
+    name: "Required by",
+  });
+  expect(within(requiredBy).getByText("Required by")).toBeTruthy();
+  expect(within(requiredBy).queryByText("None")).toBeNull();
+  await user.click(
+    within(requiredBy).getByRole("button", { name: "Retry required by" }),
+  );
+  expect(
+    await within(requiredBy).findByRole("link", { name: "reports v1" }),
+  ).toBeTruthy();
+  expect(within(requiredBy).getByText("Required by (1)")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(requiredBy));
+  expect(dependentCalls).toBe(2);
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/versions/2")),
+  ).toHaveLength(1);
 });
 
 it("moves history into an expandable section above selected details on narrow screens", async () => {
@@ -752,7 +1186,13 @@ it("moves history into an expandable section above selected details on narrow sc
       versions: {
         [key("dev", "catalog-api", 2)]: version("catalog-api", "dev", 2, {
           is_default: true,
+          dependencies: [{ job_id: "database", version: 1 }],
         }),
+      },
+      dependents: {
+        [key("dev", "catalog-api")]: [
+          { job_id: "gateway", version: 1, required_version: 2 },
+        ],
       },
     }),
   );
@@ -760,7 +1200,18 @@ it("moves history into an expandable section above selected details on narrow sc
   await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
   const toggle = screen.getByRole("button", { name: "History" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getByRole("region", { name: "Selected version" })).toBeTruthy();
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  expect(selected).toBeTruthy();
+  expect(
+    within(
+      within(selected).getByRole("region", { name: "Depends on" }),
+    ).getByRole("link", { name: "database v1" }),
+  ).toBeTruthy();
+  expect(
+    within(
+      within(selected).getByRole("region", { name: "Required by" }),
+    ).getByRole("link", { name: "gateway v1" }),
+  ).toBeTruthy();
   await user.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(
@@ -836,6 +1287,8 @@ it("auto-expands failed history on narrow screens", async () => {
         return Response.json(
           version("catalog-api", "dev", 2, { is_default: true }),
         );
+      if (url.pathname === "/v1/jobs/catalog-api/dependents")
+        return Response.json([]);
       return new Response("not found", { status: 404 });
     }),
   );

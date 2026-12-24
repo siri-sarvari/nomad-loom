@@ -2,9 +2,16 @@ import type {
   LoaderFunctionArgs,
   ShouldRevalidateFunctionArgs,
 } from "react-router";
-import { getJob, getVersion, listJobs, listVersions } from "./api";
+import {
+  getJob,
+  getVersion,
+  listDependents,
+  listJobs,
+  listVersions,
+} from "./api";
 import { resourceKey, type Read } from "./reads";
 import {
+  readDependentsResource,
   readJobResource,
   readJobsResource,
   readNamespacesResource,
@@ -24,6 +31,7 @@ export type JobSummary = Awaited<ReturnType<typeof listJobs>>[number];
 export type VersionSummary = Awaited<ReturnType<typeof listVersions>>[number];
 export type JobDetail = Awaited<ReturnType<typeof getJob>>;
 export type VersionDetail = Awaited<ReturnType<typeof getVersion>>;
+export type Dependent = Awaited<ReturnType<typeof listDependents>>[number];
 
 // Loader data keeps metadata selection only; local search stays in the URL.
 export type JobsLoaderData =
@@ -44,6 +52,7 @@ export type OverviewLoaderData =
       reads: {
         job: Read<JobDetail>;
         version: Read<VersionDetail> | null;
+        dependents: Read<Dependent[]> | null;
       };
     }
   | { resource: null; selection: null; reads: null };
@@ -56,6 +65,7 @@ export type VersionLoaderData =
         job: Read<JobDetail>;
         versions: Read<VersionSummary[]> | null;
         version: Read<VersionDetail> | null;
+        dependents: Read<Dependent[]> | null;
       };
     }
   | { resource: null; selection: null; reads: null };
@@ -118,17 +128,18 @@ export async function overviewLoader({
   };
   const job = await readJobResource(target, signal);
   let version: Read<VersionDetail> | null = null;
+  let dependents: Read<Dependent[]> | null = null;
   if (job.status === "ready") {
     const versionNumber = job.value.default_version;
-    version = await readVersionResource(
-      { ...target, version: versionNumber },
-      signal,
-    );
+    [version, dependents] = await Promise.all([
+      readVersionResource({ ...target, version: versionNumber }, signal),
+      readDependentsResource(target, signal),
+    ]);
   }
   return {
     resource: routeResource(route),
     selection,
-    reads: { job, version },
+    reads: { job, version, dependents },
   };
 }
 
@@ -149,16 +160,18 @@ export async function versionLoader({
   const job = await readJobResource(target, signal);
   let versions: Read<VersionSummary[]> | null = null;
   let version: Read<VersionDetail> | null = null;
+  let dependents: Read<Dependent[]> | null = null;
   if (job.status === "ready") {
-    [versions, version] = await Promise.all([
+    [versions, version, dependents] = await Promise.all([
       readVersionsResource(target, signal),
       readVersionResource({ ...target, version: route.version }, signal),
+      readDependentsResource(target, signal),
     ]);
   }
   return {
     resource: routeResource(route),
     selection,
-    reads: { job, versions, version },
+    reads: { job, versions, version, dependents },
   };
 }
 

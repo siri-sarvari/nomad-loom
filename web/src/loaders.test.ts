@@ -139,6 +139,10 @@ it("reads the exact default version after job metadata on overview", async () =>
       return Response.json(job(rawId, "dev", 2));
     if (url.pathname === `/v1/jobs/${encodedId}/versions/2`)
       return Response.json(version(rawId, "dev", 2));
+    if (url.pathname === `/v1/jobs/${encodedId}/dependents`)
+      return Response.json([
+        { job_id: "worker", version: 3, required_version: 2 },
+      ]);
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", send);
@@ -159,11 +163,17 @@ it("reads the exact default version after job metadata on overview", async () =>
         status: "ready",
         value: version(rawId, "dev", 2),
       },
+      dependents: {
+        resource: '["dependents","dev","a%2Fb"]',
+        status: "ready",
+        value: [{ job_id: "worker", version: 3, required_version: 2 }],
+      },
     },
   });
   expect(urls(send)).toEqual([
     `/v1/jobs/${encodedId}?namespace=dev`,
     `/v1/jobs/${encodedId}/versions/2?namespace=dev`,
+    `/v1/jobs/${encodedId}/dependents?namespace=dev`,
   ]);
 });
 
@@ -178,7 +188,11 @@ it("keeps overview job and version failures independent", async () => {
   );
   const missing = await overviewLoader(args("/ui/jobs/missing?namespace=dev"));
   expect(missing).toMatchObject({
-    reads: { job: { status: "failed", message: "Absent." }, version: null },
+    reads: {
+      job: { status: "failed", message: "Absent." },
+      version: null,
+      dependents: null,
+    },
   });
 
   const send = vi.fn(async (input: string | URL | Request) => {
@@ -187,6 +201,8 @@ it("keeps overview job and version failures independent", async () => {
       return Response.json(job("catalog"));
     if (url.pathname === "/v1/jobs/catalog/versions/2")
       return errorResponse("Version read failed.");
+    if (url.pathname === "/v1/jobs/catalog/dependents")
+      return Response.json([]);
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", send);
@@ -197,9 +213,10 @@ it("keeps overview job and version failures independent", async () => {
     reads: {
       job: { status: "ready", value: job("catalog") },
       version: { status: "failed", message: "Version read failed." },
+      dependents: { status: "ready", value: [] },
     },
   });
-  expect(urls(send)).toHaveLength(2);
+  expect(urls(send)).toHaveLength(3);
 });
 
 it("preserves structured registry errors for failed reads", async () => {
@@ -305,6 +322,10 @@ it("loads job metadata before history and the exact selected version", async () 
       return Response.json([summary(2, true), summary(1, false)]);
     if (url.pathname === `/v1/jobs/${encodedId}/versions/1`)
       return Response.json(version(rawId, "dev", 1, false));
+    if (url.pathname === `/v1/jobs/${encodedId}/dependents`)
+      return Response.json([
+        { job_id: "worker", version: 1, required_version: 1 },
+      ]);
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", send);
@@ -329,6 +350,11 @@ it("loads job metadata before history and the exact selected version", async () 
         status: "ready",
         value: version(rawId, "dev", 1, false),
       },
+      dependents: {
+        resource: '["dependents","dev","a%2Fb"]',
+        status: "ready",
+        value: [{ job_id: "worker", version: 1, required_version: 1 }],
+      },
     },
   });
   const requested = urls(send);
@@ -337,6 +363,7 @@ it("loads job metadata before history and the exact selected version", async () 
     new Set([
       `/v1/jobs/${encodedId}/versions?namespace=dev`,
       `/v1/jobs/${encodedId}/versions/1?namespace=dev`,
+      `/v1/jobs/${encodedId}/dependents?namespace=dev`,
     ]),
   );
 });
@@ -350,6 +377,8 @@ it("keeps version history and selected version failures independent", async () =
       return errorResponse("History failed.");
     if (url.pathname === "/v1/jobs/catalog/versions/1")
       return Response.json(version("catalog", "dev", 1, false));
+    if (url.pathname === "/v1/jobs/catalog/dependents")
+      return Response.json([]);
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", send);
@@ -361,8 +390,53 @@ it("keeps version history and selected version failures independent", async () =
       job: { status: "ready" },
       versions: { status: "failed", message: "History failed." },
       version: { status: "ready", value: version("catalog", "dev", 1, false) },
+      dependents: { status: "ready", value: [] },
     },
   });
+});
+
+it("keeps dependent-reference failures independent from version details", async () => {
+  const send = vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/v1/jobs/catalog")
+      return Response.json(job("catalog"));
+    if (url.pathname === "/v1/jobs/catalog/versions")
+      return Response.json([summary(2, true)]);
+    if (url.pathname === "/v1/jobs/catalog/versions/2")
+      return Response.json(version("catalog", "dev", 2));
+    if (url.pathname === "/v1/jobs/catalog/dependents")
+      return errorResponse("References unavailable.");
+    return new Response("not found", { status: 404 });
+  });
+  vi.stubGlobal("fetch", send);
+  const overview = await overviewLoader(args("/ui/jobs/catalog?namespace=dev"));
+  expect(overview).toMatchObject({
+    reads: {
+      job: { status: "ready" },
+      version: { status: "ready" },
+      dependents: {
+        status: "failed",
+        message: "References unavailable.",
+      },
+    },
+  });
+  const versions = await versionLoader(
+    args("/ui/jobs/catalog/versions/2?namespace=dev"),
+  );
+  expect(versions).toMatchObject({
+    reads: {
+      job: { status: "ready" },
+      versions: { status: "ready" },
+      version: { status: "ready" },
+      dependents: {
+        status: "failed",
+        message: "References unavailable.",
+      },
+    },
+  });
+  expect(urls(send).filter((url) => url.includes("/dependents"))).toHaveLength(
+    2,
+  );
 });
 
 it("skips dependent reads when job metadata fails", async () => {
@@ -373,6 +447,7 @@ it("skips dependent reads when job metadata fails", async () => {
     reads: {
       job: { status: "failed", message: "Job missing." },
       version: null,
+      dependents: null,
     },
   });
   const versions = await versionLoader(
@@ -383,6 +458,7 @@ it("skips dependent reads when job metadata fails", async () => {
       job: { status: "failed", message: "Job missing." },
       versions: null,
       version: null,
+      dependents: null,
     },
   });
   expect(send).toHaveBeenCalledTimes(2);
@@ -441,6 +517,8 @@ it("reads only metadata through GET requests", async () => {
         return Response.json([summary(2, true)]);
       if (url.pathname === "/v1/jobs/catalog/versions/2")
         return Response.json(version("catalog"));
+      if (url.pathname === "/v1/jobs/catalog/dependents")
+        return Response.json([]);
       return new Response("not found", { status: 404 });
     },
   );

@@ -387,9 +387,10 @@ scan and restart without registry features or a Nomad server.
 identical job IDs in different namespaces and verify namespace selection,
 local search, job links, manual namespace entry and history restoration.
 [Job inspection browser tests](../../web/browser/inspection.spec.ts) verify
-default and historical version inspection, escaped job identities, missing
-jobs and versions, metadata-only requests, scoped retries, narrow history
-navigation and pending feedback.
+default and historical version inspection, exact prerequisites and dependents
+across historical versions, escaped job identities, missing jobs and versions,
+metadata-only requests, scoped retries, narrow history navigation and
+relationship layout, and pending feedback.
 [Registration browser tests](../../web/browser/registration.spec.ts) verify
 uploaded and pasted jobspecs, exact variable values, standalone and dependent
 registrations, subsequent versions, prerequisite conflicts and missing pins,

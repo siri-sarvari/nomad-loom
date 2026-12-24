@@ -1,6 +1,7 @@
 import {
   getJob,
   getVersion,
+  listDependents,
   listJobs,
   listNamespaces,
   listVersions,
@@ -50,5 +51,16 @@ export function readVersionResource(
     resourceKey("version", namespace, id, version),
     signal,
     (nextSignal) => getVersion({ namespace, id, version }, nextSignal),
+  );
+}
+
+export function readDependentsResource(
+  { namespace, id }: Target,
+  signal?: AbortSignal,
+) {
+  return readResource(
+    resourceKey("dependents", namespace, id),
+    signal,
+    (nextSignal) => listDependents({ namespace, id }, nextSignal),
   );
 }
