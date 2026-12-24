@@ -133,6 +133,7 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
       "/v1/jobs?namespace=dev",
       "/v1/jobs/a%252Fb?namespace=dev",
       "/v1/jobs/a%252Fb/versions/1?namespace=dev",
+      "/v1/jobs/a%252Fb/dependents?namespace=dev",
     ]),
   );
   expect(
@@ -142,6 +143,7 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
   ).toEqual([
     "/v1/jobs/a%252Fb?namespace=dev",
     "/v1/jobs/a%252Fb/versions/1?namespace=dev",
+    "/v1/jobs/a%252Fb/dependents?namespace=dev",
   ]);
 });
 
