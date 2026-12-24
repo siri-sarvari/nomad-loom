@@ -108,6 +108,36 @@ async function fillPaste(page: Page, jobspec: string) {
   return editor;
 }
 
+async function deferFileReads(page: Page, names: string[]) {
+  await page.evaluate((deferredNames) => {
+    const original = File.prototype.arrayBuffer;
+    const pending = new Map<string, () => void>();
+    (
+      window as unknown as { __deferredFileReads?: Map<string, () => void> }
+    ).__deferredFileReads = pending;
+    File.prototype.arrayBuffer = function (this: File) {
+      if (!deferredNames.includes(this.name)) return original.call(this);
+      return new Promise<ArrayBuffer>((resolve, reject) => {
+        pending.set(this.name, () => {
+          original.call(this).then(resolve, reject);
+        });
+      });
+    };
+  }, names);
+}
+
+async function finishFileRead(page: Page, name: string) {
+  await page.evaluate((fileName) => {
+    const pending = (
+      window as unknown as { __deferredFileReads?: Map<string, () => void> }
+    ).__deferredFileReads;
+    const finish = pending?.get(fileName);
+    if (!finish) throw new Error(`No deferred read for ${fileName}`);
+    pending?.delete(fileName);
+    finish();
+  }, name);
+}
+
 function editorLines(editor: Locator) {
   return editor.locator(".cm-line").allTextContents();
 }
@@ -261,6 +291,146 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
     is_default: true,
     dependencies: [],
   });
+});
+
+test("@focused recovers when a replacement upload is rejected during evaluation", async ({
+  page,
+  loom,
+}) => {
+  let attempts = 0;
+  let startEvaluate!: () => void;
+  const evaluateStarted = new Promise<void>((resolve) => {
+    startEvaluate = resolve;
+  });
+  let releaseEvaluate!: () => void;
+  const evaluateGate = new Promise<void>((resolve) => {
+    releaseEvaluate = resolve;
+  });
+  await page.route("**/v1/jobs/evaluate", async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      startEvaluate();
+      await evaluateGate;
+      try {
+        await route.continue();
+      } catch {
+        // The pending evaluation is aborted when the replacement is selected.
+      }
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto(loom.origin + "/ui/register");
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "catalog-api.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(normalJobspec("catalog-api", "dev"), "utf8"),
+  });
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await evaluateStarted;
+  expect(attempts).toBe(1);
+
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "invalid.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from([0xff, 0xfe]),
+  });
+  await expect(
+    page.getByText(/That file is not valid UTF-8 text/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Uploaded jobspec preview" }),
+  ).toContainText("catalog-api");
+  await expect(
+    page.getByRole("button", { name: "Evaluate and continue" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByText("Reading the selected file…")).toHaveCount(0);
+  releaseEvaluate();
+  await expect(
+    page.getByRole("region", { name: "Job definition" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toBeVisible();
+  await expect(page.getByText("dev / catalog-api")).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
+test("@focused waits for the latest replacement upload before evaluating", async ({
+  page,
+  loom,
+}) => {
+  let evaluations = 0;
+  page.on("request", (sent) => {
+    if (new URL(sent.url()).pathname === "/v1/jobs/evaluate") evaluations += 1;
+  });
+  await page.goto(loom.origin + "/ui/register");
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "first.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(normalJobspec("first-job", "dev"), "utf8"),
+  });
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(page.getByText("dev / first-job")).toBeVisible();
+  await page.getByRole("button", { name: "Back to edit" }).click();
+  await expect(
+    page.getByRole("region", { name: "Job definition" }),
+  ).toBeVisible();
+  expect(evaluations).toBe(1);
+
+  await deferFileReads(page, ["slow.hcl", "newer.hcl"]);
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "slow.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(normalJobspec("slow-job", "dev"), "utf8"),
+  });
+  await expect(page.getByText("Reading the selected file…")).toBeVisible();
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "newer.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(normalJobspec("newer-job", "dev"), "utf8"),
+  });
+  const definitionForm = page
+    .getByRole("region", { name: "Job definition" })
+    .locator("form");
+  await definitionForm.evaluate((element) => {
+    (element as HTMLFormElement).requestSubmit();
+  });
+  await page.waitForTimeout(50);
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toHaveCount(0);
+  expect(evaluations).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Evaluate and continue" }),
+  ).toBeDisabled();
+
+  await finishFileRead(page, "newer.hcl");
+  await expect(
+    page.getByRole("textbox", { name: "Uploaded jobspec preview" }),
+  ).toContainText("newer-job");
+  await expect(page.getByText("Reading the selected file…")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Evaluate and continue" }),
+  ).toBeEnabled();
+  await finishFileRead(page, "slow.hcl");
+  await page.waitForTimeout(100);
+  await expect(
+    page.getByRole("textbox", { name: "Uploaded jobspec preview" }),
+  ).toContainText("newer-job");
+  await expect(page.getByText("Reading the selected file…")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(page.getByText("dev / newer-job")).toBeVisible();
+  expect(evaluations).toBe(2);
 });
 
 test("@focused retries job lookup and allows a standalone registration when dependency choices fail", async ({

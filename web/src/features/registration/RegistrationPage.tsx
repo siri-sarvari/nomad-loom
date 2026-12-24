@@ -521,6 +521,7 @@ export function RegistrationPage() {
   const evaluationSequence = useRef(0);
   const evaluationController = useRef<AbortController | null>(null);
   const evaluationInFlight = useRef(false);
+  const uploadSequence = useRef(0);
   const jobSequence = useRef(0);
   const jobController = useRef<AbortController | null>(null);
   const candidatesSequence = useRef(0);
@@ -601,6 +602,7 @@ export function RegistrationPage() {
 
   function abortAllRequests() {
     cancelEvaluation();
+    uploadSequence.current += 1;
     jobController.current?.abort();
     candidatesController.current?.abort();
     for (const controller of rowControllers.current.values())
@@ -628,6 +630,7 @@ export function RegistrationPage() {
     return () => {
       mounted.current = false;
       evaluationSequence.current += 1;
+      uploadSequence.current += 1;
       evaluationController.current?.abort();
       jobController.current?.abort();
       candidatesController.current?.abort();
@@ -768,8 +771,20 @@ export function RegistrationPage() {
   }
 
   function evaluate() {
-    if (evaluation.status === "pending" || evaluationInFlight.current) return;
-    if (evaluation.status === "ready") {
+    if (
+      draft.uploadPending ||
+      evaluation.status === "pending" ||
+      evaluationInFlight.current
+    )
+      return;
+    if (
+      evaluation.status === "ready" &&
+      evaluation.revision === draft.revision &&
+      draft.review &&
+      evaluation.target.namespace === draft.review.target.namespace &&
+      evaluation.target.job_id === draft.review.target.job_id &&
+      evaluation.target.region === draft.review.target.region
+    ) {
       dispatch({ type: "continueToReview" });
       return;
     }
@@ -836,8 +851,11 @@ export function RegistrationPage() {
   }
 
   async function chooseFile(file: File) {
+    const sequence = ++uploadSequence.current;
     cancelEvaluation();
+    dispatch({ type: "uploadStarted" });
     const result = await decodeUpload(file);
+    if (sequence !== uploadSequence.current || !mounted.current) return;
     if (result.ok) {
       dispatch({
         type: "uploadSucceeded",
@@ -862,6 +880,7 @@ export function RegistrationPage() {
   }
 
   function removeUpload() {
+    uploadSequence.current += 1;
     cancelEvaluation();
     dispatch({ type: "uploadRemoved" });
   }
@@ -1165,8 +1184,17 @@ export function RegistrationPage() {
     !isExistingJob ||
     Boolean(submitting) ||
     review?.conflictRefresh.status !== "idle";
+  const evaluationCurrent =
+    evaluation.status === "ready" &&
+    evaluation.revision === draft.revision &&
+    review !== null &&
+    evaluation.target.namespace === review.target.namespace &&
+    evaluation.target.job_id === review.target.job_id &&
+    evaluation.target.region === review.target.region;
   const registerDisabled =
     Boolean(submitting) ||
+    draft.uploadPending ||
+    !evaluationCurrent ||
     review?.job.status !== "ready" ||
     review?.conflictRefresh.status !== "idle" ||
     review?.dependencyRefresh.status !== "idle";
@@ -1261,6 +1289,7 @@ export function RegistrationPage() {
               <Tabs
                 value={draft.mode}
                 onChange={(_, value: DraftState["mode"]) => {
+                  uploadSequence.current += 1;
                   cancelEvaluation();
                   dispatch({ type: "modeChanged", mode: value });
                 }}
@@ -1274,6 +1303,15 @@ export function RegistrationPage() {
 
             {draft.mode === "upload" ? (
               <Stack spacing={1.5}>
+                {draft.uploadPending && (
+                  <Typography
+                    role="status"
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    Reading the selected file…
+                  </Typography>
+                )}
                 {draft.upload ? (
                   <>
                     <Stack
@@ -1343,9 +1381,7 @@ export function RegistrationPage() {
                 {draft.uploadError && (
                   <Alert
                     severity="error"
-                    onClose={() =>
-                      dispatch({ type: "uploadRejected", message: "" })
-                    }
+                    onClose={() => dispatch({ type: "uploadErrorCleared" })}
                   >
                     {draft.uploadError}
                   </Alert>
@@ -1470,7 +1506,9 @@ export function RegistrationPage() {
                 type="submit"
                 variant="contained"
                 loading={evaluation.status === "pending"}
-                disabled={evaluation.status === "pending"}
+                disabled={
+                  draft.uploadPending || evaluation.status === "pending"
+                }
                 fullWidth={narrow}
               >
                 Evaluate and continue

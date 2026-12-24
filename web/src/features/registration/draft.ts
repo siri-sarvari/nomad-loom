@@ -65,6 +65,7 @@ export type DraftState = {
   mode: "upload" | "paste";
   upload: { filename: string; text: string } | null;
   uploadError: string | null;
+  uploadPending: boolean;
   pasted: string;
   variables: string;
   revision: number;
@@ -83,6 +84,7 @@ export function initialDraft(): DraftState {
     mode: "upload",
     upload: null,
     uploadError: null,
+    uploadPending: false,
     pasted: "",
     variables: "",
     revision: 0,
@@ -99,6 +101,7 @@ export function activeJobspec(state: DraftState): string | null {
 export function isDraftDirty(state: DraftState): boolean {
   return Boolean(
     state.upload ||
+    state.uploadPending ||
     state.pasted ||
     state.variables ||
     state.review?.label ||
@@ -110,6 +113,7 @@ export function isDraftDirty(state: DraftState): boolean {
 function invalidateEvaluation(state: DraftState): DraftState {
   return {
     ...state,
+    step: "definition",
     revision: state.revision + 1,
     evaluation: { status: "idle" },
   };
@@ -157,8 +161,10 @@ function updateRow(
 
 export type DraftAction =
   | { type: "modeChanged"; mode: DraftState["mode"] }
+  | { type: "uploadStarted" }
   | { type: "uploadSucceeded"; filename: string; text: string }
   | { type: "uploadRejected"; message: string }
+  | { type: "uploadErrorCleared" }
   | { type: "uploadRemoved" }
   | { type: "pastedChanged"; text: string }
   | { type: "variablesChanged"; text: string }
@@ -236,6 +242,14 @@ export function draftReducer(
         ...invalidateEvaluation(state),
         mode: action.mode,
         uploadError: null,
+        uploadPending: false,
+      };
+    }
+    case "uploadStarted": {
+      return {
+        ...invalidateEvaluation(state),
+        uploadError: null,
+        uploadPending: true,
       };
     }
     case "uploadSucceeded": {
@@ -243,17 +257,28 @@ export function draftReducer(
         ...invalidateEvaluation(state),
         upload: { filename: action.filename, text: action.text },
         uploadError: null,
+        uploadPending: false,
       };
     }
     case "uploadRejected": {
-      return { ...state, uploadError: action.message };
+      return {
+        ...invalidateEvaluation(state),
+        uploadError: action.message,
+        uploadPending: false,
+      };
+    }
+    case "uploadErrorCleared": {
+      if (!state.uploadError) return state;
+      return { ...state, uploadError: null };
     }
     case "uploadRemoved": {
-      if (!state.upload && !state.uploadError) return state;
+      if (!state.upload && !state.uploadError && !state.uploadPending)
+        return state;
       return {
         ...invalidateEvaluation(state),
         upload: null,
         uploadError: null,
+        uploadPending: false,
       };
     }
     case "pastedChanged": {
@@ -713,9 +738,16 @@ export function incompleteDependency(
 export function buildRegistrationPayload(
   state: DraftState,
 ): RegistrationInput | null {
+  if (state.step !== "review" || state.uploadPending) return null;
+  if (
+    state.evaluation.status !== "ready" ||
+    state.evaluation.revision !== state.revision
+  )
+    return null;
   const jobspec = activeJobspec(state);
   const review = state.review;
   if (!jobspec || !review || review.job.status !== "ready") return null;
+  if (!targetMatches(state.evaluation.target, review.target)) return null;
   if (review.conflictRefresh.status !== "idle") return null;
   const payload: RegistrationInput = {
     jobspec,

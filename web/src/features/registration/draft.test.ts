@@ -116,6 +116,90 @@ it("ignores late evaluations and invalidates results when inputs change", () => 
   expect(ignoredFailure).toBe(state);
 });
 
+it("invalidates uploads atomically and forces review back to definition", () => {
+  let state = evaluatedState();
+  state = draftReducer(state, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  expect(state.step).toBe("review");
+  expect(buildRegistrationPayload(state)).not.toBeNull();
+
+  state = draftReducer(state, { type: "uploadStarted" });
+  expect(state.step).toBe("definition");
+  expect(state.evaluation).toEqual({ status: "idle" });
+  expect(state.uploadPending).toBe(true);
+  expect(isDraftDirty(state)).toBe(true);
+  expect(buildRegistrationPayload(state)).toBeNull();
+
+  state = draftReducer(state, {
+    type: "uploadRejected",
+    message: "invalid file",
+  });
+  expect(state.step).toBe("definition");
+  expect(state.evaluation).toEqual({ status: "idle" });
+  expect(state.uploadPending).toBe(false);
+  expect(state.uploadError).toBe("invalid file");
+  expect(state.upload?.text).toBe('job "catalog-api" {}');
+  const settledRevision = state.revision;
+  state = draftReducer(state, { type: "uploadErrorCleared" });
+  expect(state.uploadError).toBeNull();
+  expect(state.revision).toBe(settledRevision);
+
+  state = draftReducer(state, { type: "uploadStarted" });
+  state = draftReducer(state, { type: "modeChanged", mode: "paste" });
+  expect(state.uploadPending).toBe(false);
+  expect(state.step).toBe("definition");
+
+  let reviewed = evaluatedState();
+  reviewed = draftReducer(reviewed, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  reviewed = draftReducer(reviewed, {
+    type: "uploadSucceeded",
+    filename: "new.hcl",
+    text: 'job "new" {}',
+  });
+  expect(reviewed.step).toBe("definition");
+  expect(reviewed.evaluation).toEqual({ status: "idle" });
+  expect(reviewed.uploadPending).toBe(false);
+  expect(buildRegistrationPayload(reviewed)).toBeNull();
+});
+
+it("refuses to build a payload without a current matching evaluation", () => {
+  let state = evaluatedState();
+  state = draftReducer(state, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  expect(buildRegistrationPayload(state)).not.toBeNull();
+  if (state.evaluation.status !== "ready") throw new Error("not ready");
+  const evaluation = state.evaluation;
+  expect(
+    buildRegistrationPayload({
+      ...state,
+      evaluation: { ...evaluation, revision: evaluation.revision - 1 },
+    }),
+  ).toBeNull();
+  expect(
+    buildRegistrationPayload({
+      ...state,
+      evaluation: {
+        ...evaluation,
+        target: { ...target, job_id: "other" },
+      },
+    }),
+  ).toBeNull();
+  expect(buildRegistrationPayload({ ...state, step: "definition" })).toBeNull();
+  expect(
+    buildRegistrationPayload({ ...state, uploadPending: true }),
+  ).toBeNull();
+});
+
 it("retains labels and pins for the same target and clears pins when the target changes", () => {
   let state = evaluatedState();
   state = draftReducer(state, {
