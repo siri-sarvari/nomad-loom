@@ -970,6 +970,94 @@ test("@focused ignores stale prerequisite versions after a refresh", async ({
   expect(registerRequests).toBe(1);
 });
 
+test("@focused blocks submission while prerequisite refresh has failed", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("newapp", "dev"));
+  await evaluateToReview(page);
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+
+  const postgres = await jobMetadata(request, loom.origin, "dev", "postgres");
+  const removed = await request.delete(
+    loom.origin +
+      `/v1/jobs/postgres?namespace=dev&modify_index=${postgres.modify_index}`,
+  );
+  expect(removed.status()).toBe(204);
+
+  let registerRequests = 0;
+  page.on("request", (sent) => {
+    const url = new URL(sent.url());
+    if (sent.method() === "POST" && url.pathname === "/v1/jobs")
+      registerRequests += 1;
+  });
+  let refreshRequests = 0;
+  await page.route(/\/v1\/jobs\?namespace=dev$/, async (route) => {
+    refreshRequests += 1;
+    if (refreshRequests === 1) {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "internal_error",
+          message: "Prerequisite lookup failed.",
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  const notice = page.getByRole("alert").filter({
+    hasText: /A required job version is missing\./,
+  });
+  await expect(notice).toBeVisible();
+  const refreshAlert = page.getByRole("alert").filter({
+    hasText:
+      /Could not refresh prerequisite choices\. Prerequisite lookup failed\./,
+  });
+  await expect(refreshAlert).toBeVisible();
+  await expect(notice).toBeFocused();
+  await expect(row.getByText(/no longer registered/)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeDisabled();
+  expect(registerRequests).toBe(1);
+
+  const reviewForm = page
+    .getByRole("region", { name: "Review and register" })
+    .locator("form");
+  await reviewForm.evaluate((element) => {
+    (element as HTMLFormElement).requestSubmit();
+  });
+  await page.waitForTimeout(150);
+  expect(registerRequests).toBe(1);
+
+  await page.getByRole("button", { name: "Retry prerequisites" }).click();
+  await expect(refreshAlert).toHaveCount(0);
+  await expect(
+    row.getByText(
+      "Prerequisite job “postgres” is no longer registered. Choose another job or remove this dependency.",
+    ),
+  ).toBeVisible();
+  await expect(row.getByText(/v1 \(Unavailable\)/)).toBeVisible();
+  expect(refreshRequests).toBe(2);
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeEnabled();
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(row).toBeFocused();
+  expect(registerRequests).toBe(1);
+});
+
 test("@focused explains invalid inputs and preserves both drafts", async ({
   page,
   loom,

@@ -1049,7 +1049,7 @@ export function RegistrationPage() {
   async function submitRegistration() {
     if (!review || submissionInFlight.current) return;
     if (review.conflictRefresh.status !== "idle") return;
-    if (review.dependencyRefresh.status === "pending") return;
+    if (review.dependencyRefresh.status !== "idle") return;
     if (review.label.length > 0 && !review.label.trim()) {
       dispatch({
         type: "labelInvalid",

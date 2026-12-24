@@ -749,6 +749,7 @@ export function buildRegistrationPayload(
   if (!jobspec || !review || review.job.status !== "ready") return null;
   if (!targetMatches(state.evaluation.target, review.target)) return null;
   if (review.conflictRefresh.status !== "idle") return null;
+  if (review.dependencyRefresh.status !== "idle") return null;
   const payload: RegistrationInput = {
     jobspec,
     dependencies: review.dependencies.map((row) => ({

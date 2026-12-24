@@ -427,10 +427,12 @@ it("refreshes missing prerequisites but keeps pins when lookup fails", () => {
   });
   const before = state;
   state = draftReducer(state, { type: "prerequisiteRefreshStarted" });
+  expect(buildRegistrationPayload(state)).toBeNull();
   const failed = draftReducer(state, {
     type: "prerequisiteRefreshFailed",
     message: "Lookup unavailable.",
   });
+  expect(buildRegistrationPayload(failed)).toBeNull();
   expect(failed.review?.dependencies[0].missingVersion).toBe(false);
   expect(failed.review?.dependencies[0].version).toBe(2);
   expect(failed.review?.dependencyRefresh).toEqual({
