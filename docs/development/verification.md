@@ -388,7 +388,8 @@ identical job IDs in different namespaces and verify namespace selection,
 local search, job links, manual namespace entry and history restoration.
 [Job inspection browser tests](../../web/browser/inspection.spec.ts) verify
 default and historical version inspection, escaped job identities, missing
-jobs and versions, metadata-only requests and scoped retries.
+jobs and versions, metadata-only requests, scoped retries, narrow history
+navigation and pending feedback.
 
 The repository-pinned Playwright projects run full Chromium coverage,
 including axe-core checks, and focused `@focused` checks in Firefox and

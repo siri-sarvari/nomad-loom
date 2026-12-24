@@ -16,6 +16,7 @@ import {
   Link as RouterLink,
   useLoaderData,
   useLocation,
+  useNavigation,
   useRevalidator,
 } from "react-router";
 import { RegistryError } from "../../api";
@@ -139,13 +140,6 @@ function InspectionHeader({
       namespace: target.namespace,
       id: target.id,
       version: currentVersion ?? readyJob.default_version,
-      q,
-    });
-  } else if (active === "version" && currentVersion !== undefined) {
-    versionsHref = versionUrl({
-      namespace: target.namespace,
-      id: target.id,
-      version: currentVersion,
       q,
     });
   }
@@ -371,6 +365,29 @@ function OverviewDetails({
   );
 }
 
+function pendingNavigationStatus(
+  location: Pick<Location, "pathname" | "search"> | null | undefined,
+  state: string,
+) {
+  if (state !== "loading" || !location) return null;
+  const route = readRoute(location);
+  switch (route?.page) {
+    case "version":
+      return `Loading version v${route.version}…`;
+    case "overview":
+      return "Loading job overview…";
+    case "jobs":
+      return "Loading jobs…";
+    default:
+      return null;
+  }
+}
+
+function usePendingNavigationStatus() {
+  const navigation = useNavigation();
+  return pendingNavigationStatus(navigation.location, navigation.state);
+}
+
 function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
   const revalidator = useRevalidator();
   const [region, beginRetry] = useRetryFocus(revalidator.state === "loading");
@@ -380,19 +397,22 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
   };
   const job = data.reads.job;
   const refreshing = revalidator.state === "loading";
+  const navigationStatus = usePendingNavigationStatus();
+  const status = refreshing ? "Refreshing job…" : navigationStatus;
+  const busy = refreshing || navigationStatus !== null;
   return (
     <Box
       ref={region}
       tabIndex={-1}
       role="region"
       aria-label="Job inspection"
-      aria-busy={refreshing || undefined}
+      aria-busy={busy || undefined}
     >
       <Stack spacing={2.5}>
         <InspectionHeader target={target} q={q} active="overview" job={job} />
-        {refreshing && (
+        {status && (
           <Typography role="status" variant="body2" color="text.secondary">
-            Refreshing job…
+            {status}
           </Typography>
         )}
         {job.status === "failed" ? (
@@ -830,13 +850,16 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   };
   const job = data.reads.job;
   const refreshing = revalidator.state === "loading";
+  const navigationStatus = usePendingNavigationStatus();
+  const status = refreshing ? "Refreshing job…" : navigationStatus;
+  const busy = refreshing || navigationStatus !== null;
   return (
     <Box
       ref={region}
       tabIndex={-1}
       role="region"
       aria-label="Job inspection"
-      aria-busy={refreshing || undefined}
+      aria-busy={busy || undefined}
     >
       <Stack spacing={2.5}>
         <InspectionHeader
@@ -846,9 +869,9 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
           job={job}
           currentVersion={data.selection.version}
         />
-        {refreshing && (
+        {status && (
           <Typography role="status" variant="body2" color="text.secondary">
-            Refreshing job…
+            {status}
           </Typography>
         )}
         {job.status === "failed" ? (

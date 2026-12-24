@@ -65,6 +65,7 @@ test("@focused reloads a direct route and restores history selections", async ({
   await expect(
     page.getByText("Job not found in namespace “dev”."),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Versions" })).toBeDisabled();
   await page.getByRole("link", { name: "Return to Jobs" }).click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   await expect(

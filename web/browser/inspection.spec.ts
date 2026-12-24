@@ -191,6 +191,21 @@ test("@focused inspects the default version, selects history and restores it aft
     page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
   ).toBeFocused();
   await expect(selected.getByText("stable")).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(selected.getByText("legacy")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
   await nav.getByRole("link", { name: "Overview" }).click();
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat",
@@ -426,4 +441,106 @@ test("@focused retries only the failed history read", async ({
   expect(count("/v1/jobs/catalog-api?namespace=dev")).toBe(1);
   expect(count("/v1/jobs/catalog-api/versions/2?namespace=dev")).toBe(1);
   expect(historyRequests).toBe(2);
+});
+
+test("@focused keeps narrow version history expandable without overflow", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "legacy",
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "stable",
+  });
+  await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
+  const toggle = page.getByRole("button", { name: "History" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("region", { name: "Selected version" }),
+  ).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const historyLink = page
+    .getByRole("region", { name: "Version history" })
+    .getByRole("link", { name: /v1/ });
+  await expect(historyLink).toBeVisible();
+  await expectNoAxeViolations(page);
+  await historyLink.click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("region", { name: "Selected version" }).getByText("legacy"),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1,
+    ),
+  ).toBe(false);
+});
+
+test("@focused announces pending version navigation", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
+  await page.goto(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route(
+    /\/v1\/jobs\/catalog-api\/versions\/1\?namespace=dev$/,
+    async (route) => {
+      started();
+      await gate;
+      await route.continue();
+    },
+  );
+  await page
+    .getByRole("region", { name: "Version history" })
+    .getByRole("link", { name: /v1/ })
+    .click();
+  await requestStarted;
+  await expect(page.getByText("Loading version v1…")).toBeVisible();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeVisible();
+  release();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  await expect(page.getByText("Loading version v1…")).toHaveCount(0);
 });

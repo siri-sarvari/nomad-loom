@@ -759,6 +759,52 @@ it("moves history into an expandable section above selected details on narrow sc
   ).toEqual([expect.stringContaining("v2"), expect.stringContaining("v1")]);
 });
 
+it("formats single-digit UTC days and exposes the original timestamp", async () => {
+  vi.stubGlobal(
+    "fetch",
+    fixture({
+      jobs: { [key("dev", "catalog-api")]: job("catalog-api", "dev", 1, 1) },
+      versions: {
+        [key("dev", "catalog-api", 1)]: version("catalog-api", "dev", 1, {
+          registered_at: "2026-12-05T23:30:00Z",
+          is_default: true,
+        }),
+      },
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api?namespace=dev");
+
+  const details = await screen.findByRole("region", {
+    name: "Default version",
+  });
+  const time = details.querySelector("time")!;
+  expect(time.getAttribute("datetime")).toBe("2026-12-05T23:30:00Z");
+  expect(time.getAttribute("title")).toBe("2026-12-05T23:30:00Z");
+  expect(time.textContent).toBe("5 Dec 2026");
+});
+
+it("disables version navigation when job metadata is missing on a version route", async () => {
+  const send = fixture({});
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/missing/versions/2?namespace=dev");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "missing v2" }),
+  ).toBe(document.activeElement);
+  expect(screen.getByText("Job not found in namespace “dev”.")).toBeTruthy();
+  const nav = screen.getByRole("navigation", { name: "Job sections" });
+  expect(within(nav).queryByRole("link", { name: "Versions" })).toBeNull();
+  expect(
+    within(nav)
+      .getByRole("button", { name: "Versions" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(
+    within(nav).getByRole("link", { name: "Overview" }).getAttribute("href"),
+  ).toBe("/ui/jobs/missing?namespace=dev");
+  expect(requestedPaths(send)).toEqual(["/v1/jobs/missing?namespace=dev"]);
+});
+
 it("auto-expands failed history on narrow screens", async () => {
   vi.stubGlobal("matchMedia", stubMatchMedia(true));
   vi.stubGlobal(
