@@ -190,6 +190,213 @@ function requestedPaths(send: ReturnType<typeof vi.fn>) {
   });
 }
 
+type VersionOption = { version: number; label?: string | null };
+
+function editableFixture({
+  id = "catalog-api",
+  namespace = "dev",
+  defaultVersion = 2,
+  modifyIndex = 2,
+  versionOptions = [
+    { version: 1, label: null },
+    { version: 2, label: "stable" },
+  ],
+  dependencies = {} as Record<
+    number,
+    Array<{ job_id: string; version: number }>
+  >,
+  dependents = [] as DependentRow[],
+}: {
+  id?: string;
+  namespace?: string;
+  defaultVersion?: number;
+  modifyIndex?: number;
+  versionOptions?: VersionOption[];
+  dependencies?: Record<number, Array<{ job_id: string; version: number }>>;
+  dependents?: DependentRow[];
+} = {}) {
+  let currentJob = job(
+    id,
+    namespace,
+    defaultVersion,
+    versionOptions.length,
+    modifyIndex,
+  );
+  let summaries = versionOptions.map((option) =>
+    summary(option.version, {
+      label: option.label ?? null,
+      is_default: option.version === defaultVersion,
+    }),
+  );
+  const details = new Map(
+    versionOptions.map((option) => [
+      option.version,
+      version(id, namespace, option.version, {
+        label: option.label ?? null,
+        is_default: option.version === defaultVersion,
+        dependencies: dependencies[option.version] ?? [],
+      }),
+    ]),
+  );
+  const dependentRows = dependents;
+  const writes: Array<{
+    method: string;
+    path: string;
+    body: Record<string, unknown>;
+  }> = [];
+  const encoded = encodeURIComponent(id);
+  const jobPath = `/v1/jobs/${encoded}`;
+  function syncDefaults() {
+    summaries = summaries.map((entry) => ({
+      ...entry,
+      is_default: entry.version === currentJob.default_version,
+    }));
+    for (const [versionNumber, detail] of details)
+      details.set(versionNumber, {
+        ...detail,
+        is_default: versionNumber === currentJob.default_version,
+      });
+  }
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      const requestPath = url.pathname + url.search;
+      const requestNamespace = url.searchParams.get("namespace") ?? "default";
+      if (method === "GET") {
+        if (requestNamespace !== namespace)
+          return Response.json(
+            { code: "job_not_found", message: "Job not found." },
+            { status: 404 },
+          );
+        if (url.pathname === jobPath) return Response.json(currentJob);
+        if (url.pathname === jobPath + "/versions")
+          return Response.json(summaries);
+        if (url.pathname === jobPath + "/dependents")
+          return Response.json(dependentRows);
+        const versionPrefix = jobPath + "/versions/";
+        if (url.pathname.startsWith(versionPrefix)) {
+          const number = Number(url.pathname.slice(versionPrefix.length));
+          const found = details.get(number);
+          return found
+            ? Response.json(found)
+            : Response.json(
+                { code: "version_not_found", message: "Version not found." },
+                { status: 404 },
+              );
+        }
+        return new Response("not found", { status: 404 });
+      }
+      if (method !== "PUT") throw new Error("unexpected write method");
+      const body = JSON.parse(String(options?.body)) as Record<string, unknown>;
+      writes.push({ method, path: requestPath, body });
+      if (requestNamespace !== namespace)
+        return Response.json(
+          { code: "job_not_found", message: "Job not found." },
+          { status: 404 },
+        );
+      if (url.pathname === jobPath + "/default") {
+        if (body.modify_index !== currentJob.modify_index)
+          return Response.json(
+            {
+              code: "modify_index_conflict",
+              message: "The job changed. Refresh and try again.",
+            },
+            { status: 409 },
+          );
+        const versionNumber = Number(body.version);
+        if (!details.has(versionNumber))
+          return Response.json(
+            { code: "version_not_found", message: "Version not found." },
+            { status: 404 },
+          );
+        if (versionNumber !== currentJob.default_version) {
+          currentJob = {
+            ...currentJob,
+            default_version: versionNumber,
+            modify_index: currentJob.modify_index + 1,
+          };
+          syncDefaults();
+        }
+        return new Response(null, { status: 204 });
+      }
+      const versionPrefix = jobPath + "/versions/";
+      if (
+        url.pathname.startsWith(versionPrefix) &&
+        url.pathname.endsWith("/label")
+      ) {
+        const number = Number(
+          url.pathname.slice(versionPrefix.length, -"/label".length),
+        );
+        const currentDetail = details.get(number);
+        if (!currentDetail)
+          return Response.json(
+            { code: "version_not_found", message: "Version not found." },
+            { status: 404 },
+          );
+        if (body.modify_index !== currentJob.modify_index)
+          return Response.json(
+            {
+              code: "modify_index_conflict",
+              message: "The job changed. Refresh and try again.",
+            },
+            { status: 409 },
+          );
+        const label =
+          body.label === null
+            ? null
+            : typeof body.label === "string" && body.label.trim()
+              ? body.label
+              : undefined;
+        if (label === undefined)
+          return Response.json(
+            { code: "invalid_request", message: "Enter a label." },
+            { status: 400 },
+          );
+        if (currentDetail.label !== label) {
+          currentJob = {
+            ...currentJob,
+            modify_index: currentJob.modify_index + 1,
+          };
+          details.set(number, { ...currentDetail, label });
+          summaries = summaries.map((entry) =>
+            entry.version === number ? { ...entry, label } : entry,
+          );
+          syncDefaults();
+        }
+        return new Response(null, { status: 204 });
+      }
+      return new Response("not found", { status: 404 });
+    },
+  );
+  function updateDefaultExternally(to: number) {
+    if (to === currentJob.default_version) return;
+    currentJob = {
+      ...currentJob,
+      default_version: to,
+      modify_index: currentJob.modify_index + 1,
+    };
+    syncDefaults();
+  }
+  function updateLabelExternally(versionNumber: number, label: string | null) {
+    const currentDetail = details.get(versionNumber);
+    if (!currentDetail || currentDetail.label === label) return;
+    currentJob = { ...currentJob, modify_index: currentJob.modify_index + 1 };
+    details.set(versionNumber, { ...currentDetail, label });
+    summaries = summaries.map((entry) =>
+      entry.version === versionNumber ? { ...entry, label } : entry,
+    );
+    syncDefaults();
+  }
+  return {
+    send,
+    writes,
+    updateDefaultExternally,
+    updateLabelExternally,
+    currentJob: () => currentJob,
+  };
+}
+
 async function chooseVersion(user: User, name: RegExp) {
   const history = await screen.findByRole("region", {
     name: "Version history",
@@ -1330,6 +1537,574 @@ it("disables version navigation when job metadata is missing on a version route"
     within(nav).getByRole("link", { name: "Overview" }).getAttribute("href"),
   ).toBe("/ui/jobs/missing?namespace=dev");
   expect(requestedPaths(send)).toEqual(["/v1/jobs/missing?namespace=dev"]);
+});
+
+it("confirms a new default, refreshes metadata and keeps the selected version and address", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 2,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: "stable" },
+    ],
+  });
+  vi.stubGlobal("fetch", store.send);
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat");
+
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  let selected = screen.getByRole("region", { name: "Selected version" });
+  expect(
+    within(selected).getByRole("button", { name: "Add label" }),
+  ).toBeTruthy();
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Make v1 the default?",
+  });
+  expect(within(dialog).getByText("Namespace: dev")).toBeTruthy();
+  expect(within(dialog).getByText("Job ID: catalog-api")).toBeTruthy();
+  expect(within(dialog).getByText("Current default: v2")).toBeTruthy();
+  expect(within(dialog).getByText("Proposed default: v1")).toBeTruthy();
+  expect(
+    within(dialog).getByText(
+      /Future starts that omit a version will use v1\. Existing dependency pins and running workloads stay unchanged\./,
+    ),
+  ).toBeTruthy();
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(store.writes).toEqual([]);
+
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const confirmation = await screen.findByRole("dialog", {
+    name: "Make v1 the default?",
+  });
+  await user.click(
+    within(confirmation).getByRole("button", { name: "Make default" }),
+  );
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+        body: { version: 1, modify_index: 2 },
+      },
+    ]),
+  );
+  expect(
+    await screen.findByText(
+      /Made catalog-api v1 the default in namespace dev\. Future starts that omit a version will use v1\. Existing dependency pins and running workloads were unchanged\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => {
+    const history = screen.getByRole("region", { name: "Version history" });
+    expect(
+      within(history).getByRole("link", { name: /v1/ }).textContent,
+    ).toContain("Default");
+    expect(
+      within(history).getByRole("link", { name: /v2/ }).textContent,
+    ).not.toContain("Default");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  selected = screen.getByRole("region", { name: "Selected version" });
+  expect(within(selected).getByText("Default")).toBeTruthy();
+  expect(
+    within(selected).queryByRole("button", { name: "Make default" }),
+  ).toBeNull();
+  expect(locationNow()).toBe(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  const paths = requestedPaths(store.send);
+  expect(
+    paths.filter((path) => path === "/v1/jobs/catalog-api?namespace=dev"),
+  ).toHaveLength(2);
+  expect(
+    paths.filter(
+      (path) => path === "/v1/jobs/catalog-api/versions?namespace=dev",
+    ),
+  ).toHaveLength(2);
+  expect(paths.some((path) => path.includes("/source"))).toBe(false);
+
+  await user.click(
+    within(screen.getByRole("navigation", { name: "Job sections" })).getByRole(
+      "link",
+      { name: "Overview" },
+    ),
+  );
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs/catalog-api?namespace=dev&q=cat"),
+  );
+  const overviewDefault = await screen.findByRole("region", {
+    name: "Default version",
+  });
+  await waitFor(() =>
+    expect(within(overviewDefault).getByText("v1")).toBeTruthy(),
+  );
+});
+
+it("adds, edits and clears a label inline while rejecting blank labels", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: "legacy" },
+    ],
+  });
+  vi.stubGlobal("fetch", store.send);
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  let selected = screen.getByRole("region", { name: "Selected version" });
+  expect(
+    within(selected).queryByRole("button", { name: "Make default" }),
+  ).toBeNull();
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  let input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  expect(document.activeElement).toBe(input);
+  expect(screen.queryByRole("button", { name: "Remove label" })).toBeNull();
+  await user.type(input, "   ");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(store.writes).toEqual([]);
+  expect(screen.getByText("Enter a label before saving.")).toBeTruthy();
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(input);
+
+  await user.clear(input);
+  await user.type(input, "  stable  ");
+  await user.keyboard("{Enter}");
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: "stable", modify_index: 1 },
+      },
+    ]),
+  );
+  expect(
+    await screen.findByText(
+      /Set the label for catalog-api v1 in namespace dev to “stable”\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => {
+    selected = screen.getByRole("region", { name: "Selected version" });
+    expect(within(selected).getByText("stable")).toBeTruthy();
+    const history = screen.getByRole("region", { name: "Version history" });
+    expect(
+      within(history).getByRole("link", { name: /v1/ }).textContent,
+    ).toContain("stable");
+  });
+  const edit = within(selected).getByRole("button", { name: "Edit" });
+  await waitFor(() => expect(document.activeElement).toBe(edit));
+  expect(
+    within(selected).queryByRole("button", { name: "Add label" }),
+  ).toBeNull();
+  await user.click(edit);
+  input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  expect(input.value).toBe("stable");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(selected).getByRole("button", { name: "Edit" }),
+    ),
+  );
+
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.clear(input);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(
+    screen.getByText(
+      "Enter a label, or use Remove label to clear the existing label.",
+    ),
+  ).toBeTruthy();
+  expect(store.writes).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Remove label" }));
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: "stable", modify_index: 1 },
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: null, modify_index: 2 },
+      },
+    ]),
+  );
+  expect(
+    await screen.findByText(
+      /Removed the label from catalog-api v1 in namespace dev\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => {
+    selected = screen.getByRole("region", { name: "Selected version" });
+    expect(
+      within(selected).getByRole("button", { name: "Add label" }),
+    ).toBeTruthy();
+    expect(
+      within(selected).queryByRole("button", { name: "Remove label" }),
+    ).toBeNull();
+    const history = screen.getByRole("region", { name: "Version history" });
+    expect(
+      within(history).getByRole("link", { name: /v1/ }).textContent,
+    ).not.toContain("stable");
+  });
+});
+
+it("cancels label edits with Escape and prevents duplicate saves while pending", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: null }],
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT") {
+        puts += 1;
+        if (puts === 1) {
+          started();
+          await gate;
+        }
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Version label" }),
+    "ignored",
+  );
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(selected).getByRole("button", { name: "Add label" }),
+    ),
+  );
+  expect(puts).toBe(0);
+
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Version label" }),
+    "  candidate  ",
+  );
+  await user.keyboard("{Enter}");
+  await requestStarted;
+  const save = within(selected).getByRole("button", { name: "Save" });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  expect(
+    (
+      within(selected).getByRole("button", {
+        name: "Cancel",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  await user.keyboard("{Enter}");
+  expect(puts).toBe(1);
+  release();
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: "candidate", modify_index: 1 },
+      },
+    ]),
+  );
+  expect(puts).toBe(1);
+  expect(
+    await screen.findByText(
+      /Set the label for catalog-api v1 in namespace dev to “candidate”\./,
+    ),
+  ).toBeTruthy();
+});
+
+it("preserves a stale label draft and refreshes newer changes before requiring another save", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: "stable" },
+    ],
+  });
+  vi.stubGlobal("fetch", store.send);
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  store.updateDefaultExternally(2);
+  store.updateLabelExternally(1, "newer");
+
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  let input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.type(input, "fresh");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(
+    await screen.findByText("The job changed before your label was saved."),
+  ).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      screen.getByText(/The current label for catalog-api v1 is “newer”/),
+    ).toBeTruthy(),
+  );
+  expect(store.writes).toHaveLength(1);
+  expect(store.writes[0].body).toEqual({
+    label: "fresh",
+    modify_index: 2,
+  });
+  input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  expect(input.value).toBe("fresh");
+  expect(input.disabled).toBe(false);
+  const warning = screen
+    .getByText("The job changed before your label was saved.")
+    .closest('[role="alert"]')!;
+  expect(warning.textContent).toContain("Your draft is preserved.");
+  expect(warning.textContent).toContain("choose Save again");
+  await waitFor(() => expect(document.activeElement).toBe(warning));
+  const history = screen.getByRole("region", { name: "Version history" });
+  await waitFor(() => {
+    expect(
+      within(history).getByRole("link", { name: /v2/ }).textContent,
+    ).toContain("Default");
+    expect(
+      within(history).getByRole("link", { name: /v1/ }).textContent,
+    ).not.toContain("Default");
+  });
+  expect(
+    within(
+      screen.getByRole("region", { name: "Selected version" }),
+    ).queryByText("Default"),
+  ).toBeNull();
+  expect(store.writes).toHaveLength(1);
+
+  await user.click(
+    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+      "button",
+      { name: "Save" },
+    ),
+  );
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: "fresh", modify_index: 2 },
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: "fresh", modify_index: 4 },
+      },
+    ]),
+  );
+  expect(
+    await screen.findByText(
+      /Set the label for catalog-api v1 in namespace dev to “fresh”\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(
+      within(
+        screen.getByRole("region", { name: "Selected version" }),
+      ).getByText("fresh"),
+    ).toBeTruthy();
+    expect(
+      within(history).getByRole("link", { name: /v2/ }).textContent,
+    ).toContain("Default");
+  });
+  expect(store.currentJob().default_version).toBe(2);
+  expect(
+    requestedPaths(store.send).some((path) => path.includes("/source")),
+  ).toBe(false);
+});
+
+it("refreshes a stale default confirmation and requires fresh confirmation", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+      { version: 3, label: null },
+    ],
+  });
+  vi.stubGlobal("fetch", store.send);
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  store.updateDefaultExternally(3);
+
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  let dialog = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  expect(within(dialog).getByText("Current default: v1")).toBeTruthy();
+  await user.click(
+    within(dialog).getByRole("button", { name: "Make default" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByText(
+        /The latest default is now v3, and the details were refreshed\. Review them and confirm again to make v2 the default\./,
+      ),
+    ).toBeTruthy(),
+  );
+  expect(store.writes).toHaveLength(1);
+  expect(store.writes[0].body).toEqual({ version: 2, modify_index: 2 });
+  dialog = screen.getByRole("dialog", { name: "Make v2 the default?" });
+  expect(within(dialog).getByText("Current default: v3")).toBeTruthy();
+  expect(within(dialog).getByText("Proposed default: v2")).toBeTruthy();
+  const confirm = within(dialog).getByRole("button", {
+    name: "Make default",
+  }) as HTMLButtonElement;
+  await waitFor(() => expect(confirm.disabled).toBe(false));
+  await user.click(confirm);
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+        body: { version: 2, modify_index: 2 },
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+        body: { version: 2, modify_index: 3 },
+      },
+    ]),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(
+    await screen.findByText(
+      /Made catalog-api v2 the default in namespace dev\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => {
+    const history = screen.getByRole("region", { name: "Version history" });
+    expect(
+      within(history).getByRole("link", { name: /v2/ }).textContent,
+    ).toContain("Default");
+    expect(
+      within(history).getByRole("link", { name: /v3/ }).textContent,
+    ).not.toContain("Default");
+    expect(
+      within(
+        screen.getByRole("region", { name: "Selected version" }),
+      ).getByText("Default"),
+    ).toBeTruthy();
+  });
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev");
+});
+
+it("refreshes after an unknown label outcome without replaying the write", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: null }],
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT") {
+        puts += 1;
+        if (puts === 1)
+          return Response.json(
+            { code: "internal_error", message: "The registry failed." },
+            { status: 500 },
+          );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Version label" }),
+    "risky",
+  );
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(
+    await screen.findByText("The label change may have succeeded."),
+  ).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      screen.getByText(/The current label for catalog-api v1 is none/),
+    ).toBeTruthy(),
+  );
+  expect(puts).toBe(1);
+  expect(store.writes).toEqual([]);
+  const input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  expect(input.value).toBe("risky");
+  expect(input.disabled).toBe(false);
+  const save = within(
+    screen.getByRole("region", { name: "Selected version" }),
+  ).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(false));
+  await user.click(save);
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: "risky", modify_index: 1 },
+      },
+    ]),
+  );
+  expect(puts).toBe(2);
+  expect(
+    await screen.findByText(
+      /Set the label for catalog-api v1 in namespace dev to “risky”\./,
+    ),
+  ).toBeTruthy();
 });
 
 it("auto-expands failed history on narrow screens", async () => {

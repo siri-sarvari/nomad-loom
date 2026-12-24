@@ -43,6 +43,7 @@ import {
 } from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
+import { VersionActions } from "./VersionActions";
 import {
   failureCode,
   RegisteredAt,
@@ -586,6 +587,7 @@ function HistoryContent({
 function VersionsDetails({
   target,
   q,
+  job,
   selectedVersion,
   versions,
   version,
@@ -593,6 +595,7 @@ function VersionsDetails({
 }: {
   target: InspectionTarget;
   q: string;
+  job: JobDetail;
   selectedVersion: number;
   versions: Read<VersionSummary[]>;
   version: Read<VersionDetail>;
@@ -668,9 +671,15 @@ function VersionsDetails({
       role="region"
       aria-label="Selected version"
     >
-      <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-        Selected version v{selectedVersion}
-      </Typography>
+      <VersionActions
+        key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}`}
+        target={target}
+        job={job}
+        version={selectedVersion}
+        detail={
+          versionState.read.status === "ready" ? versionState.read.value : null
+        }
+      />
       <VersionDetails
         mode="full"
         target={target}
@@ -803,12 +812,14 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
                 void revalidator.revalidate();
               }}
             />
-          ) : data.reads.versions &&
+          ) : job.status === "ready" &&
+            data.reads.versions &&
             data.reads.version &&
             data.reads.dependents ? (
             <VersionsDetails
               target={target}
               q={q}
+              job={job.value}
               selectedVersion={data.selection.version}
               versions={data.reads.versions}
               version={data.reads.version}

@@ -33,7 +33,9 @@ export function ConfirmDialog({
       open={open}
       aria-labelledby={label}
       aria-describedby={description}
-      onClose={onCancel}
+      onClose={() => {
+        if (!pending) onCancel();
+      }}
       fullWidth
       maxWidth="sm"
       slotProps={{ paper: { sx: { m: 2, width: "calc(100% - 32px)" } } }}
@@ -41,10 +43,15 @@ export function ConfirmDialog({
       <DialogTitle id={label}>{title}</DialogTitle>
       <DialogContent id={description}>{children}</DialogContent>
       <DialogActions>
-        <Button autoFocus onClick={onCancel}>
+        <Button autoFocus onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
-        <Button variant="contained" loading={pending} onClick={onConfirm}>
+        <Button
+          variant="contained"
+          loading={pending}
+          disabled={pending}
+          onClick={onConfirm}
+        >
           {action}
         </Button>
       </DialogActions>
