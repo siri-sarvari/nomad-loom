@@ -378,13 +378,14 @@ export async function getVersion(target: Exact, signal?: AbortSignal) {
   return detail;
 }
 
-export async function getSource(target: Exact) {
+export async function getSource(target: Exact, signal?: AbortSignal) {
   const url = resource("/v1/jobs/{job_id}/versions/{version}/source", target);
   const source = await request<Schema["Source"]>(
     url,
     "GET",
     undefined,
     async (response) => parse(await readUtf8(response)),
+    signal,
   );
   if (
     typeof source.jobspec !== "string" ||

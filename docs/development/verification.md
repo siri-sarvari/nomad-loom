@@ -399,6 +399,12 @@ registrations, subsequent versions, prerequisite conflicts and missing pins,
 concurrent edits, validation, pending duplicate prevention, capacity, timeout,
 request-size and uncertain outcomes, discard warnings and narrow registration
 layouts.
+[Source browser tests](../../web/browser/source.spec.ts) verify explicit source
+retrieval, separate read-only HCL and variable views, byte-exact HCL and
+lossless JSON downloads, exact escaped download filenames for colliding job
+identities, omitted variables, local source failures with retry, close and
+navigation cleanup, and browser storage, URL and console hygiene. Exact
+filename escaping is also covered by the source viewer component tests.
 
 The repository-pinned Playwright projects run full Chromium coverage,
 including axe-core checks, and focused `@focused` checks in Firefox and

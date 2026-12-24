@@ -164,6 +164,10 @@ throughout the editor, transport and viewer.
   both evaluation and registration. Read source responses as text before
   lossless parsing. Ordinary metadata can use native JSON handling.
 - Revoke download URLs on close or navigation.
+- Keep download filenames injective. Escape unsafe and delimiter bytes
+  with browser-preserved bang escapes (`!XX`, with literal `!` as
+  `!21`). Firefox rewrites `%` and Linux WebKit rewrites `~` in download
+  attributes to `_`, so either would collapse distinct identities.
 
 ## Components and styling
 
