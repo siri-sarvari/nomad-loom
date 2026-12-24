@@ -34,6 +34,7 @@ import {
   NamespaceSelector,
   type NamespaceDiscovery,
 } from "../../shared/NamespaceSelector";
+import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, registerUrl } from "../../urls";
 
 type Props = {
@@ -82,14 +83,7 @@ function JobsList({
   navigating: boolean;
 }) {
   const loading = pending && read.status === "failed";
-  const region = useRef<HTMLDivElement>(null);
-  const retrying = useRef(false);
-  useEffect(() => {
-    if (retrying.current && !pending) {
-      retrying.current = false;
-      region.current?.focus();
-    }
-  }, [pending, read]);
+  const [region, beginRetry] = useRetryFocus(pending);
   const visibleJobs =
     read.status === "ready"
       ? q
@@ -115,7 +109,7 @@ function JobsList({
           <Button
             color="inherit"
             onClick={() => {
-              retrying.current = true;
+              beginRetry();
               onRetry();
             }}
           >
@@ -260,14 +254,7 @@ export function JobsPage({
       : { status: "failed", message: discovery.message };
   const registryEmpty =
     discovery.status === "ready" && discovery.value.length === 0;
-  const namespaceGroup = useRef<HTMLDivElement>(null);
-  const retryingNamespaces = useRef(false);
-  useEffect(() => {
-    if (retryingNamespaces.current && !discoveryPending) {
-      retryingNamespaces.current = false;
-      namespaceGroup.current?.focus();
-    }
-  }, [discoveryPending, discovery]);
+  const [namespaceGroup, beginNamespaceRetry] = useRetryFocus(discoveryPending);
 
   const search = useRef<HTMLInputElement>(null);
   function clearSearch() {
@@ -352,7 +339,7 @@ export function JobsPage({
               color="inherit"
               size="small"
               onClick={() => {
-                retryingNamespaces.current = true;
+                beginNamespaceRetry();
                 onRetryDiscovery();
               }}
             >

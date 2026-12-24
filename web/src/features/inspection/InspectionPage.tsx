@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -30,6 +30,7 @@ import { usePendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readVersionResource, readVersionsResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
+import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 
 type LoadedOverview = Extract<OverviewLoaderData, { resource: string }>;
@@ -86,23 +87,6 @@ function useNarrowLayout() {
     return () => media.removeListener(update);
   }, []);
   return narrow;
-}
-
-function useRetryFocus(pending: boolean) {
-  const region = useRef<HTMLDivElement>(null);
-  const retrying = useRef(false);
-  useEffect(() => {
-    if (retrying.current && !pending) {
-      retrying.current = false;
-      region.current?.focus();
-    }
-  }, [pending]);
-  return [
-    region,
-    () => {
-      retrying.current = true;
-    },
-  ] as const;
 }
 
 const tabSx = (selected: boolean) => ({
