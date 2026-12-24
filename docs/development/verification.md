@@ -1,5 +1,21 @@
 # Verification
 
+## Verification map
+
+Use the linked sections to select applicable checks; several may apply to
+one change. Each section owns its requirements, and the
+[loomdev commands](#run-loomdev) apply to every change.
+
+| If the change affects... | Relevant sections |
+| --- | --- |
+| Documentation | [Check documentation](#check-documentation) |
+| Registry API contract or handlers | [Validate the registry API](#validate-the-registry-api), [Verify the frontend](#verify-the-frontend) |
+| Configuration, startup, shutdown or health | [Check configuration and server lifecycle](#check-configuration-and-server-lifecycle) |
+| SQLite schema or storage behavior | [Verify SQLite schema changes](#verify-sqlite-schema-changes), [Reproduce the registry restart workflow](#reproduce-the-registry-restart-workflow) |
+| Frontend behavior, browser state or layout | [Verify the frontend](#verify-the-frontend), [Verify in browsers](#verify-in-browsers), [Verify interface changes visually](#verify-interface-changes-visually) |
+| Embedded executable or browser bundle | [Build the embedded executable](#build-the-embedded-executable), [Verify in browsers](#verify-in-browsers) |
+| Test coverage investigation | [Inspect test coverage](#inspect-test-coverage) |
+
 ## Run loomdev
 
 This guide covers the commands available in this checkout. When extending
