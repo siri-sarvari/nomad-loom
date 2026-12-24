@@ -18,21 +18,75 @@ async function registerVersion(
   options: {
     label?: string;
     dependencies?: Array<{ job_id: string; version: number }>;
+    jobspec?: string;
+    variables?: Record<string, unknown>;
   } = {},
 ) {
   const data: {
     jobspec: string;
     label?: string;
     dependencies?: Array<{ job_id: string; version: number }>;
+    variables?: Record<string, unknown>;
   } = {
-    jobspec: jobspec(id, namespace),
+    jobspec: options.jobspec ?? jobspec(id, namespace),
   };
   if (options.label !== undefined) data.label = options.label;
   if (options.dependencies !== undefined)
     data.dependencies = options.dependencies;
+  if (options.variables !== undefined) data.variables = options.variables;
   const response = await request.post(origin + "/v1/jobs", { data });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { version: number }).version;
+}
+
+function variableJobspec(id: string, namespace: string) {
+  return `variable "replicas" { type = number }
+job "${id}" {
+  namespace = "${namespace}"
+  type = "service"
+  group "app" {
+    count = var.replicas
+    task "app" { driver = "docker" }
+  }
+}
+`;
+}
+
+async function versionMetadata(
+  request: APIRequestContext,
+  origin: string,
+  namespace: string,
+  id: string,
+  version: number,
+) {
+  const response = await request.get(
+    origin +
+      `/v1/jobs/${encodeURIComponent(id)}/versions/${version}?namespace=${encodeURIComponent(namespace)}`,
+  );
+  expect(response.status()).toBe(200);
+  return (await response.json()) as {
+    label: string | null;
+    is_default: boolean;
+    dependencies: Array<{ job_id: string; version: number }>;
+  };
+}
+
+async function sourceMetadata(
+  request: APIRequestContext,
+  origin: string,
+  namespace: string,
+  id: string,
+  version: number,
+) {
+  const response = await request.get(
+    origin +
+      `/v1/jobs/${encodeURIComponent(id)}/versions/${version}/source?namespace=${encodeURIComponent(namespace)}`,
+  );
+  expect(response.status()).toBe(200);
+  return (await response.json()) as {
+    jobspec: string;
+    variables: Record<string, unknown>;
+  };
 }
 
 async function makeDefault(
@@ -846,4 +900,307 @@ test("@focused stacks relationship sections without overflow on narrow screens",
     ),
   ).toBe(false);
   await expectNoAxeViolations(page);
+});
+
+test("@focused changes defaults and labels while preserving registered inputs and dependencies", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const catalogJobspec = variableJobspec("catalog-api", "dev");
+  const catalogVariables = { replicas: 2 };
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    jobspec: catalogJobspec,
+    variables: catalogVariables,
+    label: "stable",
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    jobspec: catalogJobspec,
+    variables: { replicas: 3 },
+  });
+  const originalSource = await sourceMetadata(
+    request,
+    loom.origin,
+    "dev",
+    "catalog-api",
+    1,
+  );
+  const originalDependencies = (
+    await versionMetadata(request, loom.origin, "dev", "catalog-api", 1)
+  ).dependencies;
+  expect(originalDependencies).toEqual([{ job_id: "database", version: 1 }]);
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  const selected = page.getByRole("region", { name: "Selected version" });
+  await expect(
+    selected.getByRole("button", { name: "Make default" }),
+  ).toHaveCount(0);
+  await selected.getByRole("button", { name: "Edit" }).click();
+  const labelInput = page.getByRole("textbox", { name: "Version label" });
+  await expect(labelInput).toHaveValue("stable");
+  await labelInput.fill("current");
+  await labelInput.press("Enter");
+  await expect(
+    page.getByText(
+      /Set the label for catalog-api v1 in namespace dev to “current”\./,
+    ),
+  ).toBeVisible();
+  const history = page.getByRole("region", { name: "Version history" });
+  await expect(history.getByRole("link", { name: /v1/ })).toContainText(
+    "current",
+  );
+  await expectNoAxeViolations(page);
+
+  await history.getByRole("link", { name: /v2/ }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+  ).toBeFocused();
+  await selected.getByRole("button", { name: "Make default" }).click();
+  const dialog = page.getByRole("dialog", { name: "Make v2 the default?" });
+  await expect(dialog.getByText("Namespace: dev")).toBeVisible();
+  await expect(dialog.getByText("Job ID: catalog-api")).toBeVisible();
+  await expect(dialog.getByText("Current default: v1")).toBeVisible();
+  await expect(dialog.getByText("Proposed default: v2")).toBeVisible();
+  await expect(
+    dialog.getByText(
+      /Future starts that omit a version will use v2\. Existing dependency pins and running workloads stay unchanged\./,
+    ),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Make default" }).click();
+  await expect(
+    page.getByText(
+      /Made catalog-api v2 the default in namespace dev\. Future starts that omit a version will use v2\./,
+    ),
+  ).toBeVisible();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+  );
+  await expect(history.getByRole("link", { name: /v2/ })).toContainText(
+    "Default",
+  );
+  await expect(history.getByRole("link", { name: /v1/ })).not.toContainText(
+    "Default",
+  );
+  await expect(selected.getByText("Default", { exact: true })).toBeVisible();
+  await expect(
+    selected.getByRole("button", { name: "Make default" }),
+  ).toHaveCount(0);
+  await expectNoAxeViolations(page);
+
+  await selected.getByRole("button", { name: "Add label" }).click();
+  const newLabel = page.getByRole("textbox", { name: "Version label" });
+  await newLabel.fill("candidate");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText(
+      /Set the label for catalog-api v2 in namespace dev to “candidate”\./,
+    ),
+  ).toBeVisible();
+  await selected.getByRole("button", { name: "Edit" }).click();
+  await selected.getByRole("button", { name: "Remove label" }).click();
+  await expect(
+    page.getByText(/Removed the label from catalog-api v2 in namespace dev\./),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("button", { name: "Add label" }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("navigation", { name: "Job sections" })
+    .getByRole("link", { name: "Overview" })
+    .click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=dev",
+  );
+  await expect(
+    page
+      .getByRole("region", { name: "Default version" })
+      .getByText("v2", { exact: true }),
+  ).toBeVisible();
+  const updates = sent.filter((request) => request.method !== "GET");
+  expect(updates).toEqual(
+    expect.arrayContaining([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/2/label?namespace=dev",
+      },
+    ]),
+  );
+  for (const entry of sent) {
+    expect(entry.method).toMatch(/^(GET|PUT)$/);
+    expect(entry.path).not.toContain("/source");
+  }
+
+  expect(
+    await sourceMetadata(request, loom.origin, "dev", "catalog-api", 1),
+  ).toEqual(originalSource);
+  expect(
+    (await versionMetadata(request, loom.origin, "dev", "catalog-api", 1))
+      .dependencies,
+  ).toEqual(originalDependencies);
+  expect(
+    (await versionMetadata(request, loom.origin, "dev", "catalog-api", 2))
+      .dependencies,
+  ).toEqual([]);
+  const current = await request.get(
+    loom.origin + "/v1/jobs/catalog-api?namespace=dev",
+  );
+  expect(await current.json()).toMatchObject({
+    default_version: 2,
+    version_count: 2,
+    modify_index: 6,
+  });
+});
+
+test("@focused preserves the newer default when a stale label edit conflicts across tabs", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const catalogJobspec = variableJobspec("catalog-api", "dev");
+  const catalogVariables = { replicas: 2 };
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    jobspec: catalogJobspec,
+    variables: catalogVariables,
+    label: "baseline",
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    jobspec: catalogJobspec,
+    variables: { replicas: 3 },
+  });
+  const second = await page.context().newPage();
+  const sent = recordMetadata(second, loom.origin);
+  try {
+    await page.goto(
+      loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    ).toBeFocused();
+    await second.goto(
+      loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+    );
+    await expect(
+      second.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    ).toBeFocused();
+    const staleSelected = second.getByRole("region", {
+      name: "Selected version",
+    });
+    await expect(staleSelected.getByText("baseline")).toBeVisible();
+    await expect(
+      staleSelected.getByRole("button", { name: "Edit" }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("region", { name: "Selected version" })
+      .getByRole("button", { name: "Make default" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Make v2 the default?" });
+    await dialog.getByRole("button", { name: "Make default" }).click();
+    await expect(
+      page.getByText(/Made catalog-api v2 the default in namespace dev\./),
+    ).toBeVisible();
+    const currentPageHistory = page.getByRole("region", {
+      name: "Version history",
+    });
+    await expect(
+      currentPageHistory.getByRole("link", { name: /v2/ }),
+    ).toContainText("Default");
+
+    await staleSelected.getByRole("button", { name: "Edit" }).click();
+    const draft = second.getByRole("textbox", { name: "Version label" });
+    await draft.fill("updated-label");
+    await staleSelected.getByRole("button", { name: "Save" }).click();
+    await expect(
+      second.getByText("The job changed before your label was saved."),
+    ).toBeVisible();
+    await expect(
+      second.getByText(/The current label for catalog-api v1 is “baseline”/),
+    ).toBeVisible();
+    await expect(draft).toHaveValue("updated-label");
+    const staleHistory = second.getByRole("region", {
+      name: "Version history",
+    });
+    await expect(staleHistory.getByRole("link", { name: /v2/ })).toContainText(
+      "Default",
+    );
+    await expect(
+      staleHistory.getByRole("link", { name: /v1/ }),
+    ).not.toContainText("Default");
+    await expect(
+      staleSelected.getByText("Default", { exact: true }),
+    ).toHaveCount(0);
+    const save = staleSelected.getByRole("button", { name: "Save" });
+    await expect(save).toBeEnabled();
+    const afterConflict = await request.get(
+      loom.origin + "/v1/jobs/catalog-api?namespace=dev",
+    );
+    expect(await afterConflict.json()).toMatchObject({
+      default_version: 2,
+      modify_index: 3,
+    });
+    await expectNoAxeViolations(second);
+
+    await save.click();
+    await expect(
+      second.getByText(
+        /Set the label for catalog-api v1 in namespace dev to “updated-label”\./,
+      ),
+    ).toBeVisible();
+    await expect(draft).toHaveCount(0);
+    await expect(
+      staleSelected.getByText("updated-label", { exact: true }),
+    ).toBeVisible();
+    await expect(staleHistory.getByRole("link", { name: /v2/ })).toContainText(
+      "Default",
+    );
+    const finalJob = await request.get(
+      loom.origin + "/v1/jobs/catalog-api?namespace=dev",
+    );
+    expect(await finalJob.json()).toMatchObject({
+      default_version: 2,
+      version_count: 2,
+      modify_index: 4,
+    });
+    expect(
+      await sourceMetadata(request, loom.origin, "dev", "catalog-api", 1),
+    ).toEqual({ jobspec: catalogJobspec, variables: catalogVariables });
+    expect(
+      (await versionMetadata(request, loom.origin, "dev", "catalog-api", 1))
+        .dependencies,
+    ).toEqual([{ job_id: "database", version: 1 }]);
+    for (const entry of sent) {
+      expect(entry.method).toMatch(/^(GET|PUT)$/);
+      expect(entry.path).not.toContain("/source");
+    }
+    expect(
+      sent.filter((entry) => entry.method === "PUT").map((entry) => entry.path),
+    ).toEqual([
+      "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+      "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+    ]);
+  } finally {
+    await second.close();
+  }
 });

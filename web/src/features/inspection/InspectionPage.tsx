@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -43,6 +43,7 @@ import {
 } from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
+import { VersionActions } from "./VersionActions";
 import {
   failureCode,
   RegisteredAt,
@@ -53,6 +54,20 @@ import {
 type LoadedOverview = Extract<OverviewLoaderData, { resource: string }>;
 type LoadedVersion = Extract<VersionLoaderData, { resource: string }>;
 type ReadFailure = Extract<Read<unknown>, { status: "failed" }>;
+type RememberedVersion = { resource: string; data: LoadedVersion };
+
+function rememberVersionSnapshot(
+  current: RememberedVersion | null,
+  next: RememberedVersion,
+) {
+  if (
+    current &&
+    current.resource === next.resource &&
+    current.data === next.data
+  )
+    return current;
+  return next;
+}
 
 const tabSx = (selected: boolean) => ({
   minHeight: 40,
@@ -586,17 +601,25 @@ function HistoryContent({
 function VersionsDetails({
   target,
   q,
+  job,
   selectedVersion,
   versions,
   version,
   dependents,
+  refreshFailure,
+  retryingRefresh,
+  onRetryRefresh,
 }: {
   target: InspectionTarget;
   q: string;
+  job: JobDetail;
   selectedVersion: number;
   versions: Read<VersionSummary[]>;
   version: Read<VersionDetail>;
   dependents: Read<Dependent[]>;
+  refreshFailure: string | null;
+  retryingRefresh: boolean;
+  onRetryRefresh: () => void;
 }) {
   const loadHistory = useCallback(
     (signal: AbortSignal | undefined) =>
@@ -638,6 +661,9 @@ function VersionsDetails({
   );
   const dependentsState = useScopedRead(dependents, loadDependents);
   const narrow = useNarrowLayout();
+  const focusSelectedVersion = useCallback(() => {
+    versionRegionRef.current?.focus();
+  }, [versionRegionRef]);
 
   const historyRegion = (
     <Box
@@ -668,9 +694,37 @@ function VersionsDetails({
       role="region"
       aria-label="Selected version"
     >
-      <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-        Selected version v{selectedVersion}
-      </Typography>
+      {refreshFailure && (
+        <Alert
+          severity="error"
+          sx={{ mb: 1.5 }}
+          action={
+            <Button
+              color="inherit"
+              onClick={onRetryRefresh}
+              disabled={retryingRefresh}
+              loading={retryingRefresh}
+            >
+              Retry refresh
+            </Button>
+          }
+        >
+          Could not refresh the latest job details. The previous details are
+          still shown. {refreshFailure}
+        </Alert>
+      )}
+      <VersionActions
+        key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}`}
+        target={target}
+        job={job}
+        version={selectedVersion}
+        detail={
+          versionState.read.status === "ready" ? versionState.read.value : null
+        }
+        refreshFailure={refreshFailure}
+        onRetryRefresh={onRetryRefresh}
+        onFocusSelectedVersion={focusSelectedVersion}
+      />
       <VersionDetails
         mode="full"
         target={target}
@@ -764,15 +818,40 @@ function RegistrationSuccessNotice() {
 function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   const revalidator = useRevalidator();
   const [region, beginRetry] = useRetryFocus(revalidator.state === "loading");
+  const [lastGood, rememberGood] = useReducer(rememberVersionSnapshot, null);
+  useEffect(() => {
+    if (
+      data.reads.job.status === "ready" &&
+      data.reads.version?.status === "ready" &&
+      data.reads.versions !== null &&
+      data.reads.dependents !== null
+    ) {
+      rememberGood({ resource: data.resource, data });
+    }
+  }, [data]);
+  const refreshFailure =
+    data.reads.job.status === "failed"
+      ? `Could not refresh job metadata. ${data.reads.job.message}`
+      : data.reads.version?.status === "failed"
+        ? `Could not refresh version v${data.selection.version}. ${data.reads.version.message}`
+        : null;
+  const retained =
+    lastGood && lastGood.resource === data.resource ? lastGood.data : null;
+  const usingRetained = Boolean(refreshFailure && retained);
+  const effective = usingRetained && retained ? retained : data;
   const target = {
     namespace: data.selection.namespace,
     id: data.selection.id,
   };
-  const job = data.reads.job;
+  const job = effective.reads.job;
   const refreshing = revalidator.state === "loading";
   const navigationStatus = usePendingNavigationStatus();
   const status = refreshing ? "Refreshing job…" : navigationStatus;
   const busy = refreshing || navigationStatus !== null;
+  const retryRefresh = () => {
+    beginRetry();
+    void revalidator.revalidate();
+  };
   return (
     <Box ref={region} tabIndex={-1} role="region" aria-label="Job inspection">
       <Stack spacing={2.5}>
@@ -798,21 +877,23 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
               target={target}
               q={q}
               retrying={refreshing}
-              onRetry={() => {
-                beginRetry();
-                void revalidator.revalidate();
-              }}
+              onRetry={retryRefresh}
             />
-          ) : data.reads.versions &&
-            data.reads.version &&
-            data.reads.dependents ? (
+          ) : job.status === "ready" &&
+            effective.reads.versions &&
+            effective.reads.version &&
+            effective.reads.dependents ? (
             <VersionsDetails
               target={target}
               q={q}
+              job={job.value}
               selectedVersion={data.selection.version}
-              versions={data.reads.versions}
-              version={data.reads.version}
-              dependents={data.reads.dependents}
+              versions={effective.reads.versions}
+              version={effective.reads.version}
+              dependents={effective.reads.dependents}
+              refreshFailure={usingRetained ? refreshFailure : null}
+              retryingRefresh={refreshing}
+              onRetryRefresh={retryRefresh}
             />
           ) : (
             <Alert severity="error">Could not load version details.</Alert>
