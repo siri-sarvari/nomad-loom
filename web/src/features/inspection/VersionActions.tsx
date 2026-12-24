@@ -105,7 +105,13 @@ export function VersionActions({
   );
   const [defaultFlow, setDefaultFlow] = useState<DefaultFlow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const blocker = useBlocker(() => writeInFlight.current);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!writeInFlight.current) return false;
+    return (
+      currentLocation.pathname !== nextLocation.pathname ||
+      currentLocation.search !== nextLocation.search
+    );
+  });
   const blocked = blocker.state === "blocked";
 
   const refreshing = revalidator.state === "loading";
@@ -677,7 +683,7 @@ export function VersionActions({
       )}
       {defaultFlow && (
         <ConfirmDialog
-          open
+          open={!blocked}
           title={
             alreadyDefault
               ? `Version v${proposedDefault} is already the default`
