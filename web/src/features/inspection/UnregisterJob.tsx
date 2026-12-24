@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useBlocker, useNavigate } from "react-router";
+import { useBlocker, useNavigate, useRevalidator } from "react-router";
 import {
   getJob,
   listDependents,
@@ -85,6 +85,8 @@ function checkedWarning(reason: RecoveryReason, blockers: Dependent[]): string {
 
 export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
+  const identity = `${target.namespace}\u0000${target.id}`;
   const menuId = useId();
   const menuButtonId = useId();
   const inProgressTitle = useId();
@@ -95,6 +97,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   const checkErrorNotice = useRef<HTMLDivElement>(null);
   const missingNotice = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
+  const identityRef = useRef(identity);
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const attempt = useRef(0);
@@ -105,6 +108,10 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   const [warning, setWarning] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
+  const [completedRemoval, setCompletedRemoval] = useState<{
+    url: string;
+    notice: RemovalNotice;
+  } | null>(null);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (!writeInFlight.current) return false;
     return (
@@ -112,6 +119,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       currentLocation.search !== nextLocation.search
     );
   });
+  const blockerRef = useRef(blocker);
   const blocked = blocker.state === "blocked";
 
   useEffect(() => {
@@ -123,6 +131,10 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       controller.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    identityRef.current = identity;
+  }, [identity]);
 
   useEffect(() => {
     if (!open && restoreFocus.current) {
@@ -148,8 +160,20 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   }, [phase.kind, warning]);
 
   useEffect(() => {
+    blockerRef.current = blocker;
+  }, [blocker]);
+
+  useEffect(() => {
     if (!writing && blocked) blocker.reset?.();
   }, [writing, blocked, blocker]);
+
+  useEffect(() => {
+    if (!completedRemoval || blocker.state === "blocked") return;
+    navigate(completedRemoval.url, {
+      replace: true,
+      state: { removalNotice: completedRemoval.notice },
+    });
+  }, [completedRemoval, blocker.state, navigate]);
 
   function endWrite() {
     writeInFlight.current = false;
@@ -168,11 +192,24 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     setPhase({ kind: "checking" });
     setWarning(null);
     setWriteError(null);
-    if (blocker.state === "blocked") blocker.reset?.();
-    navigate(jobsUrl({ namespace: target.namespace, q }), {
-      replace: true,
-      state: { removalNotice: notice },
-    });
+    const url = jobsUrl({ namespace: target.namespace, q });
+    if (blockerRef.current.state === "blocked") {
+      setCompletedRemoval({ url, notice });
+      blockerRef.current.reset?.();
+      return;
+    }
+    navigate(url, { replace: true, state: { removalNotice: notice } });
+  }
+
+  function leaveMissingJob() {
+    attempt.current += 1;
+    controller.current?.abort();
+    controller.current = null;
+    setOpen(false);
+    setPhase({ kind: "checking" });
+    setWarning(null);
+    setWriteError(null);
+    navigate(jobsUrl({ namespace: target.namespace, q }), { replace: true });
   }
 
   function runCheck(reason: RecoveryReason | null) {
@@ -180,13 +217,15 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     const nextController = new AbortController();
     controller.current = nextController;
     const requestAttempt = ++attempt.current;
+    const requestedIdentity = identity;
     setWriteError(null);
     setPhase({ kind: "checking" });
     setWarning(reason === null ? null : pendingWarning(reason));
     const cancelled = () =>
       !mounted.current ||
       nextController.signal.aborted ||
-      requestAttempt !== attempt.current;
+      requestAttempt !== attempt.current ||
+      identityRef.current !== requestedIdentity;
 
     void (async () => {
       let next: Phase;
@@ -235,6 +274,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
 
   function closeDialog() {
     if (writeInFlight.current) return;
+    const wasMissing = phase.kind === "missing";
     attempt.current += 1;
     controller.current?.abort();
     controller.current = null;
@@ -243,9 +283,14 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     setPhase({ kind: "checking" });
     setWarning(null);
     setWriteError(null);
+    if (wasMissing) void revalidator.revalidate();
   }
 
   async function confirmUnregister() {
+    if (phase.kind === "missing") {
+      leaveMissingJob();
+      return;
+    }
     if (
       phase.kind !== "ready" ||
       phase.blockers.length > 0 ||
@@ -253,6 +298,13 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     )
       return;
     const reviewedJob = phase.job;
+    if (
+      reviewedJob.namespace !== target.namespace ||
+      reviewedJob.job_id !== target.id
+    ) {
+      runCheck(null);
+      return;
+    }
     writeInFlight.current = true;
     setWriting(true);
     setWriteError(null);
@@ -299,9 +351,10 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     phase.kind === "ready" && phase.blockers.length > 0 ? phase.blockers : null;
   const summaryJob =
     phase.kind === "ready" || phase.kind === "submitting" ? phase.job : null;
-  const confirmDisabled = !(
-    phase.kind === "ready" && phase.blockers.length === 0
-  );
+  const missing = phase.kind === "missing";
+  const confirmDisabled = missing
+    ? false
+    : !(phase.kind === "ready" && phase.blockers.length === 0);
   const submitting = phase.kind === "submitting";
 
   let content;
@@ -331,7 +384,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     content = (
       <Alert ref={missingNotice} tabIndex={-1} severity="warning">
         Job {target.id} is no longer registered in namespace {target.namespace}.
-        Close this dialog to refresh Jobs.
+        Return to Jobs to refresh the registry.
       </Alert>
     );
   } else if (blockers) {
@@ -366,8 +419,10 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     );
   } else if (summaryJob) {
     const count = summaryJob.version_count;
-    const versions =
-      count === 1 ? "1 registered version" : `${count} registered versions`;
+    const removalSummary =
+      count === 1
+        ? "Removing this job permanently deletes its only registered version and its original inputs. This cannot be undone."
+        : `Removing this job permanently deletes all ${count} registered versions and their original inputs. This cannot be undone.`;
     content = (
       <Stack spacing={1.5}>
         <Stack spacing={0.5}>
@@ -375,10 +430,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
           <Typography>Job ID: {summaryJob.job_id}</Typography>
           <Typography>Registered versions: {count}</Typography>
         </Stack>
-        <Alert severity="warning">
-          Removing this job permanently deletes all {versions} and their
-          original inputs. This cannot be undone.
-        </Alert>
+        <Alert severity="warning">{removalSummary}</Alert>
         <Alert severity="warning">
           This development build cannot verify whether a Nomad job is running.
           Unregistering removes only the registered definitions and does not
@@ -436,8 +488,8 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       {open && (
         <ConfirmDialog
           open={!blocked}
-          title="Unregister job?"
-          action="Unregister job"
+          title={missing ? "Job not found" : "Unregister job?"}
+          action={missing ? "Return to Jobs" : "Unregister job"}
           pending={submitting}
           confirmDisabled={confirmDisabled}
           onCancel={closeDialog}

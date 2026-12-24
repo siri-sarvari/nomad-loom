@@ -134,7 +134,11 @@ function InspectionHeader({
         <Typography variant="body2" color="text.secondary" component="p">
           {target.namespace} / {target.id}
         </Typography>
-        <UnregisterJob target={target} q={q} />
+        <UnregisterJob
+          key={`${target.namespace}\u0000${target.id}`}
+          target={target}
+          q={q}
+        />
       </Stack>
       <Stack
         component="nav"

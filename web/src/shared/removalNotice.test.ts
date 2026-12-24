@@ -20,6 +20,6 @@ it.each([
 it("reads valid removal notices and formats them", () => {
   expect(readRemovalNotice({ removalNotice: notice })).toEqual(notice);
   expect(formatRemovalNotice(notice)).toBe(
-    "Removed catalog-api from namespace dev. Every registered version and its original inputs were deleted. Workloads were not stopped.",
+    "catalog-api was removed from namespace dev. Every registered version and its original inputs were deleted. Workloads were not stopped.",
   );
 });

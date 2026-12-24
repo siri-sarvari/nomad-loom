@@ -18,5 +18,5 @@ export function readRemovalNotice(state: unknown): RemovalNotice | null {
 }
 
 export function formatRemovalNotice(notice: RemovalNotice) {
-  return `Removed ${notice.jobId} from namespace ${notice.namespace}. Every registered version and its original inputs were deleted. Workloads were not stopped.`;
+  return `${notice.jobId} was removed from namespace ${notice.namespace}. Every registered version and its original inputs were deleted. Workloads were not stopped.`;
 }

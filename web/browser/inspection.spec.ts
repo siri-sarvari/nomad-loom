@@ -1,5 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { test } from "./fixture";
 
 function jobspec(id: string, namespace: string) {
@@ -115,6 +120,24 @@ async function expectNoAxeViolations(page: Page) {
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
+}
+
+async function waitForDialogSettled(dialog: Locator) {
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        for (
+          let node: Element | null = element;
+          node;
+          node = node.parentElement
+        ) {
+          if (Number.parseFloat(getComputedStyle(node).opacity) < 1)
+            return false;
+        }
+        return true;
+      }),
+    )
+    .toBe(true);
 }
 
 function recordMetadata(page: Page, origin: string) {
@@ -1246,6 +1269,7 @@ test("@focused cancels unregistration from either job tab", async ({
   const confirm = dialog.getByRole("button", { name: "Unregister job" });
   await expect(confirm).toBeEnabled();
   await expect(confirm).toHaveCSS("background-color", "rgb(38, 85, 182)");
+  await waitForDialogSettled(dialog);
   await expectNoAxeViolations(page);
   await cancel.click();
   await expect(dialog).toHaveCount(0);
@@ -1325,11 +1349,46 @@ test("@focused blocks removal for references from non-default consumer versions"
         document.documentElement.clientWidth + 1,
     ),
   ).toBe(false);
+  await waitForDialogSettled(dialog);
   await expectNoAxeViolations(page);
   expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions" })).toBeFocused();
+});
+
+test("@focused closes unregistration when following a blocker to another job version", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "catalog-worker", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(
+    loom.origin + "/ui/jobs/database/versions/1?namespace=dev&q=db",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database v1" }),
+  ).toBeFocused();
+  const dialog = await openUnregister(page);
+  const table = dialog.getByRole("table", { name: "Incoming references" });
+  await table.getByRole("link", { name: "catalog-worker v1" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-worker/versions/1?namespace=dev&q=db",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-worker v1" }),
+  ).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);
+  const database = await request.get(
+    loom.origin + "/v1/jobs/database?namespace=dev",
+  );
+  expect(database.status()).toBe(200);
 });
 
 test("@focused refreshes stale removal, keeps the empty namespace and advances counters after re-registration", async ({
@@ -1388,7 +1447,7 @@ test("@focused refreshes stale removal, keeps the empty namespace and advances c
   ).toBeFocused();
   await expect(
     page.getByText(
-      /Removed catalog-api from namespace staging\. Every registered version and its original inputs were deleted\. Workloads were not stopped\./,
+      /catalog-api was removed from namespace staging\. Every registered version and its original inputs were deleted\. Workloads were not stopped\./,
     ),
   ).toBeVisible();
   await expect(
