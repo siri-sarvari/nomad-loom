@@ -391,8 +391,10 @@ default and historical version inspection, exact prerequisites and dependents
 across historical versions, escaped job identities, missing jobs and versions,
 metadata-only requests, scoped retries, narrow history navigation and
 relationship layout, pending feedback, default changes, inline label editing,
-and stale two-tab label conflicts that preserve newer changes and registered
-inputs.
+stale two-tab label conflicts that preserve newer changes and registered
+inputs, and job unregistration with cancellation, blockers from non-default
+consumer versions, stale-index refresh, preserved namespace and search,
+removal notices and advancing version counters after re-registration.
 [Registration browser tests](../../web/browser/registration.spec.ts) verify
 uploaded and pasted jobspecs, exact variable values, standalone and dependent
 registrations, subsequent versions, prerequisite conflicts and missing pins,

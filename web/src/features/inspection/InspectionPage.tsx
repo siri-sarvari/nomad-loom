@@ -44,6 +44,7 @@ import {
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 import { SourceViewer } from "./SourceViewer";
+import { UnregisterJob } from "./UnregisterJob";
 import { VersionActions } from "./VersionActions";
 import {
   failureCode,
@@ -121,9 +122,24 @@ function InspectionHeader({
     : "Versions";
   return (
     <Stack component="header" spacing={1.5}>
-      <Typography variant="body2" color="text.secondary" component="p">
-        {target.namespace} / {target.id}
-      </Typography>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+        }}
+      >
+        <Typography variant="body2" color="text.secondary" component="p">
+          {target.namespace} / {target.id}
+        </Typography>
+        <UnregisterJob
+          key={`${target.namespace}\u0000${target.id}`}
+          target={target}
+          q={q}
+        />
+      </Stack>
       <Stack
         component="nav"
         aria-label="Job sections"

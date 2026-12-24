@@ -476,6 +476,42 @@ it.each([
   });
 });
 
+it.each([
+  [409, "modify_index_conflict", "rejected"],
+  [409, "job_referenced", "rejected"],
+  [500, "modify_index_conflict", "unknown"],
+  [400, "job_referenced", "unknown"],
+] as const)(
+  "classifies unregister error %s %s as %s",
+  async (status, code, outcome) => {
+    const send = vi.fn(async () =>
+      Response.json({ code, message: "Removal failed." }, { status }),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(
+      unregisterJob({ namespace: "dev", id: "catalog-api" }, 1),
+    ).rejects.toMatchObject({ status, code, outcome });
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("unregisters a job with encoded identity and the reviewed modification index", async () => {
+  const send = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", send);
+  await expect(
+    unregisterJob({ namespace: "dev", id: "a%2Fb" }, 7),
+  ).resolves.toBeUndefined();
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/a%252Fb?namespace=dev&modify_index=7",
+    expect.objectContaining({
+      method: "DELETE",
+      cache: "no-store",
+      redirect: "error",
+    }),
+  );
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 it("accepts empty metadata collections", async () => {
   vi.stubGlobal("fetch", async () => Response.json([]));
   await expect(listJobs("dev")).resolves.toEqual([]);

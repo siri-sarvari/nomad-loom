@@ -1,5 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { test } from "./fixture";
 
 function jobspec(id: string, namespace: string) {
@@ -115,6 +120,24 @@ async function expectNoAxeViolations(page: Page) {
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
+}
+
+async function waitForDialogSettled(dialog: Locator) {
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        for (
+          let node: Element | null = element;
+          node;
+          node = node.parentElement
+        ) {
+          if (Number.parseFloat(getComputedStyle(node).opacity) < 1)
+            return false;
+        }
+        return true;
+      }),
+    )
+    .toBe(true);
 }
 
 function recordMetadata(page: Page, origin: string) {
@@ -1203,4 +1226,268 @@ test("@focused preserves the newer default when a stale label edit conflicts acr
   } finally {
     await second.close();
   }
+});
+
+async function openUnregister(page: Page) {
+  await page.getByRole("button", { name: "Actions" }).click();
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "Unregister job" })
+    .click();
+  return page.getByRole("dialog", { name: "Unregister job?" });
+}
+
+test("@focused cancels unregistration from either job tab", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  let dialog = await openUnregister(page);
+  await expect(dialog.getByText("Namespace: dev")).toBeVisible();
+  await expect(dialog.getByText("Job ID: catalog-api")).toBeVisible();
+  await expect(dialog.getByText("Registered versions: 3")).toBeVisible();
+  await expect(
+    dialog.getByText(
+      /permanently deletes all 3 registered versions and their original inputs\. This cannot be undone\./,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(/cannot verify whether a Nomad job is running/i),
+  ).toBeVisible();
+  await expect(dialog.getByText(/does not stop workloads/i)).toBeVisible();
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  const confirm = dialog.getByRole("button", { name: "Unregister job" });
+  await expect(confirm).toBeEnabled();
+  await expect(confirm).toHaveCSS("background-color", "rgb(38, 85, 182)");
+  await waitForDialogSettled(dialog);
+  await expectNoAxeViolations(page);
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions" })).toBeFocused();
+  expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);
+  const stillRegistered = await request.get(
+    loom.origin + "/v1/jobs/catalog-api?namespace=dev",
+  );
+  expect(stillRegistered.status()).toBe(200);
+
+  await page.getByRole("link", { name: "Versions (3)" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  dialog = await openUnregister(page);
+  await expect(dialog.getByText("Registered versions: 3")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions" })).toBeFocused();
+  expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);
+});
+
+test("@focused blocks removal for references from non-default consumer versions", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "database");
+  await makeDefault(request, loom.origin, "dev", "database", 2);
+  await registerVersion(request, loom.origin, "dev", "catalog-worker", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-worker");
+  await makeDefault(request, loom.origin, "dev", "catalog-worker", 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(loom.origin + "/ui/jobs/database?namespace=dev&q=db");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database" }),
+  ).toBeFocused();
+  const dialog = await openUnregister(page);
+  await expect(
+    dialog.getByText(
+      /cannot be unregistered because other registered versions still reference it\./i,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      /including references from non-default consumer versions/i,
+    ),
+  ).toBeVisible();
+  const table = dialog.getByRole("table", { name: "Incoming references" });
+  await expect(
+    table.getByRole("link", { name: "catalog-worker v1", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-worker/versions/1?namespace=dev&q=db",
+  );
+  await expect(
+    table.getByRole("link", { name: "database v1", exact: true }),
+  ).toHaveAttribute("href", "/ui/jobs/database/versions/1?namespace=dev&q=db");
+  await expect(
+    dialog.getByRole("button", { name: "Unregister job" }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole("table", { name: "Incoming references" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1,
+    ),
+  ).toBe(false);
+  await waitForDialogSettled(dialog);
+  await expectNoAxeViolations(page);
+  expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions" })).toBeFocused();
+});
+
+test("@focused closes unregistration when following a blocker to another job version", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "catalog-worker", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(
+    loom.origin + "/ui/jobs/database/versions/1?namespace=dev&q=db",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database v1" }),
+  ).toBeFocused();
+  const dialog = await openUnregister(page);
+  const table = dialog.getByRole("table", { name: "Incoming references" });
+  await table.getByRole("link", { name: "catalog-worker v1" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-worker/versions/1?namespace=dev&q=db",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-worker v1" }),
+  ).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);
+  const database = await request.get(
+    loom.origin + "/v1/jobs/database?namespace=dev",
+  );
+  expect(database.status()).toBe(200);
+});
+
+test("@focused refreshes stale removal, keeps the empty namespace and advances counters after re-registration", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "staging", "catalog-api");
+  await registerVersion(request, loom.origin, "staging", "catalog-api");
+  await registerVersion(request, loom.origin, "other", "worker");
+  const beforeRemoval = await request.get(
+    loom.origin + "/v1/jobs/catalog-api?namespace=staging",
+  );
+  const { modify_index: reviewedIndex } = (await beforeRemoval.json()) as {
+    modify_index: number;
+  };
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=staging&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  const dialog = await openUnregister(page);
+  await expect(dialog.getByText("Registered versions: 2")).toBeVisible();
+  const concurrent = await registerVersion(
+    request,
+    loom.origin,
+    "staging",
+    "catalog-api",
+  );
+  expect(concurrent).toBe(3);
+
+  await dialog.getByRole("button", { name: "Unregister job" }).click();
+  await expect(
+    dialog.getByText(
+      /The job changed before it could be removed\. The latest namespace, job ID, version count and incoming references are shown\. Review them and confirm again to unregister the job\./,
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByText("Registered versions: 3")).toBeVisible();
+  const deletes = () =>
+    sent
+      .filter((entry) => entry.method === "DELETE")
+      .map((entry) => entry.path);
+  expect(deletes()).toEqual([
+    `/v1/jobs/catalog-api?namespace=staging&modify_index=${reviewedIndex}`,
+  ]);
+  const confirm = dialog.getByRole("button", { name: "Unregister job" });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs?namespace=staging&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(
+      /catalog-api was removed from namespace staging\. Every registered version and its original inputs were deleted\. Workloads were not stopped\./,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No jobs are registered in namespace “staging”."),
+  ).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Namespace" })).toHaveValue(
+    "staging",
+  );
+  await expect(
+    page.getByRole("searchbox", { name: "Search jobs" }),
+  ).toHaveValue("cat");
+  await page.getByRole("combobox", { name: "Namespace" }).click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+    "default",
+    "other",
+  ]);
+  await page.keyboard.press("Escape");
+  await expectNoAxeViolations(page);
+  expect(deletes()).toEqual([
+    `/v1/jobs/catalog-api?namespace=staging&modify_index=${reviewedIndex}`,
+    `/v1/jobs/catalog-api?namespace=staging&modify_index=${reviewedIndex + 1}`,
+  ]);
+  const gone = await request.get(
+    loom.origin + "/v1/jobs/catalog-api?namespace=staging",
+  );
+  expect(gone.status()).toBe(404);
+  const namespaces = await request.get(loom.origin + "/v1/namespaces");
+  expect(await namespaces.json()).not.toContain("staging");
+
+  const reregistered = await registerVersion(
+    request,
+    loom.origin,
+    "staging",
+    "catalog-api",
+  );
+  expect(reregistered).toBe(4);
+  const versions = await request.get(
+    loom.origin + "/v1/jobs/catalog-api/versions?namespace=staging",
+  );
+  expect(await versions.json()).toEqual([
+    expect.objectContaining({ version: 4 }),
+  ]);
 });
