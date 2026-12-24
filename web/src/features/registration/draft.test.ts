@@ -455,6 +455,54 @@ it("refreshes missing prerequisites but keeps pins when lookup fails", () => {
   expect(refreshed.review?.candidates).toMatchObject({ status: "ready" });
 });
 
+it("fails pending row version loads when prerequisite refresh fails", () => {
+  let state = evaluatedState();
+  state = draftReducer(state, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  state = draftReducer(state, {
+    type: "candidatesSucceeded",
+    target,
+    jobs: [job("postgres"), job("worker")],
+  });
+  state = draftReducer(state, { type: "addDependency" });
+  state = draftReducer(state, { type: "addDependency" });
+  const [pendingRow, readyRow] = state.review!.dependencies;
+  state = draftReducer(state, {
+    type: "dependencyJobChanged",
+    rowId: pendingRow.rowId,
+    jobId: "postgres",
+    defaultVersion: 1,
+  });
+  state = draftReducer(state, {
+    type: "dependencyJobChanged",
+    rowId: readyRow.rowId,
+    jobId: "worker",
+    defaultVersion: 1,
+  });
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: readyRow.rowId,
+    jobId: "worker",
+    versions: [summary(1, true)],
+  });
+  state = draftReducer(state, { type: "prerequisiteRefreshStarted" });
+  const failed = draftReducer(state, {
+    type: "prerequisiteRefreshFailed",
+    message: "Lookup unavailable.",
+  });
+  expect(failed.review?.dependencies[0].versions).toEqual({
+    status: "failed",
+    message: "Lookup unavailable.",
+  });
+  expect(failed.review?.dependencies[1].versions).toEqual({
+    status: "ready",
+    value: [summary(1, true)],
+  });
+});
+
 it("refreshes a concurrent edit, reports default changes and resets promotion", () => {
   let state = evaluatedState();
   state = draftReducer(state, {

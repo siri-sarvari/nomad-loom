@@ -595,6 +595,14 @@ export function draftReducer(
       return withReview(state, (review) => ({
         ...review,
         dependencyRefresh: { status: "failed", message: action.message },
+        dependencies: review.dependencies.map((row) =>
+          row.versions.status === "pending"
+            ? {
+                ...row,
+                versions: { status: "failed", message: action.message },
+              }
+            : row,
+        ),
       }));
     }
     case "conflictRefreshStarted": {
