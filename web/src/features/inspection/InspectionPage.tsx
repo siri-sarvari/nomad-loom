@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -30,6 +30,7 @@ import { usePendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readVersionResource, readVersionsResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
+import { useNarrowLayout } from "../../shared/useNarrowLayout";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 
@@ -61,32 +62,6 @@ function RegisteredAt({ value }: { value: string }) {
       {formatRegisteredAt(value)}
     </time>
   );
-}
-
-function useNarrowLayout() {
-  const query = "(max-width: 899.95px)";
-  const [narrow, setNarrow] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia(query).matches
-      : false,
-  );
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    )
-      return;
-    const media = window.matchMedia(query);
-    const update = () => setNarrow(media.matches);
-    update();
-    if (typeof media.addEventListener === "function") {
-      media.addEventListener("change", update);
-      return () => media.removeEventListener("change", update);
-    }
-    media.addListener(update);
-    return () => media.removeListener(update);
-  }, []);
-  return narrow;
 }
 
 const tabSx = (selected: boolean) => ({
