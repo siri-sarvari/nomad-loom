@@ -387,3 +387,44 @@ for commands. To check navigation manually, start the embedded executable
 with Vite stopped, visit
 `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm
 the heading remains `a/b v2` and the script loads from the same origin.
+
+## Verify interface changes visually
+
+Automated DOM, accessibility and interaction checks do not establish that
+the interface looks right. For changes that can affect rendered output,
+inspect the rendered interface yourself in a browser using synthetic data
+and isolated temporary storage. This supplements the [browser
+checks](#verify-in-browsers); it does not replace them.
+
+- Cover the currently implemented states and interactions the change
+  affects, as defined by the [web interface specification](../product/web-interface.md):
+  for example populated, loading, empty, no-match, error/retry, stale or
+  uncertain outcomes, dialogs, menus, notices, disabled or focused controls,
+  and long content. Keep the matrix proportional to the change.
+- Inspect a desktop and a narrow viewport in light and dark appearance,
+  plus any zoom, reduced-motion or long-content case the change can affect.
+  Include any browser engine whose behavior the change can affect; otherwise
+  one representative engine is sufficient. Record the actual widths and
+  engines inspected.
+- Check overflow, clipping, wrapping, spacing, hierarchy, contrast, focus
+  visibility and consistency with the specification. A passing axe-core
+  scan or DOM assertion does not replace this inspection. Inspect live
+  interaction or a trace where motion, timed feedback or transient states
+  make a still image insufficient.
+- Iterate with the [Vite development server](../../CONTRIBUTING.md#develop-the-browser-application)
+  and perform the final inspection against the
+  [production executable](../../CONTRIBUTING.md#build-the-embedded-executable).
+- Capture screenshots of the affected states and inspect them yourself.
+  Use Playwright or another available browser and local image inspection;
+  do not depend on a specific coding-agent product's browser or image
+  features. If the environment cannot launch a browser or cannot inspect
+  images, do not claim visual verification: disclose the gap and request
+  review from a human or another reviewer able to inspect the rendered
+  interface.
+- Fix visual defects and repeat the affected checks. Keep temporary
+  screenshots and traces out of version control in an ignored or temporary
+  location, such as `web/test-results/`, unless an intentional visual
+  regression test owns them.
+- Record in the pull request the states, widths, appearances and browser
+  engines inspected, the screenshot or trace location or reproduction
+  command, and any remaining visual gaps.
