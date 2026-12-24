@@ -736,8 +736,12 @@ export function VersionActions({
                   {target.id} v{version} is {currentLabelText}. Your draft is
                   preserved.{" "}
                   {labelConflict.reason === "conflict"
-                    ? "Review the refreshed information, then choose Save again."
-                    : "Check the refreshed information before choosing Save again."}
+                    ? labelConflict.action === "remove"
+                      ? "Review the refreshed information, then choose Remove label again."
+                      : "Review the refreshed information, then choose Save again."
+                    : labelConflict.action === "remove"
+                      ? "Check the refreshed information before choosing Remove label again."
+                      : "Check the refreshed information before choosing Save again."}
                 </Typography>
               )}
             </Stack>

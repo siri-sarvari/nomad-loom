@@ -2842,6 +2842,66 @@ it("shows an already-removed result when a stale Remove label conflicts", async 
   );
 });
 
+it("asks to remove the label again when a stale removal finds a different label", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: "baseline" }],
+  });
+  vi.stubGlobal("fetch", store.send);
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  store.updateLabelExternally(1, "renamed");
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await user.click(
+    within(selected).getByRole("button", { name: "Remove label" }),
+  );
+
+  expect(
+    await screen.findByText("The job changed before the label was removed."),
+  ).toBeTruthy();
+  expect(
+    await screen.findByText(
+      /The current label for catalog-api v1 is “renamed”\. Your draft is preserved\. Review the refreshed information, then choose Remove label again\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/choose Save again/i)).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+      "button",
+      { name: "Remove label" },
+    ),
+  ).toBeTruthy();
+  expect(store.writes).toHaveLength(1);
+  await user.click(
+    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+      "button",
+      { name: "Remove label" },
+    ),
+  );
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: null, modify_index: 1 },
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+        body: { label: null, modify_index: 2 },
+      },
+    ]),
+  );
+  expect(
+    await screen.findByText(
+      /Removed the label from catalog-api v1 in namespace dev\./,
+    ),
+  ).toBeTruthy();
+});
+
 it("shows an already-removed result after an unknown removal that committed", async () => {
   const user = userEvent.setup();
   const store = editableFixture({
