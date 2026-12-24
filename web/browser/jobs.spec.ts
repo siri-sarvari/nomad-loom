@@ -516,6 +516,12 @@ test("@focused shows the pending Jobs shell while metadata loads", async ({
   await expect(page.getByText("Loading namespaces…")).toBeVisible();
   await expect(page.getByText("Loading jobs…")).toBeVisible();
   await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading namespaces…"),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading jobs…"),
+  ).toHaveCount(0);
+  await expect(
     page.getByText(/development build supports navigation/),
   ).toHaveCount(0);
   await expectNoAxeViolations(page);
@@ -566,6 +572,9 @@ test("@focused shows the pending Jobs shell while the next namespace loads", asy
     .click();
   await requestStarted;
   await expect(page.getByText("Loading jobs…")).toBeVisible();
+  await expect(
+    page.locator('[aria-busy="true"]').getByText("Loading jobs…"),
+  ).toHaveCount(0);
   await expect(defaultTable).toHaveCount(0);
   await expect(page.getByText("Refreshing jobs…")).toHaveCount(0);
 
@@ -607,9 +616,9 @@ test("@focused shows pending job overview feedback while metadata loads", async 
   await table.getByRole("link", { name: "catalog-api" }).click();
   await requestStarted;
   await expect(page.getByText("Loading job overview…")).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Jobs results" }),
-  ).toHaveAttribute("aria-busy", "true");
+  const results = page.getByRole("region", { name: "Jobs results" });
+  expect(await results.getAttribute("aria-busy")).toBeNull();
+  await expect(results.locator('[aria-busy="true"]')).toHaveCount(1);
   await expect(
     page.locator('[aria-busy="true"]').getByText("Loading job overview…"),
   ).toHaveCount(0);

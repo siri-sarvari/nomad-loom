@@ -107,18 +107,7 @@ function JobsList({
   const announced = useAnnouncement(announcement);
 
   let content;
-  if (loading) {
-    content = (
-      <Box role="status" aria-live="polite">
-        <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
-        <Stack spacing={1} aria-hidden="true">
-          <Skeleton variant="rounded" height={36} />
-          <Skeleton variant="rounded" height={36} />
-          <Skeleton variant="rounded" height={36} />
-        </Stack>
-      </Box>
-    );
-  } else if (read.status === "failed") {
+  if (read.status === "failed") {
     content = (
       <Alert
         severity="error"
@@ -213,13 +202,7 @@ function JobsList({
   }
 
   return (
-    <Box
-      ref={region}
-      tabIndex={-1}
-      role="region"
-      aria-label="Jobs results"
-      aria-busy={refreshing || loading || navigating || undefined}
-    >
+    <Box ref={region} tabIndex={-1} role="region" aria-label="Jobs results">
       {!loading && read.status === "ready" && (
         <Box
           role="status"
@@ -239,7 +222,18 @@ function JobsList({
           {announced}
         </Box>
       )}
-      {content}
+      {loading ? (
+        <Box role="status" aria-live="polite">
+          <Typography sx={{ mb: 1.5 }}>Loading jobs…</Typography>
+          <Stack spacing={1} aria-hidden="true">
+            <Skeleton variant="rounded" height={36} />
+            <Skeleton variant="rounded" height={36} />
+            <Skeleton variant="rounded" height={36} />
+          </Stack>
+        </Box>
+      ) : (
+        <Box aria-busy={refreshing || navigating || undefined}>{content}</Box>
+      )}
     </Box>
   );
 }
@@ -388,7 +382,7 @@ export function JobsPage({
 
 export function JobsPending() {
   return (
-    <Stack spacing={2.5} aria-busy="true">
+    <Stack spacing={2.5}>
       <Stack
         direction={{ xs: "column", md: "row" }}
         spacing={2}

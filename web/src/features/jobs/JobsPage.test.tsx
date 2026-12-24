@@ -249,6 +249,12 @@ it("distinguishes loading, empty registry and empty namespace states", async () 
   expect(screen.getByText("Loading namespaces…")).toBeTruthy();
   expect(screen.getByText("Loading jobs…")).toBeTruthy();
   expect(
+    screen.getByText("Loading namespaces…").closest('[aria-busy="true"]'),
+  ).toBeNull();
+  expect(
+    screen.getByText("Loading jobs…").closest('[aria-busy="true"]'),
+  ).toBeNull();
+  expect(
     screen.queryByText(/development build supports navigation/),
   ).toBeNull();
   await act(async () => {
@@ -602,11 +608,9 @@ it("keeps stale jobs visible while a route refresh is pending", async () => {
       screen.getByRole("table", { name: "Jobs in namespace default" }),
     ).getByText("catalog-api"),
   ).toBeTruthy();
-  expect(
-    screen
-      .getByRole("region", { name: "Jobs results" })
-      .getAttribute("aria-busy"),
-  ).toBe("true");
+  const results = screen.getByRole("region", { name: "Jobs results" });
+  expect(results.getAttribute("aria-busy")).toBeNull();
+  expect(results.querySelector('[aria-busy="true"]')).toBeTruthy();
 
   await act(async () => {
     resolveRefresh(Response.json([job("catalog-worker", "default", 2, 2)]));
@@ -663,11 +667,9 @@ it("shows pending feedback while opening a job and marks results busy", async ()
   await waitFor(() => expect(jobStarted).toBe(true));
   const status = await screen.findByText("Loading job overview…");
   expect(status.closest('[aria-busy="true"]')).toBeNull();
-  expect(
-    screen
-      .getByRole("region", { name: "Jobs results" })
-      .getAttribute("aria-busy"),
-  ).toBe("true");
+  const results = screen.getByRole("region", { name: "Jobs results" });
+  expect(results.getAttribute("aria-busy")).toBeNull();
+  expect(results.querySelector('[aria-busy="true"]')).toBeTruthy();
   expect(locationNow()).toBe("/ui/jobs?namespace=dev");
   expect(
     screen.getByRole("table", { name: "Jobs in namespace dev" }),
