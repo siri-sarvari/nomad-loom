@@ -380,6 +380,7 @@ export function VersionActions({
 
   function cancelDefault() {
     if (defaultPending) return;
+    if (alreadyDefault) focusSelectedAfterDefault.current = true;
     setDefaultFlow(null);
   }
 

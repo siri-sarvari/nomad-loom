@@ -2278,6 +2278,67 @@ it("shows an already-default result after an unknown default outcome that commit
   expect(store.currentJob().default_version).toBe(2);
 });
 
+it.each(["Cancel", "Escape"] as const)(
+  "restores focus when an already-default result is dismissed with %s",
+  async (dismiss) => {
+    const user = userEvent.setup();
+    const store = editableFixture({
+      defaultVersion: 1,
+      modifyIndex: 2,
+      versionOptions: [
+        { version: 1, label: null },
+        { version: 2, label: null },
+      ],
+    });
+    let puts = 0;
+    const baseSend = store.send;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+        if (options?.method === "PUT" && String(input).includes("/default")) {
+          puts += 1;
+          if (puts === 1) {
+            const response = await baseSend(input, options);
+            expect(response.status).toBe(204);
+            return Response.json(
+              { code: "internal_error", message: "The registry failed." },
+              { status: 500 },
+            );
+          }
+        }
+        return baseSend(input, options);
+      }),
+    );
+    renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+    await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+    const selected = screen.getByRole("region", { name: "Selected version" });
+    await user.click(
+      within(selected).getByRole("button", { name: "Make default" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Make v2 the default?",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Make default" }),
+    );
+    const alreadyDefault = await screen.findByRole("dialog", {
+      name: "Version v2 is already the default",
+    });
+    if (dismiss === "Cancel")
+      await user.click(
+        within(alreadyDefault).getByRole("button", { name: "Cancel" }),
+      );
+    else await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "Selected version" }),
+      ),
+    );
+    expect(puts).toBe(1);
+  },
+);
+
 it("keeps the label draft when the server confirms a rejected update", async () => {
   const user = userEvent.setup();
   const store = editableFixture({
