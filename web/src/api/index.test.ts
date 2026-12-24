@@ -4,6 +4,7 @@ import {
   getJob,
   getSource,
   getVersion,
+  listDependents,
   listJobs,
   listNamespaces,
   listVersions,
@@ -360,6 +361,50 @@ it.each([
   ],
   ["getVersion number", () => getVersion(target), { ...identity, version: 1 }],
   ["getVersion type", () => getVersion(target), { ...identity, version: "2" }],
+  [
+    "getVersion dependency list",
+    () => getVersion(target),
+    { ...identity, dependencies: null },
+  ],
+  [
+    "getVersion dependency shape",
+    () => getVersion(target),
+    { ...identity, dependencies: {} },
+  ],
+  [
+    "getVersion dependency entry",
+    () => getVersion(target),
+    { ...identity, dependencies: [null] },
+  ],
+  [
+    "getVersion dependency job ID",
+    () => getVersion(target),
+    { ...identity, dependencies: [{ job_id: "..", version: 1 }] },
+  ],
+  [
+    "getVersion dependency version",
+    () => getVersion(target),
+    { ...identity, dependencies: [{ job_id: "worker", version: 0 }] },
+  ],
+  [
+    "getVersion duplicate dependency",
+    () => getVersion(target),
+    {
+      ...identity,
+      dependencies: [
+        { job_id: "worker", version: 1 },
+        { job_id: "worker", version: 1 },
+      ],
+    },
+  ],
+  [
+    "getVersion dependency extra property",
+    () => getVersion(target),
+    {
+      ...identity,
+      dependencies: [{ job_id: "worker", version: 1, extra: true }],
+    },
+  ],
   ["listNamespaces shape", () => listNamespaces(), {}],
   ["listNamespaces entry", () => listNamespaces(), ["dev", null]],
   ["listNamespaces type", () => listNamespaces(), ["dev", 1]],
@@ -373,6 +418,36 @@ it.each([
   ],
   ["listJobs missing entry", () => listJobs("dev"), [null]],
   ["listVersions shape", () => listVersions(target), {}],
+  ["listDependents shape", () => listDependents(target), {}],
+  ["listDependents missing entry", () => listDependents(target), [null]],
+  [
+    "listDependents job ID",
+    () => listDependents(target),
+    [{ job_id: "..", version: 1, required_version: 1 }],
+  ],
+  [
+    "listDependents consumer version",
+    () => listDependents(target),
+    [{ job_id: "worker", version: 0, required_version: 1 }],
+  ],
+  [
+    "listDependents required version type",
+    () => listDependents(target),
+    [{ job_id: "worker", version: 1, required_version: "1" }],
+  ],
+  [
+    "listDependents duplicate reference",
+    () => listDependents(target),
+    [
+      { job_id: "worker", version: 1, required_version: 2 },
+      { job_id: "worker", version: 1, required_version: 2 },
+    ],
+  ],
+  [
+    "listDependents extra property",
+    () => listDependents(target),
+    [{ job_id: "worker", version: 1, required_version: 1, extra: true }],
+  ],
 ] as const)("fails a metadata read with invalid %s", async (_, read, body) => {
   vi.stubGlobal("fetch", async () => Response.json(body));
   await expect(read()).rejects.toMatchObject({
@@ -387,6 +462,38 @@ it("accepts empty metadata collections", async () => {
   await expect(listJobs("dev")).resolves.toEqual([]);
   await expect(listNamespaces()).resolves.toEqual([]);
   await expect(listVersions(target)).resolves.toEqual([]);
+  await expect(listDependents(target)).resolves.toEqual([]);
+});
+
+it("lists direct dependents with an encoded job identity", async () => {
+  const dependents = [
+    { job_id: "catalog/worker", version: 2, required_version: 1 },
+    { job_id: "reports", version: 1, required_version: 2 },
+  ];
+  const send = vi.fn(async () => Response.json(dependents));
+  vi.stubGlobal("fetch", send);
+  await expect(listDependents(target)).resolves.toEqual(dependents);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/a%252Fb/dependents?namespace=dev",
+    expect.objectContaining({ method: "GET", cache: "no-store" }),
+  );
+});
+
+it("reads exact version metadata with validated dependencies", async () => {
+  const detail = {
+    ...identity,
+    label: "stable",
+    registered_at: "2026-12-18T14:30:00Z",
+    is_default: true,
+    dependencies: [{ job_id: "database", version: 1 }],
+  };
+  const send = vi.fn(async () => Response.json(detail));
+  vi.stubGlobal("fetch", send);
+  await expect(getVersion(target)).resolves.toEqual(detail);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/a%252Fb/versions/2?namespace=dev",
+    expect.objectContaining({ method: "GET", cache: "no-store" }),
+  );
 });
 
 it("lists populated namespaces from the namespaces endpoint", async () => {

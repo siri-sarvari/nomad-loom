@@ -13,6 +13,7 @@ if (process.platform === "darwin") {
   for (const directory of [
     join("Library", "Application Support", "Firefox"),
     "Downloads",
+    "Documents",
   ]) {
     mkdirSync(join(firefoxHome, directory), { recursive: true });
   }

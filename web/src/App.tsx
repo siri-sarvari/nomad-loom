@@ -18,6 +18,7 @@ import {
 } from "react-router";
 import { jobsUrl, readRoute, registerUrl } from "./urls";
 import { theme } from "./theme";
+import { invalidateDependentsResources } from "./resources";
 
 type AppRouter = Parameters<typeof RouterProvider>[0]["router"];
 
@@ -203,6 +204,7 @@ export function RoutePlaceholder() {
 }
 
 export function App({ router }: { router: AppRouter }) {
+  useEffect(() => () => invalidateDependentsResources(), []);
   return (
     <ThemeProvider
       theme={theme}

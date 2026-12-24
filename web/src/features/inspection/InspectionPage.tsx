@@ -18,8 +18,8 @@ import {
   useLocation,
   useRevalidator,
 } from "react-router";
-import { RegistryError } from "../../api";
 import type {
+  Dependent,
   JobDetail,
   OverviewLoaderData,
   VersionDetail,
@@ -28,9 +28,14 @@ import type {
 } from "../../loaders";
 import { usePendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
-import { readVersionResource, readVersionsResource } from "../../resources";
-import { useScopedRead } from "../../scopedReads";
+import {
+  readDependentsResource,
+  readVersionResource,
+  readVersionsResource,
+} from "../../resources";
+import { useScopedRead, type ScopedRead } from "../../scopedReads";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
+import { IncomingReferencesTable } from "../../shared/IncomingReferencesTable";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
 import {
   formatRegistrationNotice,
@@ -38,36 +43,16 @@ import {
 } from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
+import {
+  failureCode,
+  RegisteredAt,
+  VersionDetails,
+  type InspectionTarget,
+} from "./VersionDetails";
 
 type LoadedOverview = Extract<OverviewLoaderData, { resource: string }>;
 type LoadedVersion = Extract<VersionLoaderData, { resource: string }>;
-type InspectionTarget = { namespace: string; id: string };
 type ReadFailure = Extract<Read<unknown>, { status: "failed" }>;
-
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function failureCode(read: Read<unknown>) {
-  if (read.status !== "failed") return undefined;
-  return read.error instanceof RegistryError ? read.error.code : undefined;
-}
-
-function formatRegisteredAt(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
-
-function RegisteredAt({ value }: { value: string }) {
-  return (
-    <time dateTime={value} title={value}>
-      {formatRegisteredAt(value)}
-    </time>
-  );
-}
 
 const tabSx = (selected: boolean) => ({
   minHeight: 40,
@@ -213,16 +198,126 @@ function JobFailureAlert({
   );
 }
 
+function IncomingReferencesSection({
+  target,
+  q,
+  dependents,
+}: {
+  target: InspectionTarget;
+  q: string;
+  dependents: ScopedRead<Dependent[]>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [region, beginRetry] = useRetryFocus(dependents.pending);
+  const failed = dependents.read.status === "failed";
+  const expanded = open || failed;
+  const count =
+    dependents.read.status === "ready"
+      ? ` (${dependents.read.value.length})`
+      : "";
+  let content;
+  if (dependents.pending) {
+    content = (
+      <Box role="status" aria-live="polite">
+        <Typography color="text.secondary">
+          Loading incoming references…
+        </Typography>
+      </Box>
+    );
+  } else if (dependents.read.status === "failed") {
+    content = (
+      <Alert
+        severity="error"
+        action={
+          <Button
+            color="inherit"
+            onClick={() => {
+              setOpen(true);
+              beginRetry();
+              dependents.retry();
+            }}
+          >
+            Retry incoming references
+          </Button>
+        }
+      >
+        Could not load incoming references. {dependents.read.message}
+      </Alert>
+    );
+  } else if (dependents.read.value.length === 0) {
+    content = (
+      <Typography color="text.secondary">No incoming references.</Typography>
+    );
+  } else {
+    content = (
+      <IncomingReferencesTable
+        namespace={target.namespace}
+        jobId={target.id}
+        q={q}
+        references={dependents.read.value}
+      />
+    );
+  }
+  return (
+    <Accordion
+      variant="outlined"
+      disableGutters
+      expanded={expanded}
+      onChange={(_, next) => {
+        if (!failed) setOpen(next);
+      }}
+      sx={{ "&:before": { display: "none" } }}
+    >
+      <AccordionSummary
+        expandIcon={
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M7 10l5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        }
+      >
+        <Typography component="span" sx={{ fontWeight: 600 }}>
+          Incoming references across all versions{count}
+        </Typography>
+      </AccordionSummary>
+      <AccordionDetails>
+        <Box
+          ref={region}
+          tabIndex={-1}
+          role="region"
+          aria-label="Incoming references across all versions"
+        >
+          {content}
+        </Box>
+      </AccordionDetails>
+    </Accordion>
+  );
+}
+
 function OverviewDetails({
   target,
   q,
   job,
   version,
+  dependents,
 }: {
   target: InspectionTarget;
   q: string;
   job: JobDetail;
   version: Read<VersionDetail>;
+  dependents: Read<Dependent[]>;
 }) {
   const loadVersion = useCallback(
     (signal: AbortSignal | undefined) =>
@@ -236,102 +331,47 @@ function OverviewDetails({
       ),
     [target.namespace, target.id, job.default_version],
   );
-  const state = useScopedRead(version, loadVersion);
-  const [region, beginRetry] = useRetryFocus(state.pending);
-  const read = state.read;
-  let content;
-  if (state.pending) {
-    content = (
-      <Box role="status" aria-live="polite">
-        <Typography>Loading default version…</Typography>
-      </Box>
-    );
-  } else if (read.status === "ready") {
-    const detail = read.value;
-    content = (
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1.5}
-        useFlexGap
-        sx={{
-          alignItems: { sm: "center" },
-          flexWrap: "wrap",
-        }}
-      >
-        <Typography variant="h6" component="span" sx={{ fontWeight: 650 }}>
-          v{detail.version}
-        </Typography>
-        {detail.label && (
-          <Typography component="span">{detail.label}</Typography>
-        )}
-        <Typography variant="body2" color="text.secondary" component="span">
-          Registered <RegisteredAt value={detail.registered_at} />
-        </Typography>
-        <Box sx={{ flexGrow: 1 }} />
-        <Link
-          component={RouterLink}
-          to={versionUrl({
-            namespace: target.namespace,
-            id: target.id,
-            version: detail.version,
-            q,
-          })}
-        >
-          View version
-        </Link>
-      </Stack>
-    );
-  } else if (failureCode(read) === "job_not_found") {
-    content = (
-      <Alert
-        severity="warning"
-        action={
-          <Button
-            color="inherit"
-            component={RouterLink}
-            to={jobsUrl({ namespace: target.namespace, q })}
-          >
-            Return to Jobs
-          </Button>
-        }
-      >
-        Job not found in namespace “{target.namespace}”.
-      </Alert>
-    );
-  } else if (failureCode(read) === "version_not_found") {
-    content = (
-      <Alert severity="warning">
-        Default version v{job.default_version} was not found in namespace “
-        {target.namespace}”.
-      </Alert>
-    );
-  } else {
-    content = (
-      <Alert
-        severity="error"
-        action={
-          <Button
-            color="inherit"
-            onClick={() => {
-              beginRetry();
-              state.retry();
-            }}
-          >
-            Retry default version
-          </Button>
-        }
-      >
-        Could not load default version. {read.message}
-      </Alert>
-    );
-  }
+  const versionState = useScopedRead(version, loadVersion);
+  const [region, beginRetry] = useRetryFocus(versionState.pending);
+  const loadDependents = useCallback(
+    (signal: AbortSignal | undefined) =>
+      readDependentsResource(
+        { namespace: target.namespace, id: target.id },
+        signal,
+      ),
+    [target.namespace, target.id],
+  );
+  const dependentsState = useScopedRead(dependents, loadDependents);
   return (
-    <Box ref={region} tabIndex={-1} role="region" aria-label="Default version">
-      <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-        Default version
-      </Typography>
-      {content}
-    </Box>
+    <Stack spacing={2.5}>
+      <Box
+        ref={region}
+        tabIndex={-1}
+        role="region"
+        aria-label="Default version"
+      >
+        <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+          Default version
+        </Typography>
+        <VersionDetails
+          mode="summary"
+          target={target}
+          q={q}
+          version={job.default_version}
+          detail={versionState}
+          dependents={dependentsState}
+          onRetryDetail={() => {
+            beginRetry();
+            versionState.retry();
+          }}
+        />
+      </Box>
+      <IncomingReferencesSection
+        target={target}
+        q={q}
+        dependents={dependentsState}
+      />
+    </Stack>
   );
 }
 
@@ -368,12 +408,13 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
                 void revalidator.revalidate();
               }}
             />
-          ) : data.reads.version ? (
+          ) : data.reads.version && data.reads.dependents ? (
             <OverviewDetails
               target={target}
               q={q}
               job={job.value}
               version={data.reads.version}
+              dependents={data.reads.dependents}
             />
           ) : (
             <Alert severity="error">Could not load default version.</Alert>
@@ -542,114 +583,20 @@ function HistoryContent({
   );
 }
 
-function VersionContent({
-  read,
-  pending,
-  target,
-  q,
-  selectedVersion,
-  onRetry,
-}: {
-  read: Read<VersionDetail>;
-  pending: boolean;
-  target: InspectionTarget;
-  q: string;
-  selectedVersion: number;
-  onRetry: () => void;
-}) {
-  if (pending)
-    return (
-      <Box role="status" aria-live="polite">
-        <Typography>Loading version v{selectedVersion}…</Typography>
-      </Box>
-    );
-  if (read.status === "ready") {
-    const detail = read.value;
-    return (
-      <Stack
-        direction="row"
-        spacing={1.25}
-        useFlexGap
-        sx={{ alignItems: "center", flexWrap: "wrap" }}
-      >
-        {detail.label && <Typography>{detail.label}</Typography>}
-        {detail.is_default && (
-          <Chip
-            label="Default"
-            size="small"
-            color="primary"
-            variant="outlined"
-            sx={{ height: 22, fontSize: "0.75rem" }}
-          />
-        )}
-        <Typography variant="body2" color="text.secondary">
-          Registered <RegisteredAt value={detail.registered_at} />
-        </Typography>
-      </Stack>
-    );
-  }
-  const code = failureCode(read);
-  if (code === "version_not_found")
-    return (
-      <Alert
-        severity="warning"
-        action={
-          <Button
-            color="inherit"
-            component={RouterLink}
-            to={jobUrl({ namespace: target.namespace, id: target.id, q })}
-          >
-            Job overview
-          </Button>
-        }
-      >
-        Version v{selectedVersion} was not found in namespace “
-        {target.namespace}”.
-      </Alert>
-    );
-  if (code === "job_not_found")
-    return (
-      <Alert
-        severity="warning"
-        action={
-          <Button
-            color="inherit"
-            component={RouterLink}
-            to={jobsUrl({ namespace: target.namespace, q })}
-          >
-            Return to Jobs
-          </Button>
-        }
-      >
-        Job not found in namespace “{target.namespace}”.
-      </Alert>
-    );
-  return (
-    <Alert
-      severity="error"
-      action={
-        <Button color="inherit" onClick={onRetry}>
-          Retry version
-        </Button>
-      }
-    >
-      Could not load version v{selectedVersion}. {read.message}
-    </Alert>
-  );
-}
-
 function VersionsDetails({
   target,
   q,
   selectedVersion,
   versions,
   version,
+  dependents,
 }: {
   target: InspectionTarget;
   q: string;
   selectedVersion: number;
   versions: Read<VersionSummary[]>;
   version: Read<VersionDetail>;
+  dependents: Read<Dependent[]>;
 }) {
   const loadHistory = useCallback(
     (signal: AbortSignal | undefined) =>
@@ -681,6 +628,15 @@ function VersionsDetails({
   const [versionRegionRef, beginVersionRetry] = useRetryFocus(
     versionState.pending,
   );
+  const loadDependents = useCallback(
+    (signal: AbortSignal | undefined) =>
+      readDependentsResource(
+        { namespace: target.namespace, id: target.id },
+        signal,
+      ),
+    [target.namespace, target.id],
+  );
+  const dependentsState = useScopedRead(dependents, loadDependents);
   const narrow = useNarrowLayout();
 
   const historyRegion = (
@@ -715,13 +671,14 @@ function VersionsDetails({
       <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
         Selected version v{selectedVersion}
       </Typography>
-      <VersionContent
-        read={versionState.read}
-        pending={versionState.pending}
+      <VersionDetails
+        mode="full"
         target={target}
         q={q}
-        selectedVersion={selectedVersion}
-        onRetry={() => {
+        version={selectedVersion}
+        detail={versionState}
+        dependents={dependentsState}
+        onRetryDetail={() => {
           beginVersionRetry();
           versionState.retry();
         }}
@@ -846,13 +803,16 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
                 void revalidator.revalidate();
               }}
             />
-          ) : data.reads.versions && data.reads.version ? (
+          ) : data.reads.versions &&
+            data.reads.version &&
+            data.reads.dependents ? (
             <VersionsDetails
               target={target}
               q={q}
               selectedVersion={data.selection.version}
               versions={data.reads.versions}
               version={data.reads.version}
+              dependents={data.reads.dependents}
             />
           ) : (
             <Alert severity="error">Could not load version details.</Alert>

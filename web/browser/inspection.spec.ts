@@ -15,12 +15,21 @@ async function registerVersion(
   origin: string,
   namespace: string,
   id: string,
-  options: { label?: string } = {},
+  options: {
+    label?: string;
+    dependencies?: Array<{ job_id: string; version: number }>;
+  } = {},
 ) {
-  const data: { jobspec: string; label?: string } = {
+  const data: {
+    jobspec: string;
+    label?: string;
+    dependencies?: Array<{ job_id: string; version: number }>;
+  } = {
     jobspec: jobspec(id, namespace),
   };
   if (options.label !== undefined) data.label = options.label;
+  if (options.dependencies !== undefined)
+    data.dependencies = options.dependencies;
   const response = await request.post(origin + "/v1/jobs", { data });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { version: number }).version;
@@ -547,4 +556,294 @@ test("@focused announces pending version navigation", async ({
     page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
   ).toBeFocused();
   await expect(page.getByText("Loading version v1…")).toHaveCount(0);
+});
+
+test("@focused shows exact prerequisites and dependents including historical pins", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await makeDefault(request, loom.origin, "dev", "catalog-api", 3);
+  await registerVersion(request, loom.origin, "dev", "worker");
+  await registerVersion(request, loom.origin, "dev", "worker");
+  await registerVersion(request, loom.origin, "dev", "worker", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "reports", {
+    dependencies: [{ job_id: "database", version: 2 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "reports");
+  await makeDefault(request, loom.origin, "dev", "reports", 2);
+  const sent = recordMetadata(page, loom.origin);
+
+  await page.goto(loom.origin + "/ui/jobs/database?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database" }),
+  ).toBeFocused();
+  const defaultVersion = page.getByRole("region", { name: "Default version" });
+  const defaultRequiredBy = defaultVersion.getByRole("region", {
+    name: "Required by",
+  });
+  await expect(
+    defaultRequiredBy.getByRole("link", { name: "catalog-api v2" }),
+  ).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    defaultRequiredBy.getByRole("link", { name: "worker v3" }),
+  ).toHaveAttribute("href", "/ui/jobs/worker/versions/3?namespace=dev&q=cat");
+  await expect(
+    defaultRequiredBy.getByRole("link", { name: "reports v1" }),
+  ).toHaveCount(0);
+  await expect(
+    defaultVersion
+      .getByRole("region", { name: "Depends on" })
+      .getByText("None"),
+  ).toBeVisible();
+  expect(
+    sent.filter(
+      (metadata) =>
+        metadata.path === "/v1/jobs/database/dependents?namespace=dev",
+    ),
+  ).toHaveLength(1);
+  await expectNoAxeViolations(page);
+
+  const toggle = page.getByRole("button", {
+    name: "Incoming references across all versions (3)",
+  });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const table = page.getByRole("table", { name: "Incoming references" });
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(
+    table.getByRole("link", { name: "catalog-api v2", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    table.getByRole("link", { name: "database v1", exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    table.getByRole("link", { name: "database v2", exact: true }),
+  ).toHaveAttribute("href", "/ui/jobs/database/versions/2?namespace=dev&q=cat");
+  await expect(
+    table.getByRole("link", { name: "reports v1", exact: true }),
+  ).toHaveAttribute("href", "/ui/jobs/reports/versions/1?namespace=dev&q=cat");
+  await expect(
+    table.getByRole("link", { name: "worker v3", exact: true }),
+  ).toHaveAttribute("href", "/ui/jobs/worker/versions/3?namespace=dev&q=cat");
+  await expectNoAxeViolations(page);
+
+  await table.getByRole("link", { name: "database v2", exact: true }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/database/versions/2?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database v2" }),
+  ).toBeFocused();
+  const selected = page.getByRole("region", { name: "Selected version" });
+  const selectedDepends = selected.getByRole("region", { name: "Depends on" });
+  await expect(selectedDepends.getByText("Depends on (0)")).toBeVisible();
+  await expect(selectedDepends.getByText("None")).toBeVisible();
+  const selectedRequiredBy = selected.getByRole("region", {
+    name: "Required by",
+  });
+  await expect(selectedRequiredBy.getByText("Required by (1)")).toBeVisible();
+  const reportsLink = selectedRequiredBy.getByRole("link", {
+    name: "reports v1",
+  });
+  await expect(reportsLink).toHaveAttribute(
+    "href",
+    "/ui/jobs/reports/versions/1?namespace=dev&q=cat",
+  );
+  await expectNoAxeViolations(page);
+  await reportsLink.click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/reports/versions/1?namespace=dev&q=cat",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "reports v1" }),
+  ).toBeFocused();
+  const reportsSelected = page.getByRole("region", {
+    name: "Selected version",
+  });
+  await expect(
+    reportsSelected
+      .getByRole("region", { name: "Depends on" })
+      .getByRole("link", { name: "database v2" }),
+  ).toHaveAttribute("href", "/ui/jobs/database/versions/2?namespace=dev&q=cat");
+  await expect(
+    reportsSelected
+      .getByRole("region", { name: "Required by" })
+      .getByText("Required by (0)"),
+  ).toBeVisible();
+  for (const metadata of sent) {
+    expect(metadata.method).toBe("GET");
+    expect(metadata.path).not.toContain("/source");
+  }
+  expect(
+    sent.filter(
+      (metadata) =>
+        metadata.path === "/v1/jobs/database/dependents?namespace=dev",
+    ),
+  ).toHaveLength(1);
+});
+
+test("@focused retries only a failed dependent-reference read", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "database");
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  let dependentRequests = 0;
+  await page.route(
+    /\/v1\/jobs\/database\/dependents\?namespace=dev$/,
+    async (route) => {
+      dependentRequests += 1;
+      if (dependentRequests === 1)
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "internal_error",
+            message: "References unavailable.",
+          }),
+        });
+      else await route.continue();
+    },
+  );
+  await page.goto(loom.origin + "/ui/jobs/database?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database" }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(
+      "Could not load incoming references. References unavailable.",
+    ),
+  ).toHaveCount(2);
+  const toggle = page.getByRole("button", {
+    name: "Incoming references across all versions",
+  });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expectNoAxeViolations(page);
+
+  const requiredBy = page
+    .getByRole("region", { name: "Default version" })
+    .getByRole("region", { name: "Required by" });
+  await requiredBy.getByRole("button", { name: "Retry required by" }).click();
+  await expect(
+    requiredBy.getByRole("link", { name: "catalog-api v1" }),
+  ).toBeVisible();
+  await expect(requiredBy).toBeFocused();
+  const updatedToggle = page.getByRole("button", {
+    name: "Incoming references across all versions (1)",
+  });
+  await expect(updatedToggle).toHaveAttribute("aria-expanded", "false");
+  await updatedToggle.click();
+  await expect(updatedToggle).toHaveAttribute("aria-expanded", "true");
+  const table = page.getByRole("table", { name: "Incoming references" });
+  await expect(
+    table.getByRole("link", { name: "catalog-api v1", exact: true }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole("link", { name: "database v1", exact: true }),
+  ).toBeVisible();
+  expect(dependentRequests).toBe(2);
+  await expectNoAxeViolations(page);
+});
+
+test("@focused stacks relationship sections without overflow on narrow screens", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "foundation");
+  await registerVersion(request, loom.origin, "dev", "database", {
+    dependencies: [{ job_id: "foundation", version: 1 }],
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-worker", {
+    dependencies: [{ job_id: "database", version: 1 }],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(loom.origin + "/ui/jobs/database?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database" }),
+  ).toBeFocused();
+  const depends = page
+    .getByRole("region", { name: "Default version" })
+    .getByRole("region", { name: "Depends on" });
+  const requiredBy = page
+    .getByRole("region", { name: "Default version" })
+    .getByRole("region", { name: "Required by" });
+  await expect(
+    depends.getByRole("link", { name: "foundation v1" }),
+  ).toBeVisible();
+  await expect(
+    requiredBy.getByRole("link", { name: "catalog-worker v1" }),
+  ).toBeVisible();
+  const dependsBox = await depends.boundingBox();
+  const requiredBox = await requiredBy.boundingBox();
+  expect(dependsBox).not.toBeNull();
+  expect(requiredBox).not.toBeNull();
+  expect(requiredBox!.y).toBeGreaterThan(dependsBox!.y);
+  const toggle = page.getByRole("button", {
+    name: "Incoming references across all versions (1)",
+  });
+  await toggle.click();
+  await expect(
+    page
+      .getByRole("table", { name: "Incoming references" })
+      .getByRole("link", { name: "catalog-worker v1", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1,
+    ),
+  ).toBe(false);
+  await expectNoAxeViolations(page);
+
+  await page.goto(loom.origin + "/ui/jobs/database/versions/1?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "database v1" }),
+  ).toBeFocused();
+  await expect(page.getByRole("button", { name: "History" })).toBeVisible();
+  const selected = page.getByRole("region", { name: "Selected version" });
+  const selectedDepends = selected.getByRole("region", {
+    name: "Depends on",
+  });
+  const selectedRequiredBy = selected.getByRole("region", {
+    name: "Required by",
+  });
+  await expect(
+    selectedDepends.getByRole("link", { name: "foundation v1" }),
+  ).toBeVisible();
+  await expect(
+    selectedRequiredBy.getByRole("link", { name: "catalog-worker v1" }),
+  ).toBeVisible();
+  const selectedDependsBox = await selectedDepends.boundingBox();
+  const selectedRequiredBox = await selectedRequiredBy.boundingBox();
+  expect(selectedRequiredBox!.y).toBeGreaterThan(selectedDependsBox!.y);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1,
+    ),
+  ).toBe(false);
+  await expectNoAxeViolations(page);
 });
