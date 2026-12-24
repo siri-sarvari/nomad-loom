@@ -286,22 +286,25 @@ export function VersionActions({
       );
       await refreshRoute();
     } catch (error) {
-      endWrite();
       if (!mounted.current) {
+        endWrite();
         if (isIndexConflict(error) || isUnknownOutcome(error))
           void refreshRoute();
         return;
       }
-      setLabelPending(null);
       if (isIndexConflict(error) || isUnknownOutcome(error)) {
+        setLabelPending(null);
         setLabelConflict({
           reason: isIndexConflict(error) ? "conflict" : "unknown",
           action,
           jobAtFailure: requestJob,
         });
-        void refreshRoute();
+        await refreshRoute();
+        endWrite();
         return;
       }
+      endWrite();
+      setLabelPending(null);
       setLabelWriteError(messageOf(error));
     }
   }
@@ -371,8 +374,8 @@ export function VersionActions({
       );
       await refreshRoute();
     } catch (error) {
-      endWrite();
       if (!mounted.current) {
+        endWrite();
         if (isIndexConflict(error) || isUnknownOutcome(error))
           void refreshRoute();
         return;
@@ -384,9 +387,11 @@ export function VersionActions({
           jobAtFailure: requestJob,
           reason: isIndexConflict(error) ? "conflict" : "unknown",
         });
-        void refreshRoute();
+        await refreshRoute();
+        endWrite();
         return;
       }
+      endWrite();
       setDefaultFlow({
         ...request,
         phase: "confirming",
@@ -652,8 +657,16 @@ export function VersionActions({
                 trying again.
               </Typography>
             </Stack>
+          ) : labelConflict.reason === "conflict" ? (
+            labelConflict.action === "remove" ? (
+              "The job changed before the label was removed. Refreshing the latest job details…"
+            ) : (
+              "The job changed before your label was saved. Refreshing the latest job details…"
+            )
+          ) : labelConflict.action === "remove" ? (
+            "The label removal may have succeeded. Refreshing the latest job details…"
           ) : (
-            "Refreshing the latest job details after a concurrent change…"
+            "The label change may have succeeded. Refreshing the latest job details…"
           )}
         </Alert>
       )}

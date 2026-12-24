@@ -2075,17 +2075,39 @@ it("refreshes after an unknown label outcome without replaying the write", async
     versionOptions: [{ version: 1, label: null }],
   });
   let puts = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let delayRefresh = false;
   const baseSend = store.send;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
-      if (options?.method === "PUT") {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (method === "PUT") {
         puts += 1;
-        if (puts === 1)
+        if (puts === 1) {
+          delayRefresh = true;
           return Response.json(
             { code: "internal_error", message: "The registry failed." },
             { status: 500 },
           );
+        }
+      }
+      if (
+        method === "GET" &&
+        delayRefresh &&
+        url.pathname === "/v1/jobs/catalog-api"
+      ) {
+        delayRefresh = false;
+        started();
+        await gate;
       }
       return baseSend(input, options);
     }),
@@ -2099,6 +2121,13 @@ it("refreshes after an unknown label outcome without replaying the write", async
     "risky",
   );
   await user.click(screen.getByRole("button", { name: "Save" }));
+  await requestStarted;
+  expect(
+    await screen.findByText(
+      "The label change may have succeeded. Refreshing the latest job details…",
+    ),
+  ).toBeTruthy();
+  release();
 
   expect(
     await screen.findByText("The label change may have succeeded."),
@@ -2870,6 +2899,103 @@ it("shows an already-removed result after an unknown removal that committed", as
     ).toBeTruthy(),
   );
   expect(puts).toBe(1);
+});
+
+it("blocks navigation through conflict recovery refresh", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: "baseline" },
+      { version: 2, label: "stable" },
+    ],
+  });
+  let externalUpdate = false;
+  let delayRecovery = false;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/label") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateLabelExternally(1, "newer");
+        delayRecovery = true;
+      }
+      if (
+        method === "GET" &&
+        delayRecovery &&
+        url.pathname === "/v1/jobs/catalog-api"
+      ) {
+        delayRecovery = false;
+        started();
+        await gate;
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  const input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.clear(input);
+  await user.type(input, "fresh");
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+  await requestStarted;
+
+  expect(
+    await screen.findByText(
+      "The job changed before your label was saved. Refreshing the latest job details…",
+    ),
+  ).toBeTruthy();
+  await user.click(screen.getByRole("link", { name: "Overview" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Update in progress" }),
+  ).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await user.click(screen.getByRole("button", { name: "Stay here" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Update in progress" }),
+    ).toBeNull(),
+  );
+  release();
+
+  expect(
+    await screen.findByText(
+      /The latest details are shown\. The current label for catalog-api v1 is “newer”\. Your draft is preserved\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      (
+        within(
+          screen.getByRole("region", { name: "Selected version" }),
+        ).getByRole("button", { name: "Save" }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  await user.click(screen.getByRole("link", { name: "Overview" }));
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs/catalog-api?namespace=dev"),
+  );
 });
 
 it("auto-expands failed history on narrow screens", async () => {
