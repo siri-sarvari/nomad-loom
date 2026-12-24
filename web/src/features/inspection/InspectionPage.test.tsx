@@ -794,11 +794,14 @@ it("disables version navigation when job metadata is missing on a version route"
   expect(screen.getByText("Job not found in namespace “dev”.")).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(within(nav).queryByRole("link", { name: "Versions" })).toBeNull();
+  const versions = within(nav).getByRole("button", { name: "Versions" });
+  expect(versions.hasAttribute("disabled")).toBe(true);
+  expect(versions.getAttribute("aria-current")).toBe("page");
   expect(
     within(nav)
-      .getByRole("button", { name: "Versions" })
-      .hasAttribute("disabled"),
-  ).toBe(true);
+      .getByRole("link", { name: "Overview" })
+      .getAttribute("aria-current"),
+  ).toBeNull();
   expect(
     within(nav).getByRole("link", { name: "Overview" }).getAttribute("href"),
   ).toBe("/ui/jobs/missing?namespace=dev");

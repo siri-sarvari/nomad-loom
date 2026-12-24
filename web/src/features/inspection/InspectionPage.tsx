@@ -120,6 +120,14 @@ const tabSx = (selected: boolean) => ({
   },
 });
 
+const disabledTabSx = (selected: boolean) => ({
+  ...tabSx(selected),
+  "&.Mui-disabled": {
+    color: selected ? "primary.main" : "text.secondary",
+    opacity: selected ? 1 : 0.65,
+  },
+});
+
 function InspectionHeader({
   target,
   q,
@@ -176,7 +184,11 @@ function InspectionHeader({
             {versionsLabel}
           </Button>
         ) : (
-          <Button disabled sx={tabSx(active === "version")}>
+          <Button
+            disabled
+            aria-current={active === "version" ? "page" : undefined}
+            sx={disabledTabSx(active === "version")}
+          >
             {versionsLabel}
           </Button>
         )}
