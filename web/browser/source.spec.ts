@@ -358,7 +358,7 @@ test("@focused serves escaped job identities with read-only viewers and distinct
   await expect(jobspecViewer).toHaveAttribute("contenteditable", "false");
   const jobspecDownload = await downloadBytes(page, "Download jobspec");
   expect(jobspecDownload.filename).toBe(
-    "production_a~2Fb~252F~E9~9B~AA~3F~23_v1.nomad",
+    "production_a!2Fb!252F!E9!9B!AA!3F!23_v1.nomad",
   );
   expect(jobspecDownload.bytes.equals(Buffer.from(jobspec, "utf8"))).toBe(true);
 
@@ -368,16 +368,16 @@ test("@focused serves escaped job identities with read-only viewers and distinct
   ).toHaveAttribute("contenteditable", "false");
   const variablesDownload = await downloadBytes(page, "Download {}");
   expect(variablesDownload.filename).toBe(
-    "production_a~2Fb~252F~E9~9B~AA~3F~23_v1.variables.json",
+    "production_a!2Fb!252F!E9!9B!AA!3F!23_v1.variables.json",
   );
   expect(variablesDownload.bytes.toString("utf8")).toBe("{}");
 
   for (const [collisionId, filename] of [
-    ["a/b", "production_a~2Fb_v1.nomad"],
-    ["a_2Fb", "production_a~5F2Fb_v1.nomad"],
-    ["a%2Fb", "production_a~252Fb_v1.nomad"],
-    ["a_252Fb", "production_a~5F252Fb_v1.nomad"],
-    ["a~2Fb", "production_a~7E2Fb_v1.nomad"],
+    ["a/b", "production_a!2Fb_v1.nomad"],
+    ["a_2Fb", "production_a!5F2Fb_v1.nomad"],
+    ["a%2Fb", "production_a!252Fb_v1.nomad"],
+    ["a_252Fb", "production_a!5F252Fb_v1.nomad"],
+    ["a~2Fb", "production_a!7E2Fb_v1.nomad"],
   ]) {
     const collisionJobspec = `job "${collisionId}" {\r\n  namespace = "production"\r\n  task "app" { driver = "docker" }\r\n}\r\n`;
     const collision = await request.post(loom.origin + "/v1/jobs", {

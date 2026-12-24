@@ -31,14 +31,15 @@ function safeFilenameByte(byte: number) {
   );
 }
 
-// Tilde escapes survive browser download filename sanitization, unlike `%`.
-// Escape `_` too so it remains unambiguous as the composite delimiter.
+// Bang escapes survive browser download filename sanitization. Firefox rewrites
+// `%` and Linux WebKit rewrites `~` to `_`. Escape `_` too so it remains
+// unambiguous as the composite delimiter.
 function filenamePart(value: string) {
   let encoded = "";
   for (const byte of new TextEncoder().encode(value)) {
     encoded += safeFilenameByte(byte)
       ? String.fromCharCode(byte)
-      : "~" + byte.toString(16).toUpperCase().padStart(2, "0");
+      : "!" + byte.toString(16).toUpperCase().padStart(2, "0");
   }
   return encoded;
 }

@@ -120,43 +120,43 @@ it("escapes unsafe filename characters and literal escape markers distinctly", (
       { namespace: "dev space", id: "a/b%2F雪?#!(x)", version: 7 },
       "jobspec",
     ),
-  ).toBe("dev~20space_a~2Fb~252F~E9~9B~AA~3F~23~21~28x~29_v7.nomad");
+  ).toBe("dev!20space_a!2Fb!252F!E9!9B!AA!3F!23!21!28x!29_v7.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a/b", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a~2Fb_v1.nomad");
+  ).toBe("production_a!2Fb_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a_2Fb", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a~5F2Fb_v1.nomad");
+  ).toBe("production_a!5F2Fb_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a%2Fb", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a~252Fb_v1.nomad");
+  ).toBe("production_a!252Fb_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a_252Fb", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a~5F252Fb_v1.nomad");
+  ).toBe("production_a!5F252Fb_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a~2Fb", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a~7E2Fb_v1.nomad");
+  ).toBe("production_a!7E2Fb_v1.nomad");
   expect(
     sourceFilename({ namespace: "a_b", id: "c", version: 1 }, "jobspec"),
-  ).toBe("a~5Fb_c_v1.nomad");
+  ).toBe("a!5Fb_c_v1.nomad");
   expect(
     sourceFilename({ namespace: "a", id: "b_c", version: 1 }, "jobspec"),
-  ).toBe("a_b~5Fc_v1.nomad");
+  ).toBe("a_b!5Fc_v1.nomad");
 });
 
 it("fetches source only on request and downloads exact inputs separately", async () => {
