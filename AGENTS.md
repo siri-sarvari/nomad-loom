@@ -12,8 +12,11 @@ the proposed change before creating, editing, renaming, or deleting any such fil
 
 Each chat owns one directory under `.scratchpads/` at the repository root.
 
-- Create a unique, descriptive name in lowercase kebab-case. Add a suffix
-  if the name is taken. Reuse the same directory throughout the chat.
+- Create a unique lowercase kebab-case name. If the chat starts from a
+  GitHub issue, prefix the name with the issue number and a short
+  description, for example `123-registry-dependents`; otherwise use a
+  descriptive name. Add a suffix if the name is taken, and reuse the same
+  directory throughout the chat.
 - Record plans, research, decisions, assumptions, experiments, and open
   questions as useful. Update the notes when findings or priorities change.
 - When planning, maintain `plan.md`. Consult it for next steps and update
