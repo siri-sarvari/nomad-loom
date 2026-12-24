@@ -30,10 +30,15 @@ import { pendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
+import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import {
   NamespaceSelector,
   type NamespaceDiscovery,
 } from "../../shared/NamespaceSelector";
+import {
+  formatRemovalNotice,
+  readRemovalNotice,
+} from "../../shared/removalNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, registerUrl } from "../../urls";
 
@@ -412,6 +417,26 @@ export function JobsPending() {
 
 type LoadedJobsData = Extract<JobsLoaderData, { resource: string }>;
 
+function RemovalSuccessNotice() {
+  const location = useLocation();
+  const [notice, setNotice] = useState(() => readRemovalNotice(location.state));
+  useEffect(() => {
+    if (!notice) return;
+    const state = window.history.state;
+    if (state && typeof state === "object" && "usr" in state) {
+      // Clear the one-shot location state so reloads and history do not
+      // announce the same removal again.
+      window.history.replaceState({ ...state, usr: null }, "");
+    }
+  }, [notice]);
+  if (!notice) return null;
+  return (
+    <AutoDismissNotice onClose={() => setNotice(null)}>
+      {formatRemovalNotice(notice)}
+    </AutoDismissNotice>
+  );
+}
+
 function JobsLoaderView({ data }: { data: LoadedJobsData }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -456,20 +481,23 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
   if (switchingNamespace) return <JobsPending />;
 
   return (
-    <JobsPage
-      namespace={namespace}
-      q={q}
-      discovery={namespaces.read}
-      discoveryPending={namespaces.pending}
-      onRetryDiscovery={namespaces.retry}
-      jobs={jobs.read}
-      jobsPending={jobs.pending}
-      onRetryJobs={jobs.retry}
-      refreshing={refreshing}
-      navigationStatus={navigationStatus}
-      onNamespaceChange={selectNamespace}
-      onSearchChange={changeSearch}
-    />
+    <>
+      <RemovalSuccessNotice />
+      <JobsPage
+        namespace={namespace}
+        q={q}
+        discovery={namespaces.read}
+        discoveryPending={namespaces.pending}
+        onRetryDiscovery={namespaces.retry}
+        jobs={jobs.read}
+        jobsPending={jobs.pending}
+        onRetryJobs={jobs.retry}
+        refreshing={refreshing}
+        navigationStatus={navigationStatus}
+        onNamespaceChange={selectNamespace}
+        onSearchChange={changeSearch}
+      />
+    </>
   );
 }
 

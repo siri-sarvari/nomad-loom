@@ -476,6 +476,23 @@ it.each([
   });
 });
 
+it("unregisters a job with encoded identity and the reviewed modification index", async () => {
+  const send = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", send);
+  await expect(
+    unregisterJob({ namespace: "dev", id: "a%2Fb" }, 7),
+  ).resolves.toBeUndefined();
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/a%252Fb?namespace=dev&modify_index=7",
+    expect.objectContaining({
+      method: "DELETE",
+      cache: "no-store",
+      redirect: "error",
+    }),
+  );
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 it("accepts empty metadata collections", async () => {
   vi.stubGlobal("fetch", async () => Response.json([]));
   await expect(listJobs("dev")).resolves.toEqual([]);
