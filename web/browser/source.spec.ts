@@ -374,9 +374,9 @@ test("@focused serves escaped job identities with read-only viewers and distinct
 
   for (const [collisionId, filename] of [
     ["a/b", "production_a~2Fb_v1.nomad"],
-    ["a_2Fb", "production_a_2Fb_v1.nomad"],
+    ["a_2Fb", "production_a~5F2Fb_v1.nomad"],
     ["a%2Fb", "production_a~252Fb_v1.nomad"],
-    ["a_252Fb", "production_a_252Fb_v1.nomad"],
+    ["a_252Fb", "production_a~5F252Fb_v1.nomad"],
     ["a~2Fb", "production_a~7E2Fb_v1.nomad"],
   ]) {
     const collisionJobspec = `job "${collisionId}" {\r\n  namespace = "production"\r\n  task "app" { driver = "docker" }\r\n}\r\n`;

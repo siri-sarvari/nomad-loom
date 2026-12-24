@@ -27,12 +27,12 @@ function safeFilenameByte(byte: number) {
     (byte >= 0x41 && byte <= 0x5a) ||
     (byte >= 0x61 && byte <= 0x7a) ||
     byte === 0x2d ||
-    byte === 0x2e ||
-    byte === 0x5f
+    byte === 0x2e
   );
 }
 
 // Tilde escapes survive browser download filename sanitization, unlike `%`.
+// Escape `_` too so it remains unambiguous as the composite delimiter.
 function filenamePart(value: string) {
   let encoded = "";
   for (const byte of new TextEncoder().encode(value)) {

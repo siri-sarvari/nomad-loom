@@ -132,7 +132,7 @@ it("escapes unsafe filename characters and literal escape markers distinctly", (
       { namespace: "production", id: "a_2Fb", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a_2Fb_v1.nomad");
+  ).toBe("production_a~5F2Fb_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a%2Fb", version: 1 },
@@ -144,13 +144,19 @@ it("escapes unsafe filename characters and literal escape markers distinctly", (
       { namespace: "production", id: "a_252Fb", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a_252Fb_v1.nomad");
+  ).toBe("production_a~5F252Fb_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a~2Fb", version: 1 },
       "jobspec",
     ),
   ).toBe("production_a~7E2Fb_v1.nomad");
+  expect(
+    sourceFilename({ namespace: "a_b", id: "c", version: 1 }, "jobspec"),
+  ).toBe("a~5Fb_c_v1.nomad");
+  expect(
+    sourceFilename({ namespace: "a", id: "b_c", version: 1 }, "jobspec"),
+  ).toBe("a_b~5Fc_v1.nomad");
 });
 
 it("fetches source only on request and downloads exact inputs separately", async () => {
