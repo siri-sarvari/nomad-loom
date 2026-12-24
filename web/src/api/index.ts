@@ -14,7 +14,11 @@ type Read<Path extends keyof paths> = paths[Path] extends {
   : never;
 type Target = { namespace: string; id: string };
 type Exact = Target & { version: number };
-type Registration = Omit<Schema["Registration"], "variables"> & {
+export type RegistrationInput = Omit<Schema["Registration"], "variables"> & {
+  variables?: string;
+};
+export type EvaluationInput = {
+  jobspec: string;
   variables?: string;
 };
 
@@ -30,13 +34,15 @@ export class RegistryError extends Error {
   }
 }
 
-type Operation = "GET" | WriteOperation;
+type Operation = "GET" | "evaluateJob" | WriteOperation;
+
+const readOnlyOperation = (operation: Operation) =>
+  operation === "GET" || operation === "evaluateJob";
 
 function failure(operation: Operation, status = 0, error?: Schema["Error"]) {
-  const outcome =
-    operation === "GET"
-      ? "failed"
-      : writeOutcome(operation, status, error?.code);
+  const outcome = readOnlyOperation(operation)
+    ? "failed"
+    : writeOutcome(operation as WriteOperation, status, error?.code);
   return new RegistryError(
     status,
     error?.code ?? "invalid_response",
@@ -102,6 +108,41 @@ async function readUtf8(response: Response) {
   );
 }
 
+// Bound browser waits so a stalled request enters recovery instead of hanging
+// the registration workflow indefinitely.
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+type Deadline = {
+  signal: AbortSignal;
+  timedOut: () => boolean;
+  cleanup: () => void;
+};
+
+function requestDeadline(
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): Deadline {
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortFromCaller = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) abortFromCaller();
+    else signal.addEventListener("abort", abortFromCaller, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abortFromCaller);
+    },
+  };
+}
+
 async function request<T>(
   url: string,
   operation: Operation,
@@ -109,8 +150,15 @@ async function request<T>(
   decode: (response: Response) => Promise<unknown> = (response) =>
     response.json(),
   signal?: AbortSignal,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<T> {
-  const method = operation === "GET" ? "GET" : writes[operation].method;
+  const method =
+    operation === "GET"
+      ? "GET"
+      : operation === "evaluateJob"
+        ? "POST"
+        : writes[operation].method;
+  const deadline = requestDeadline(signal, timeoutMs);
   let status = 0;
   try {
     const response = await fetch(url, {
@@ -119,7 +167,7 @@ async function request<T>(
       headers: body ? { "Content-Type": "application/json" } : undefined,
       cache: "no-store",
       redirect: "error",
-      ...(signal ? { signal } : {}),
+      signal: deadline.signal,
     });
     status = response.status;
     if (!response.ok) {
@@ -133,7 +181,11 @@ async function request<T>(
       if (error) throw failure(operation, status, error);
       throw failure(operation, status);
     }
-    const expected = method === "GET" ? 200 : method === "POST" ? 201 : 204;
+    const expected = readOnlyOperation(operation)
+      ? 200
+      : method === "POST"
+        ? 201
+        : 204;
     if (status !== expected) throw failure(operation, status);
     if (status === 204) return undefined as T;
     const value = await decode(response);
@@ -141,7 +193,15 @@ async function request<T>(
     return value as T;
   } catch (error) {
     if (error instanceof RegistryError) throw error;
+    if (deadline.timedOut()) {
+      throw failure(operation, status, {
+        code: "request_timeout",
+        message: "The request timed out.",
+      });
+    }
     throw failure(operation, status);
+  } finally {
+    deadline.cleanup();
   }
 }
 
@@ -172,6 +232,7 @@ function get<P extends keyof paths>(
   path: P,
   target: Target,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ) {
   return request<Read<P>>(
     resource(path, target),
@@ -179,6 +240,7 @@ function get<P extends keyof paths>(
     undefined,
     undefined,
     signal,
+    timeoutMs,
   );
 }
 export async function listNamespaces(signal?: AbortSignal) {
@@ -216,9 +278,13 @@ export async function listJobs(namespace: string, signal?: AbortSignal) {
   return result;
 }
 
-export async function getJob(target: Target, signal?: AbortSignal) {
+export async function getJob(
+  target: Target,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+) {
   const { namespace, id } = target;
-  const job = await get("/v1/jobs/{job_id}", target, signal);
+  const job = await get("/v1/jobs/{job_id}", target, signal, timeoutMs);
   if (job.namespace !== namespace || job.job_id !== id)
     throw failure("GET", 200);
   return job;
@@ -272,6 +338,38 @@ function isVariablesObject(value: unknown): value is Schema["Variables"] {
   );
 }
 
+export type VariablesValidation =
+  { ok: true } | { ok: false; message: string; line?: number; column?: number };
+
+function lineAndColumn(text: string, position: number) {
+  const before = text.slice(0, Math.max(0, Math.min(position, text.length)));
+  const lines = before.split(/\r\n|\r|\n/);
+  return {
+    line: lines.length,
+    column: lines[lines.length - 1].length + 1,
+  };
+}
+
+export function validateVariables(text: string): VariablesValidation {
+  if (!text.trim()) return { ok: true };
+  try {
+    const value = parse(text);
+    if (isVariablesObject(value)) return { ok: true };
+    return { ok: false, message: "Variables must be a JSON object." };
+  } catch (error) {
+    const raw = error instanceof SyntaxError ? error.message : "";
+    const position = /at position (\d+)/.exec(raw)?.[1];
+    const location =
+      position === undefined
+        ? undefined
+        : lineAndColumn(text, Number(position));
+    const message = raw.startsWith("Duplicate key")
+      ? "Variables must not repeat object keys."
+      : "Variables must be valid JSON.";
+    return { ok: false, message, ...location };
+  }
+}
+
 function variablesObject(text: string) {
   try {
     const value = parse(text);
@@ -287,7 +385,29 @@ function variablesObject(text: string) {
   );
 }
 
-export async function registerJob({ variables, ...fields }: Registration) {
+export async function evaluateJob(
+  { jobspec, variables }: EvaluationInput,
+  signal?: AbortSignal,
+) {
+  const payload: Schema["Evaluation"] = { jobspec };
+  if (variables?.trim()) payload.variables = variablesObject(variables);
+  const result = await request<
+    ResponseBody<operations["evaluateJob"]["responses"][200]>
+  >("/v1/jobs/evaluate", "evaluateJob", stringify(payload), undefined, signal);
+  if (
+    typeof result.job_id !== "string" ||
+    !result.job_id ||
+    /^\.{1,3}$/.test(result.job_id) ||
+    typeof result.namespace !== "string" ||
+    !validNamespace(result.namespace) ||
+    typeof result.region !== "string" ||
+    !result.region
+  )
+    throw failure("evaluateJob", 200);
+  return result;
+}
+
+export async function registerJob({ variables, ...fields }: RegistrationInput) {
   const payload: Schema["Registration"] = { ...fields };
   if (variables?.trim()) payload.variables = variablesObject(variables);
   const result = await request<

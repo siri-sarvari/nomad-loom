@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -30,7 +30,12 @@ import { usePendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readVersionResource, readVersionsResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
+import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import {
+  formatRegistrationNotice,
+  readRegistrationNotice,
+} from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 
@@ -777,6 +782,28 @@ function VersionsDetails({
   );
 }
 
+function RegistrationSuccessNotice() {
+  const location = useLocation();
+  const [notice, setNotice] = useState(() =>
+    readRegistrationNotice(location.state),
+  );
+  useEffect(() => {
+    if (!notice) return;
+    const state = window.history.state;
+    if (state && typeof state === "object" && "usr" in state) {
+      // Clear the one-shot location state so reloads and history do not
+      // announce the same registration again.
+      window.history.replaceState({ ...state, usr: null }, "");
+    }
+  }, [notice]);
+  if (!notice) return null;
+  return (
+    <AutoDismissNotice onClose={() => setNotice(null)}>
+      {formatRegistrationNotice(notice)}
+    </AutoDismissNotice>
+  );
+}
+
 function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   const revalidator = useRevalidator();
   const [region, beginRetry] = useRetryFocus(revalidator.state === "loading");
@@ -792,6 +819,9 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   return (
     <Box ref={region} tabIndex={-1} role="region" aria-label="Job inspection">
       <Stack spacing={2.5}>
+        <RegistrationSuccessNotice
+          key={`${data.selection.namespace}\u0000${data.selection.id}\u0000${data.selection.version}`}
+        />
         <InspectionHeader
           target={target}
           q={q}
