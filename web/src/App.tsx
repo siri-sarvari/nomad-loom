@@ -165,11 +165,7 @@ export function Shell() {
         sx={{ py: 5 }}
       >
         {namespace && route?.page !== "jobs" && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ overflowWrap: "anywhere" }}
-          >
+          <Typography variant="body2" color="text.secondary">
             Namespace · {namespace}
           </Typography>
         )}
@@ -183,7 +179,6 @@ export function Shell() {
             mb: 3,
             width: "fit-content",
             maxWidth: "100%",
-            overflowWrap: "anywhere",
           }}
         >
           {title}

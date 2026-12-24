@@ -1,3 +1,5 @@
+import { validNamespace } from "./namespace";
+
 export type Selection = { namespace: string; q?: string };
 export type Job = Selection & { id: string };
 export type Version = Job & { version: number };
@@ -14,9 +16,6 @@ export type Route =
       version: number;
     };
 
-export function validNamespace(namespace: string) {
-  return /^[a-zA-Z0-9-]{1,128}$/.test(namespace);
-}
 function validId(id: string) {
   return id && !/^\.{1,3}$/.test(id);
 }

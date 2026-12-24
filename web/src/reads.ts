@@ -18,10 +18,16 @@ export function resourceKey(...parts: readonly (string | number)[]) {
   return JSON.stringify(parts);
 }
 
-function message(error: unknown) {
-  return error instanceof Error && error.message
-    ? error.message
-    : "Registry request failed.";
+export function failedRead<T>(resource: string, error: unknown): Read<T> {
+  return {
+    resource,
+    status: "failed",
+    message:
+      error instanceof Error && error.message
+        ? error.message
+        : "Registry request failed.",
+    error,
+  };
 }
 
 // Individual reads settle independently; route revalidation refreshes all
@@ -39,6 +45,6 @@ export async function readResource<T>(
   } catch (error) {
     if (error instanceof ReadSuperseded || signal?.aborted)
       throw new ReadSuperseded();
-    return { resource, status: "failed", message: message(error), error };
+    return failedRead(resource, error);
   }
 }

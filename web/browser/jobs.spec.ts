@@ -527,7 +527,7 @@ test("@focused shows the pending Jobs shell while metadata loads", async ({
   ).toBeFocused();
 });
 
-test("@focused keeps stale Jobs visible while the next namespace loads", async ({
+test("@focused shows the pending Jobs shell while the next namespace loads", async ({
   page,
   loom,
   request,
@@ -561,17 +561,17 @@ test("@focused keeps stale Jobs visible while the next namespace loads", async (
     .getByRole("option", { name: "dev", exact: true })
     .click();
   await requestStarted;
-  await expect(page.getByText("Refreshing jobs…")).toBeVisible();
-  await expect(defaultTable).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Jobs results" }),
-  ).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByText("Loading jobs…")).toBeVisible();
+  await expect(defaultTable).toHaveCount(0);
+  await expect(page.getByText("Refreshing jobs…")).toHaveCount(0);
 
   release();
   const devTable = page.getByRole("table", { name: "Jobs in namespace dev" });
   await expect(devTable).toBeVisible();
   await expect(devTable.getByText("worker")).toBeVisible();
-  await expect(page.getByText("Refreshing jobs…")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
 });
 
@@ -621,6 +621,93 @@ test("@focused retries only the failed namespace read", async ({
     "default",
     "dev",
   ]);
+});
+
+test("@focused preserves escaped job IDs from Jobs list links", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const ids = ["a/b", "a%2Fb", "雪?#"];
+  for (const id of ids) await registerVersion(request, loom.origin, "dev", id);
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev");
+  const table = page.getByRole("table", { name: "Jobs in namespace dev" });
+  await expect(table).toBeVisible();
+
+  for (const id of ids) {
+    const encoded = encodeURIComponent(id);
+    const link = table.getByRole("link", { name: id, exact: true });
+    await expect(link).toHaveAttribute(
+      "href",
+      `/ui/jobs/${encoded}?namespace=dev`,
+    );
+    const jobResponse = page.waitForResponse(
+      (received) =>
+        received.url() === loom.origin + `/v1/jobs/${encoded}?namespace=dev`,
+    );
+    const versionResponse = page.waitForResponse(
+      (received) =>
+        received.url() ===
+        loom.origin + `/v1/jobs/${encoded}/versions/1?namespace=dev`,
+    );
+    await link.click();
+    await (await jobResponse).finished();
+    await (await versionResponse).finished();
+    await expect(page).toHaveURL(
+      loom.origin + `/ui/jobs/${encoded}?namespace=dev`,
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: id }),
+    ).toBeFocused();
+    await page.goBack();
+    await expect(table).toBeVisible();
+  }
+});
+
+test("@focused retries only the failed jobs read", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  let namespaceRequests = 0;
+  let jobsRequests = 0;
+  await page.route("**/v1/namespaces", async (route) => {
+    namespaceRequests += 1;
+    await route.continue();
+  });
+  await page.route("**/v1/jobs?*", async (route) => {
+    jobsRequests += 1;
+    if (jobsRequests === 1)
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "internal_error",
+          message: "Registry unavailable.",
+        }),
+      });
+    else await route.continue();
+  });
+  await page.goto(loom.origin + "/ui/jobs?namespace=dev&q=cat");
+  await expect(
+    page.getByText("Could not load jobs. Registry unavailable."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("searchbox", { name: "Search jobs" }),
+  ).toHaveValue("cat");
+  expect(jobsRequests).toBe(1);
+
+  await page.getByRole("button", { name: "Retry jobs" }).click();
+  const table = page.getByRole("table", { name: "Jobs in namespace dev" });
+  await expect(table).toBeVisible();
+  await expect(table.getByRole("link", { name: "catalog-api" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Jobs results" }),
+  ).toBeFocused();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev&q=cat");
+  expect(jobsRequests).toBe(2);
+  expect(namespaceRequests).toBe(1);
 });
 
 test("failed jobs and namespace alerts have no automated accessibility violations", async ({

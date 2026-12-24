@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Read } from "./reads";
+import { failedRead, type Read } from "./reads";
 
 export type ScopedRead<T> = {
   read: Read<T>;
@@ -13,17 +13,8 @@ type State<T> = {
   result: Read<T> | null;
 };
 
-function failure<T>(resource: string, error: unknown): Read<T> {
-  return {
-    resource,
-    status: "failed",
-    message:
-      error instanceof Error && error.message
-        ? error.message
-        : "Registry request failed.",
-    error,
-  };
-}
+const resourceMismatch = () =>
+  new Error("Registry read did not match the requested resource.");
 
 // Keeps a retried resource local to its consumer so unrelated loader reads
 // remain untouched and the route loader stays the source of shared metadata.
@@ -60,9 +51,13 @@ export function useScopedRead<T>(
       (result) => {
         if (attemptRef.current !== attempt || controller.signal.aborted) return;
         controllerRef.current = null;
+        const settled =
+          result.resource === requestedBase.resource
+            ? result
+            : failedRead<T>(requestedBase.resource, resourceMismatch());
         setState((current) =>
           current.base === requestedBase
-            ? { base: requestedBase, pending: false, result }
+            ? { base: requestedBase, pending: false, result: settled }
             : current,
         );
       },
@@ -74,7 +69,7 @@ export function useScopedRead<T>(
             ? {
                 base: requestedBase,
                 pending: false,
-                result: failure(requestedBase.resource, error),
+                result: failedRead<T>(requestedBase.resource, error),
               }
             : current,
         );

@@ -105,3 +105,38 @@ it("keeps structured failures and aborts superseded retries", async () => {
   });
   expect(result.current.read).toBe(replacement);
 });
+
+it("turns a rejected retry into a typed failure with its cause", async () => {
+  const error = new Error("Network down.");
+  const load = vi.fn(async (): Promise<Read<string[]>> => {
+    throw error;
+  });
+  const base = failed("jobs");
+  const { result } = renderHook(() => useScopedRead(base, load));
+  await act(async () => result.current.retry());
+  await waitFor(() => expect(result.current.pending).toBe(false));
+  expect(result.current.read).toEqual({
+    resource: "jobs",
+    status: "failed",
+    message: "Network down.",
+    error,
+  });
+});
+
+it("discards a retry result for a different resource", async () => {
+  const load = vi.fn(async (): Promise<Read<string[]>> => ({
+    resource: "namespaces",
+    status: "ready",
+    value: ["wrong"],
+  }));
+  const base = failed("jobs");
+  const { result } = renderHook(() => useScopedRead(base, load));
+  await act(async () => result.current.retry());
+  await waitFor(() => expect(result.current.pending).toBe(false));
+  expect(result.current.read).toMatchObject({
+    resource: "jobs",
+    status: "failed",
+    message: "Registry read did not match the requested resource.",
+    error: expect.any(Error),
+  });
+});

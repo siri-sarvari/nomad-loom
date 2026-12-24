@@ -168,7 +168,7 @@ export const test = base.extend<{ loom: Loom }>({
     try {
       writeFileSync(
         join(directory, "nomad-loom.hcl"),
-        `http { port = 0 }\nstorage { path = "nomad-loom.db" }\n`,
+        `http { port = 0 }\nstorage { path = "nomad-loom.db" }\ndrain_timeout = "100ms"\n`,
       );
       server = await startLoom(binary, directory);
       const loom: Loom = {

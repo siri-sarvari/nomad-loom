@@ -25,13 +25,9 @@ import {
   useNavigation,
   useRevalidator,
 } from "react-router";
-import {
-  readJobsResource,
-  readNamespacesResource,
-  type JobSummary,
-  type JobsLoaderData,
-} from "../../loaders";
+import type { JobSummary, JobsLoaderData } from "../../loaders";
 import type { Read } from "../../reads";
+import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
 import {
   NamespaceSelector,
@@ -147,7 +143,7 @@ function JobsList({
       </Stack>
     ) : (
       <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-        <Typography sx={{ overflowWrap: "anywhere" }}>
+        <Typography>
           No jobs are registered in namespace “{namespace}”.
         </Typography>
         <Typography color="text.secondary">
@@ -162,7 +158,7 @@ function JobsList({
     content =
       visibleJobs.length === 0 ? (
         <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-          <Typography sx={{ overflowWrap: "anywhere" }}>
+          <Typography>
             No jobs in namespace “{namespace}” match “{q}”.
           </Typography>
           <Button variant="outlined" onClick={onClearSearch}>
@@ -318,15 +314,6 @@ export function JobsPage({
                     aria-label="Clear search text"
                     size="small"
                     onClick={clearSearch}
-                    sx={{
-                      color: "text.secondary",
-                      p: 0.5,
-                      cursor: "pointer",
-                      "&:hover": {
-                        color: "text.primary",
-                        bgcolor: "action.hover",
-                      },
-                    }}
                   >
                     <svg
                       width="16"
@@ -469,11 +456,13 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
     navigation.state === "loading" && navigation.location
       ? readRoute(navigation.location)
       : null;
-  const refreshing =
-    revalidator.state === "loading" ||
-    (navigation.state === "loading" &&
-      pendingRoute?.page === "jobs" &&
-      !(route?.page === "jobs" && route.namespace === pendingRoute.namespace));
+  const switchingNamespace =
+    navigation.state === "loading" &&
+    pendingRoute?.page === "jobs" &&
+    pendingRoute.namespace !== namespace;
+  const refreshing = revalidator.state === "loading";
+
+  if (switchingNamespace) return <JobsPending />;
 
   return (
     <JobsPage

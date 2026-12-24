@@ -6,7 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { Autocomplete, Stack, TextField, Typography } from "@mui/material";
-import { validNamespace } from "../urls";
+import { validNamespace } from "../namespace";
 
 export type NamespaceDiscovery =
   | { status: "loading" }

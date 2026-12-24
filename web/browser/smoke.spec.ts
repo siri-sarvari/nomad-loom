@@ -100,7 +100,7 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
       .startsWith(loom.origin + "/v1/jobs/a%252Fb/versions/1?namespace=dev"),
   );
   await page.goto(loom.origin + "/ui/jobs/a%252Fb?namespace=dev");
-  await versionResponse;
+  await (await versionResponse).finished();
   await expect(
     page.getByRole("heading", { level: 1, name: "a%2Fb" }),
   ).toBeFocused();

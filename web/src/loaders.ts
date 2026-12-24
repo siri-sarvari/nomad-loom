@@ -2,14 +2,9 @@ import type {
   LoaderFunctionArgs,
   ShouldRevalidateFunctionArgs,
 } from "react-router";
-import {
-  getJob,
-  getVersion,
-  listJobs,
-  listNamespaces,
-  listVersions,
-} from "./api";
+import { getJob, getVersion, listJobs, listVersions } from "./api";
 import { readResource, resourceKey, type Read } from "./reads";
+import { readJobsResource, readNamespacesResource } from "./resources";
 import { readRoute, type Route } from "./urls";
 
 type JobsRoute = Extract<Route, { page: "jobs" }>;
@@ -78,18 +73,6 @@ function routeResource(route: Route): string | null {
     default:
       return null;
   }
-}
-
-export function readNamespacesResource(signal?: AbortSignal) {
-  return readResource(resourceKey("namespaces"), signal, (nextSignal) =>
-    listNamespaces(nextSignal),
-  );
-}
-
-export function readJobsResource(namespace: string, signal?: AbortSignal) {
-  return readResource(resourceKey("jobs", namespace), signal, (nextSignal) =>
-    listJobs(namespace, nextSignal),
-  );
 }
 
 export async function jobsLoader({

@@ -674,10 +674,11 @@ it("discards superseded navigations even when returning to the same URL", async 
   expect(pendingJobs[0].signal?.aborted).toBe(true);
   expect(pendingJobs[1].signal?.aborted).toBe(true);
   expect(pendingJobs[2].signal?.aborted).toBe(false);
-  expect(screen.getByText("Refreshing jobs…")).toBeTruthy();
+  expect(screen.getByText("Loading jobs…")).toBeTruthy();
   expect(
-    screen.getByRole("table", { name: "Jobs in namespace default" }),
-  ).toBeTruthy();
+    screen.queryByRole("table", { name: "Jobs in namespace default" }),
+  ).toBeNull();
+  expect(screen.queryByText("Refreshing jobs…")).toBeNull();
 
   await act(async () => {
     pendingJobs[2].resolve(Response.json([job("current", "dev")]));

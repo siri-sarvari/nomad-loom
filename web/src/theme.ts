@@ -48,7 +48,23 @@ export const theme = createTheme({
       defaultProps: { disableElevation: true },
       styleOverrides: { root: { minHeight: 40 } },
     },
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          color: "var(--mui-palette-text-secondary)",
+          padding: 4,
+          cursor: "pointer",
+          "&:hover": {
+            color: "var(--mui-palette-text-primary)",
+            backgroundColor: "var(--mui-palette-action-hover)",
+          },
+        },
+      },
+    },
     MuiLink: {
+      styleOverrides: { root: { overflowWrap: "anywhere" } },
+    },
+    MuiTypography: {
       styleOverrides: { root: { overflowWrap: "anywhere" } },
     },
     MuiOutlinedInput: {
