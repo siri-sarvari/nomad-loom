@@ -95,11 +95,9 @@ export function readDependentsResource(
     (fresh ||
       activeDependentsSnapshot.fetchKey !== fetchKey ||
       activeDependentsSnapshot.key !== key)
-  ) {
+  )
     activeDependentsSnapshot = null;
-    dependentsGeneration += 1;
-  }
-  const requestGeneration = dependentsGeneration;
+  const requestGeneration = ++dependentsGeneration;
   return readResource(key, signal, (nextSignal) =>
     listDependents({ namespace, id }, nextSignal),
   ).then((read) => {

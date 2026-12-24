@@ -110,3 +110,46 @@ it("does not cache superseded dependent reads", async () => {
   expect((await readDependentsResource(target)).status).toBe("ready");
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+it("does not let a late response overwrite the newer active snapshot", async () => {
+  const pending = new Map<string, (response: Response) => void>();
+  let calls = 0;
+  const send = vi.fn((input: string | URL | Request) => {
+    calls += 1;
+    const url = new URL(String(input), "http://localhost");
+    const match = /^\/v1\/jobs\/([^/]+)\/dependents$/.exec(url.pathname);
+    if (!match) throw new Error("unexpected request");
+    const id = decodeURIComponent(match[1]);
+    if (calls > 2) return Promise.resolve(Response.json(dependents(3)));
+    return new Promise<Response>((resolve) => {
+      pending.set(id, resolve);
+    });
+  });
+  vi.stubGlobal("fetch", send);
+
+  const first = readDependentsResource({ namespace: "dev", id: "first" });
+  const second = readDependentsResource({ namespace: "dev", id: "second" });
+  const release = (id: string, version: number) => {
+    const resolve = pending.get(id);
+    if (!resolve) throw new Error("missing request");
+    pending.delete(id);
+    resolve(Response.json(dependents(version)));
+  };
+  release("second", 2);
+  expect(await second).toMatchObject({
+    status: "ready",
+    value: dependents(2),
+  });
+  release("first", 1);
+  expect(await first).toMatchObject({
+    status: "ready",
+    value: dependents(1),
+  });
+  expect(send).toHaveBeenCalledTimes(2);
+  await expect(
+    readDependentsResource({ namespace: "dev", id: "second" }),
+  ).resolves.toMatchObject({ status: "ready", value: dependents(2) });
+  expect(send).toHaveBeenCalledTimes(2);
+  await readDependentsResource({ namespace: "dev", id: "first" });
+  expect(send).toHaveBeenCalledTimes(3);
+});

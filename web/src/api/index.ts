@@ -304,11 +304,25 @@ function isJobId(value: unknown): value is string {
 
 type Dependency = Schema["Dependencies"][number];
 
+const dependencyKeys = ["job_id", "version"] as const;
+const dependentKeys = ["job_id", "version", "required_version"] as const;
+
+function hasOnlyKeys(
+  entry: Record<string, unknown>,
+  allowed: readonly string[],
+) {
+  return Object.keys(entry).every((key) => allowed.includes(key));
+}
+
 function isDependency(value: unknown): value is Dependency {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false;
   const entry = value as Record<string, unknown>;
-  return isJobId(entry.job_id) && isCounter(entry.version);
+  return (
+    hasOnlyKeys(entry, dependencyKeys) &&
+    isJobId(entry.job_id) &&
+    isCounter(entry.version)
+  );
 }
 
 function isDependent(value: unknown): value is Schema["Dependent"] {
@@ -316,6 +330,7 @@ function isDependent(value: unknown): value is Schema["Dependent"] {
     return false;
   const entry = value as Record<string, unknown>;
   return (
+    hasOnlyKeys(entry, dependentKeys) &&
     isJobId(entry.job_id) &&
     isCounter(entry.version) &&
     isCounter(entry.required_version)

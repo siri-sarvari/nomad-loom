@@ -397,6 +397,14 @@ it.each([
       ],
     },
   ],
+  [
+    "getVersion dependency extra property",
+    () => getVersion(target),
+    {
+      ...identity,
+      dependencies: [{ job_id: "worker", version: 1, extra: true }],
+    },
+  ],
   ["listNamespaces shape", () => listNamespaces(), {}],
   ["listNamespaces entry", () => listNamespaces(), ["dev", null]],
   ["listNamespaces type", () => listNamespaces(), ["dev", 1]],
@@ -434,6 +442,11 @@ it.each([
       { job_id: "worker", version: 1, required_version: 2 },
       { job_id: "worker", version: 1, required_version: 2 },
     ],
+  ],
+  [
+    "listDependents extra property",
+    () => listDependents(target),
+    [{ job_id: "worker", version: 1, required_version: 1, extra: true }],
   ],
 ] as const)("fails a metadata read with invalid %s", async (_, read, body) => {
   vi.stubGlobal("fetch", async () => Response.json(body));
