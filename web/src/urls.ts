@@ -1,3 +1,5 @@
+import { validNamespace } from "./namespace";
+
 export type Selection = { namespace: string; q?: string };
 export type Job = Selection & { id: string };
 export type Version = Job & { version: number };
@@ -56,7 +58,7 @@ export function readRoute({
     const params = new URLSearchParams(search);
     const namespace = params.get("namespace") ?? "default";
     if (
-      !/^[a-zA-Z0-9-]{1,128}$/.test(namespace) ||
+      !validNamespace(namespace) ||
       params.getAll("namespace").length > 1 ||
       params.getAll("q").length > 1
     )

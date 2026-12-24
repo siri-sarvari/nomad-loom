@@ -2,14 +2,9 @@ import type {
   LoaderFunctionArgs,
   ShouldRevalidateFunctionArgs,
 } from "react-router";
-import {
-  getJob,
-  getVersion,
-  listJobs,
-  listNamespaces,
-  listVersions,
-} from "./api";
+import { getJob, getVersion, listJobs, listVersions } from "./api";
 import { readResource, resourceKey, type Read } from "./reads";
+import { readJobsResource, readNamespacesResource } from "./resources";
 import { readRoute, type Route } from "./urls";
 
 type JobsRoute = Extract<Route, { page: "jobs" }>;
@@ -92,12 +87,8 @@ export async function jobsLoader({
     namespace: route.namespace,
   };
   const [namespaces, jobs] = await Promise.all([
-    readResource(resourceKey("namespaces"), signal, (nextSignal) =>
-      listNamespaces(nextSignal),
-    ),
-    readResource(resourceKey("jobs", route.namespace), signal, (nextSignal) =>
-      listJobs(route.namespace, nextSignal),
-    ),
+    readNamespacesResource(signal),
+    readJobsResource(route.namespace, signal),
   ]);
   return {
     resource: routeResource(route),

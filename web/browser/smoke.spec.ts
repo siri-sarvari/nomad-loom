@@ -94,20 +94,25 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
       metadata.push({ method: sent.method(), path: url.pathname + url.search });
   });
 
-  await page.goto(loom.origin + "/ui/jobs?namespace=dev");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Jobs" }),
-  ).toBeFocused();
   const versionResponse = page.waitForResponse((received) =>
     received
       .url()
       .startsWith(loom.origin + "/v1/jobs/a%252Fb/versions/1?namespace=dev"),
   );
   await page.goto(loom.origin + "/ui/jobs/a%252Fb?namespace=dev");
-  await versionResponse;
+  await (await versionResponse).finished();
   await expect(
     page.getByRole("heading", { level: 1, name: "a%2Fb" }),
   ).toBeFocused();
+
+  await page.getByRole("link", { name: "Jobs" }).click();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("table", { name: "Jobs in namespace dev" }),
+  ).toBeVisible();
 
   expect(metadata.length).toBeGreaterThan(0);
   for (const sent of metadata) {

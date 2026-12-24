@@ -27,7 +27,7 @@ it.each([
   const target = { namespace: "dev", q: "a+b &", id, version: 2 };
   const to = versionUrl(target);
   const app = (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <Probe to={to} />
     </BrowserRouter>
   );

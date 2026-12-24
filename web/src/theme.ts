@@ -7,12 +7,14 @@ export const theme = createTheme({
         primary: { main: "#2655b6" },
         background: { default: "#f6f8fb" },
         text: { primary: "#18243a", secondary: "#46566b" },
+        action: { disabled: "#5f6b7d", disabledBackground: "#b9c2ce" },
       },
     },
     dark: {
       palette: {
         primary: { main: "#9fc0ff" },
         background: { default: "#101620", paper: "#192230" },
+        action: { disabled: "#8d9bb0", disabledBackground: "#445166" },
       },
     },
   },
@@ -23,17 +25,73 @@ export const theme = createTheme({
   },
   shape: { borderRadius: 8 },
   components: {
+    MuiAlert: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          [theme.breakpoints.down("sm")]: {
+            flexWrap: "wrap",
+          },
+        }),
+        message: { overflowWrap: "anywhere" },
+        action: ({ theme }) => ({
+          flexShrink: 0,
+          [theme.breakpoints.down("sm")]: {
+            flexBasis: "100%",
+            marginLeft: 0,
+            marginRight: 0,
+            padding: "4px 0 0 34px",
+          },
+        }),
+      },
+    },
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: { root: { minHeight: 40 } },
     },
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          color: "var(--mui-palette-text-secondary)",
+          padding: 4,
+          cursor: "pointer",
+          "&:hover": {
+            color: "var(--mui-palette-text-primary)",
+            backgroundColor: "var(--mui-palette-action-hover)",
+          },
+        },
+      },
+    },
+    MuiLink: {
+      styleOverrides: { root: { overflowWrap: "anywhere" } },
+    },
+    MuiTypography: {
+      styleOverrides: { root: { overflowWrap: "anywhere" } },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+            borderWidth: 2,
+          },
+          "&.Mui-error.Mui-focused .MuiOutlinedInput-notchedOutline": {
+            borderColor: "var(--mui-palette-primary-main)",
+          },
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: { overflowWrap: "normal", wordBreak: "normal" },
+      },
+    },
     MuiCssBaseline: {
       styleOverrides: {
-        body: { overflowWrap: "anywhere" },
-        ":focus-visible, .Mui-focusVisible": {
-          outline: "3px solid var(--mui-palette-primary-main) !important",
-          outlineOffset: 3,
-        },
+        ":focus-visible:not(.MuiInputBase-input), .Mui-focusVisible:not(.MuiInputBase-input)":
+          {
+            outline: "3px solid var(--mui-palette-primary-main) !important",
+            outlineOffset: 3,
+          },
+        "h1[tabindex='-1']:focus-visible": { outline: "none !important" },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": {
             transitionDuration: "0s !important",

@@ -70,9 +70,7 @@ it("redirects, focuses headings and restores the exact selection on Back", async
     name: "Register job",
   });
   expect(document.activeElement).toBe(heading);
-  const style = getComputedStyle(heading);
-  expect(style.outlineStyle).toBe("solid");
-  expect(Number.parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+  expect(getComputedStyle(heading).outlineStyle).toBe("none");
   history.back();
   expect(await screen.findByRole("heading", { name: "a%2F v2" })).toBeTruthy();
 });

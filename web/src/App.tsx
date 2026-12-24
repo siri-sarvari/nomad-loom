@@ -164,7 +164,7 @@ export function Shell() {
         maxWidth="lg"
         sx={{ py: 5 }}
       >
-        {namespace && (
+        {namespace && route?.page !== "jobs" && (
           <Typography variant="body2" color="text.secondary">
             Namespace · {namespace}
           </Typography>
@@ -174,7 +174,12 @@ export function Shell() {
           variant="h1"
           ref={heading}
           tabIndex={-1}
-          sx={{ mt: 1, mb: 3 }}
+          sx={{
+            mt: 1,
+            mb: 3,
+            width: "fit-content",
+            maxWidth: "100%",
+          }}
         >
           {title}
         </Typography>
@@ -200,7 +205,7 @@ export function RoutePlaceholder() {
       )}
       <Typography color="text.secondary">
         {route
-          ? "This development build supports navigation only. Registry screens are being built."
+          ? "This development build supports navigation only. Other registry screens are being built."
           : "Check the address or return to Jobs."}
       </Typography>
     </>

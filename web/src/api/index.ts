@@ -1,4 +1,5 @@
 import { isLosslessNumber, parse, stringify } from "lossless-json";
+import { validNamespace } from "../namespace";
 import { writes, writeOutcome, type WriteOperation } from "./writeOutcomes";
 import type { components, operations, paths } from "./schema";
 
@@ -192,8 +193,7 @@ export async function listNamespaces(signal?: AbortSignal) {
     !Array.isArray(result) ||
     result.some(
       (namespace) =>
-        typeof namespace !== "string" ||
-        !/^[a-zA-Z0-9-]{1,128}$/.test(namespace),
+        typeof namespace !== "string" || !validNamespace(namespace),
     ) ||
     new Set(result).size !== result.length
   )
@@ -298,7 +298,7 @@ export async function registerJob({ variables, ...fields }: Registration) {
     !result.job_id ||
     /^\.{1,3}$/.test(result.job_id) ||
     typeof result.namespace !== "string" ||
-    !/^[a-zA-Z0-9-]{1,128}$/.test(result.namespace) ||
+    !validNamespace(result.namespace) ||
     !Number.isSafeInteger(result.version) ||
     result.version < 1
   )
