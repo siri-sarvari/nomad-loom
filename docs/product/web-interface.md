@@ -254,10 +254,11 @@ selection. Follow the [source fidelity rules](../architecture/decisions/0019-bro
 Download the active input separately. For example, use
 `production_catalog-api_v3.nomad` and
 `production_catalog-api_v3.variables.json`. Escape unsafe filename
-characters and literal percent signs distinctly. Keep comments, Unicode
-and line endings intact. If no separate values were supplied, explain
-this and offer `{}` for download. Defaults declared in HCL stay in the
-jobspec. There is no resolved export.
+characters, literal percent signs, the escape marker and filename
+delimiters distinctly so distinct identities cannot share a filename.
+Keep comments, Unicode and line endings intact. If no separate values
+were supplied, explain this and offer `{}` for download. Defaults
+declared in HCL stay in the jobspec. There is no resolved export.
 
 ### Unregister a job
 
