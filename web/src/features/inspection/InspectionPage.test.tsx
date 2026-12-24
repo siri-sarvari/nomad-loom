@@ -1614,6 +1614,7 @@ it("confirms a new default, refreshes metadata and keeps the selected version an
   expect(
     within(selected).queryByRole("button", { name: "Make default" }),
   ).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(selected));
   expect(locationNow()).toBe(
     "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
@@ -1817,6 +1818,24 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   await user.type(
     screen.getByRole("textbox", { name: "Version label" }),
+    "from button",
+  );
+  await user.tab();
+  expect(document.activeElement).toBe(
+    within(selected).getByRole("button", { name: "Save" }),
+  );
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(selected).getByRole("button", { name: "Add label" }),
+    ),
+  );
+  expect(puts).toBe(0);
+
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Version label" }),
     "  candidate  ",
   );
   await user.keyboard("{Enter}");
@@ -1832,6 +1851,17 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
   ).toBe(true);
   await user.keyboard("{Enter}");
   expect(puts).toBe(1);
+  await user.click(screen.getByRole("link", { name: "Overview" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Update in progress" }),
+  ).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await user.click(screen.getByRole("button", { name: "Stay here" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Update in progress" }),
+    ).toBeNull(),
+  );
   release();
   await waitFor(() =>
     expect(store.writes).toEqual([
@@ -2105,6 +2135,239 @@ it("refreshes after an unknown label outcome without replaying the write", async
       /Set the label for catalog-api v1 in namespace dev to “risky”\./,
     ),
   ).toBeTruthy();
+});
+
+it("requires fresh confirmation after an unknown default outcome that did not commit", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+    ],
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT" && String(input).includes("/default")) {
+        puts += 1;
+        if (puts === 1)
+          return Response.json(
+            { code: "internal_error", message: "The registry failed." },
+            { status: 500 },
+          );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  let dialog = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  await user.click(
+    within(dialog).getByRole("button", { name: "Make default" }),
+  );
+  expect(
+    await screen.findByText(
+      /The default change may have succeeded\. The latest default is v1\. Check the refreshed details and confirm again only if you still want to make v2 the default\./,
+    ),
+  ).toBeTruthy();
+  expect(puts).toBe(1);
+  expect(store.writes).toEqual([]);
+  dialog = screen.getByRole("dialog", { name: "Make v2 the default?" });
+  expect(within(dialog).getByText("Current default: v1")).toBeTruthy();
+  expect(within(dialog).getByText("Proposed default: v2")).toBeTruthy();
+  const confirm = within(dialog).getByRole("button", {
+    name: "Make default",
+  }) as HTMLButtonElement;
+  await waitFor(() => expect(confirm.disabled).toBe(false));
+  await user.click(confirm);
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+        body: { version: 2, modify_index: 2 },
+      },
+    ]),
+  );
+  expect(puts).toBe(2);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(
+    await screen.findByText(
+      /Made catalog-api v2 the default in namespace dev\./,
+    ),
+  ).toBeTruthy();
+});
+
+it("shows an already-default result after an unknown default outcome that committed", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+    ],
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT" && String(input).includes("/default")) {
+        puts += 1;
+        if (puts === 1) {
+          const response = await baseSend(input, options);
+          expect(response.status).toBe(204);
+          return Response.json(
+            { code: "internal_error", message: "The registry failed." },
+            { status: 500 },
+          );
+        }
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  await user.click(
+    within(dialog).getByRole("button", { name: "Make default" }),
+  );
+  const alreadyDefault = await screen.findByRole("dialog", {
+    name: "Version v2 is already the default",
+  });
+  expect(
+    within(alreadyDefault).getByText(
+      /Version v2 is now the default\. The latest details were refreshed\./,
+    ),
+  ).toBeTruthy();
+  expect(puts).toBe(1);
+  expect(store.writes).toHaveLength(1);
+  await user.click(
+    within(alreadyDefault).getByRole("button", { name: "Close" }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "Selected version" }),
+    ),
+  );
+  expect(
+    within(screen.getByRole("region", { name: "Version history" })).getByRole(
+      "link",
+      { name: /v2/ },
+    ).textContent,
+  ).toContain("Default");
+  expect(puts).toBe(1);
+  expect(store.currentJob().default_version).toBe(2);
+});
+
+it("keeps the label draft when the server confirms a rejected update", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: null }],
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT") {
+        puts += 1;
+        return Response.json(
+          { code: "version_not_found", message: "Version missing." },
+          { status: 404 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  const input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.type(input, "kept draft");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Version missing.")).toBeTruthy();
+  expect(puts).toBe(1);
+  expect(store.writes).toEqual([]);
+  expect(input.value).toBe("kept draft");
+  expect(input.disabled).toBe(false);
+  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+});
+
+it("shows a confirmed rejection in the default dialog and keeps it open", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+    ],
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT" && String(input).includes("/default")) {
+        puts += 1;
+        return Response.json(
+          { code: "version_not_found", message: "Version missing." },
+          { status: 404 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  await user.click(
+    within(dialog).getByRole("button", { name: "Make default" }),
+  );
+  expect(await within(dialog).findByText("Version missing.")).toBeTruthy();
+  expect(puts).toBe(1);
+  expect(store.writes).toEqual([]);
+  expect(within(dialog).getByText("Current default: v1")).toBeTruthy();
+  expect(within(dialog).getByText("Proposed default: v2")).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Make default",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 it("auto-expands failed history on narrow screens", async () => {

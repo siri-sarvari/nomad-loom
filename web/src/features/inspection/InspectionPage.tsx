@@ -641,6 +641,9 @@ function VersionsDetails({
   );
   const dependentsState = useScopedRead(dependents, loadDependents);
   const narrow = useNarrowLayout();
+  const focusSelectedVersion = useCallback(() => {
+    versionRegionRef.current?.focus();
+  }, [versionRegionRef]);
 
   const historyRegion = (
     <Box
@@ -679,6 +682,7 @@ function VersionsDetails({
         detail={
           versionState.read.status === "ready" ? versionState.read.value : null
         }
+        onFocusSelectedVersion={focusSelectedVersion}
       />
       <VersionDetails
         mode="full"
