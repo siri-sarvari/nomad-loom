@@ -30,7 +30,12 @@ import { usePendingNavigationStatus } from "../../pendingNavigation";
 import type { Read } from "../../reads";
 import { readVersionResource, readVersionsResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
+import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import {
+  formatRegistrationNotice,
+  readRegistrationNotice,
+} from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 
@@ -777,6 +782,24 @@ function VersionsDetails({
   );
 }
 
+const announcedNoticeKeys = new Set<string>();
+
+function RegistrationSuccessNotice() {
+  const location = useLocation();
+  const notice = readRegistrationNotice(location.state);
+  const [open, setOpen] = useState(() => {
+    if (!notice || announcedNoticeKeys.has(location.key)) return false;
+    announcedNoticeKeys.add(location.key);
+    return true;
+  });
+  if (!notice || !open) return null;
+  return (
+    <AutoDismissNotice onClose={() => setOpen(false)}>
+      {formatRegistrationNotice(notice)}
+    </AutoDismissNotice>
+  );
+}
+
 function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   const revalidator = useRevalidator();
   const [region, beginRetry] = useRetryFocus(revalidator.state === "loading");
@@ -792,6 +815,7 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   return (
     <Box ref={region} tabIndex={-1} role="region" aria-label="Job inspection">
       <Stack spacing={2.5}>
+        <RegistrationSuccessNotice />
         <InspectionHeader
           target={target}
           q={q}

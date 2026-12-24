@@ -1,5 +1,6 @@
 import { afterEach, it, expect, vi } from "vitest";
 import {
+  evaluateJob,
   getJob,
   getSource,
   getVersion,
@@ -10,6 +11,7 @@ import {
   setDefault,
   setLabel,
   unregisterJob,
+  validateVariables,
 } from "./index";
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -69,6 +71,124 @@ it.each(["1", "[]", '{"secret": invalid}'])(
     expect(send).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  {},
+  { jobspec: "job", variables: 1 },
+  { jobspec: "job", variables: [] },
+  { jobspec: "job" },
+  { jobspec: "job", job_id: "..", namespace: "dev", region: "east" },
+  { jobspec: "job", job_id: "job", namespace: "bad name", region: "east" },
+  { jobspec: "job", job_id: "job", region: "east" },
+  { jobspec: "job", job_id: "job", namespace: "dev" },
+  { jobspec: "job", job_id: "job", namespace: "dev", region: "" },
+])("rejects malformed evaluation target responses", async (body) => {
+  vi.stubGlobal("fetch", async () => Response.json(body));
+  await expect(evaluateJob({ jobspec: "job" })).rejects.toMatchObject({
+    status: 200,
+    code: "invalid_response",
+    outcome: "failed",
+  });
+});
+
+it("evaluates jobspecs with lossless variables without retrying", async () => {
+  const variables =
+    '{"replicas":9007199254740993123,"ratio":0.10000000000000001}';
+  const send = vi.fn(async () =>
+    Response.json({ namespace: "dev", job_id: "catalog", region: "east" }),
+  );
+  vi.stubGlobal("fetch", send);
+  await expect(evaluateJob({ jobspec: "job", variables })).resolves.toEqual({
+    namespace: "dev",
+    job_id: "catalog",
+    region: "east",
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/evaluate",
+    expect.objectContaining({
+      method: "POST",
+      redirect: "error",
+      body: `{"jobspec":"job","variables":${variables}}`,
+    }),
+  );
+});
+
+it.each([
+  [400, "invalid_jobspec", "Check the jobspec."],
+  [413, "request_too_large", "Request body exceeds the configured limit."],
+  [503, "evaluation_busy", "All evaluation slots are busy. Retry later."],
+  [503, "evaluation_timeout", "Evaluation timed out."],
+  [500, "internal_error", "The registry could not complete the request."],
+] as const)(
+  "classifies evaluation error %s %s as a failed read",
+  async (status, code, message) => {
+    const send = vi.fn(async () =>
+      Response.json(
+        {
+          code,
+          message,
+          ...(code === "invalid_jobspec"
+            ? { diagnostic: { input: "variables", line: 2, column: 4 } }
+            : {}),
+        },
+        { status },
+      ),
+    );
+    vi.stubGlobal("fetch", send);
+    await expect(evaluateJob({ jobspec: "job" })).rejects.toMatchObject({
+      status,
+      code,
+      outcome: "failed",
+      ...(code === "invalid_jobspec"
+        ? { diagnostic: { input: "variables", line: 2, column: 4 } }
+        : {}),
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(["1", "[]", '{"secret": invalid}'])(
+  "rejects malformed variables before evaluation",
+  async (variables) => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await expect(
+      evaluateJob({ jobspec: "job", variables }),
+    ).rejects.toMatchObject({
+      message: "Enter a JSON object.",
+      outcome: "rejected",
+    });
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
+it("validates variables losslessly without exposing parser output", () => {
+  expect(validateVariables("")).toEqual({ ok: true });
+  expect(validateVariables("   ")).toEqual({ ok: true });
+  expect(
+    validateVariables(
+      '{"replicas":9007199254740993123,"ratio":0.10000000000000001}',
+    ),
+  ).toEqual({ ok: true });
+  expect(validateVariables("[]")).toMatchObject({
+    ok: false,
+    message: "Variables must be a JSON object.",
+  });
+  const syntax = validateVariables('{"secret":"sentinel",\n "broken": }');
+  expect(syntax).toMatchObject({
+    ok: false,
+    message: "Variables must be valid JSON.",
+    line: 2,
+  });
+  expect(syntax.ok === false && syntax.line).toBe(2);
+  expect(JSON.stringify(syntax)).not.toContain("sentinel");
+  expect(validateVariables('{"a":1,"a":2}')).toMatchObject({
+    ok: false,
+    message: "Variables must not repeat object keys.",
+    line: 1,
+  });
+});
 
 it.each([
   {},

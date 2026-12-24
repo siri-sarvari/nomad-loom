@@ -149,3 +149,48 @@ it("targets distinct registrations and preserves source through Loom", async () 
   expect(await registry.listJobs(namespace)).toEqual([]);
   expect(await registry.listNamespaces()).toEqual([]);
 });
+
+it("evaluates and registers a reviewed target while preserving large variable values", async () => {
+  await startLoom();
+  const namespace = "dev";
+  const variables =
+    '{"environment":"dev","n":9007199254740993123,"ratio":0.10000000000000001}';
+  const jobspec =
+    'variable "environment" { type = string }\r\nvariable "n" { type = number }\r\nvariable "ratio" { type = number }\r\njob "catalog-api" {\r\n  namespace = var.environment\r\n  type = "service"\r\n  task "app" { driver = "docker" }\r\n}\r\n';
+  const target = await registry.evaluateJob({ jobspec, variables });
+  expect(target).toEqual({
+    namespace,
+    job_id: "catalog-api",
+    region: "global",
+  });
+  await expect(
+    registry.registerJob({
+      jobspec,
+      variables,
+      reviewed_target: { ...target, job_id: "other" },
+    }),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "target_mismatch",
+    outcome: "rejected",
+  });
+  const registered = await registry.registerJob({
+    jobspec,
+    variables,
+    reviewed_target: target,
+    label: "reviewed",
+    dependencies: [],
+  });
+  expect(registered).toEqual({
+    namespace,
+    job_id: "catalog-api",
+    version: 1,
+  });
+  const exact = { namespace, id: "catalog-api", version: 1 };
+  expect(await registry.getSource(exact)).toEqual({ jobspec, variables });
+  expect(await registry.getVersion(exact)).toMatchObject({
+    label: "reviewed",
+    is_default: true,
+    dependencies: [],
+  });
+});

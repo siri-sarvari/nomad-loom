@@ -5,15 +5,26 @@ export const theme = createTheme({
     light: {
       palette: {
         primary: { main: "#2655b6" },
+        secondary: { main: "#7b3fa0" },
+        success: { main: "#1b6e20" },
+        warning: { main: "#854d00" },
+        info: { main: "#005f8f" },
+        error: { main: "#b3261e" },
         background: { default: "#f6f8fb" },
-        text: { primary: "#18243a", secondary: "#46566b" },
+        text: { primary: "#18243a", secondary: "#46566b", disabled: "#5f6b7d" },
         action: { disabled: "#5f6b7d", disabledBackground: "#b9c2ce" },
       },
     },
     dark: {
       palette: {
         primary: { main: "#9fc0ff" },
+        secondary: { main: "#d7b3f5" },
+        success: { main: "#86d993" },
+        warning: { main: "#ffb74d" },
+        info: { main: "#81d4fa" },
+        error: { main: "#f2b8b5" },
         background: { default: "#101620", paper: "#192230" },
+        text: { disabled: "#8d9bb0" },
         action: { disabled: "#8d9bb0", disabledBackground: "#445166" },
       },
     },

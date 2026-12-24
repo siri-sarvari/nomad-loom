@@ -6,6 +6,7 @@ import {
   OverviewRoute,
   VersionsRoute,
 } from "./features/inspection/InspectionPage";
+import { RegistrationPage } from "./features/registration/RegistrationPage";
 import {
   jobsLoader,
   overviewLoader,
@@ -44,7 +45,7 @@ export const routes: RouteObject[] = [
       {
         id: "register",
         path: "ui/register",
-        Component: RoutePlaceholder,
+        Component: RegistrationPage,
       },
       {
         id: "jobs",

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useTheme } from "@mui/material/styles";
 
 export function useNarrowLayout() {
-  const query = "(max-width: 899.95px)";
+  const theme = useTheme();
+  const query = theme.breakpoints.down("md").replace(/^@media\s*/, "");
   const [narrow, setNarrow] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia(query).matches
@@ -22,6 +24,6 @@ export function useNarrowLayout() {
     }
     media.addListener(update);
     return () => media.removeListener(update);
-  }, []);
+  }, [query]);
   return narrow;
 }

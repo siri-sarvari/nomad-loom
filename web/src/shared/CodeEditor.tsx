@@ -1,0 +1,278 @@
+import { useEffect, useRef, useState } from "react";
+import { Box } from "@mui/material";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { json } from "@codemirror/lang-json";
+import {
+  HighlightStyle,
+  bracketMatching,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import { setDiagnostics } from "@codemirror/lint";
+import { Compartment, EditorState } from "@codemirror/state";
+import {
+  EditorView,
+  drawSelection,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+
+export type EditorDiagnostic = {
+  line: number;
+  column?: number;
+  message: string;
+};
+
+type Props = {
+  label: string;
+  value: string;
+  onChange?: (value: string) => void;
+  readOnly?: boolean;
+  language?: "json" | "hcl";
+  diagnostics?: readonly EditorDiagnostic[];
+  invalid?: boolean;
+  describedBy?: string;
+  minHeight?: number;
+  maxHeight?: number;
+};
+
+const highlight = HighlightStyle.define([
+  {
+    tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword],
+    color: "var(--mui-palette-primary-main)",
+  },
+  {
+    tag: [tags.string, tags.special(tags.string)],
+    color: "var(--mui-palette-success-main)",
+  },
+  {
+    tag: [tags.number, tags.integer, tags.float],
+    color: "var(--mui-palette-warning-main)",
+  },
+  { tag: tags.bool, color: "var(--mui-palette-info-main)" },
+  { tag: tags.null, color: "var(--mui-palette-text-secondary)" },
+  { tag: tags.propertyName, color: "var(--mui-palette-text-primary)" },
+  {
+    tag: [tags.punctuation, tags.separator, tags.bracket],
+    color: "var(--mui-palette-text-secondary)",
+  },
+]);
+
+const editorTheme = EditorView.theme({
+  "&": {
+    backgroundColor: "var(--mui-palette-background-paper)",
+    color: "var(--mui-palette-text-primary)",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    fontSize: "0.875rem",
+  },
+  ".cm-scroller": {
+    overflow: "auto",
+    fontFamily: "inherit",
+    lineHeight: "1.5",
+  },
+  ".cm-content": {
+    minHeight: "var(--loom-editor-min-height, 160px)",
+    padding: "8px 0",
+    caretColor: "var(--mui-palette-text-primary)",
+  },
+  ".cm-gutters": {
+    backgroundColor: "var(--mui-palette-background-default)",
+    color: "var(--mui-palette-text-secondary)",
+    borderRight: "1px solid var(--mui-palette-divider)",
+  },
+  ".cm-lineNumbers .cm-gutterElement": {
+    padding: "0 8px 0 10px",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "var(--mui-palette-action-hover)",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "var(--mui-palette-action-hover)",
+  },
+  "&.cm-focused": {
+    outline: "none",
+  },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
+    backgroundColor: "var(--mui-palette-action-selected)",
+  },
+  ".cm-lintRange-error": {
+    backgroundImage: "none",
+    textDecoration: "underline wavy var(--mui-palette-error-main)",
+    textUnderlineOffset: "3px",
+  },
+});
+
+function diagnosticSpecs(
+  state: EditorState,
+  diagnostics: readonly EditorDiagnostic[],
+) {
+  return diagnostics.map((diagnostic) => {
+    const lineNumber = Math.min(
+      Math.max(1, Math.trunc(diagnostic.line)),
+      state.doc.lines,
+    );
+    const line = state.doc.line(lineNumber);
+    const column = Math.max(1, Math.trunc(diagnostic.column ?? 1));
+    const offset = line.from + column - 1;
+    const from =
+      offset >= line.to && line.to > line.from ? line.to - 1 : line.from;
+    const to = Math.min(from + 1, line.to);
+    return {
+      from,
+      to: Math.max(from, to),
+      severity: "error" as const,
+      message: diagnostic.message,
+    };
+  });
+}
+
+function contentAttributes(
+  label: string,
+  invalid: boolean,
+  describedBy?: string,
+) {
+  const attributes: Record<string, string> = {
+    "aria-label": label,
+    "aria-multiline": "true",
+    spellcheck: "false",
+    autocapitalize: "off",
+    autocomplete: "off",
+  };
+  if (describedBy) attributes["aria-describedby"] = describedBy;
+  if (invalid) attributes["aria-invalid"] = "true";
+  return EditorView.contentAttributes.of(attributes);
+}
+
+export function CodeEditor({
+  label,
+  value,
+  onChange,
+  readOnly = false,
+  language = "hcl",
+  diagnostics = [],
+  invalid = false,
+  describedBy,
+  minHeight = 160,
+  maxHeight = 360,
+}: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const [attributes] = useState(() => new Compartment());
+  const onChangeRef = useRef(onChange);
+  const appliedValue = useRef(value);
+  const valueRef = useRef(value);
+  const diagnosticsRef = useRef(diagnostics);
+  const attributesRef = useRef({ label, invalid, describedBy });
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
+    diagnosticsRef.current = diagnostics;
+  }, [diagnostics]);
+
+  useEffect(() => {
+    attributesRef.current = { label, invalid, describedBy };
+  }, [label, invalid, describedBy]);
+
+  useEffect(() => {
+    valueRef.current = value;
+    const instance = view.current;
+    if (!instance || appliedValue.current === value) return;
+    appliedValue.current = value;
+    instance.dispatch({
+      changes: { from: 0, to: instance.state.doc.length, insert: value },
+      selection: { anchor: 0 },
+    });
+  }, [value]);
+
+  useEffect(() => {
+    if (!host.current) return;
+    const state = EditorState.create({
+      doc: valueRef.current,
+      extensions: [
+        lineNumbers(),
+        history(),
+        drawSelection(),
+        highlightSpecialChars(),
+        bracketMatching(),
+        keymap.of([...defaultKeymap, ...historyKeymap]),
+        syntaxHighlighting(highlight),
+        ...(language === "json" ? [json()] : []),
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+        attributes.of(
+          contentAttributes(
+            attributesRef.current.label,
+            attributesRef.current.invalid,
+            attributesRef.current.describedBy,
+          ),
+        ),
+        EditorView.updateListener.of((update) => {
+          if (!update.docChanged) return;
+          const next = update.state.doc.toString();
+          appliedValue.current = next;
+          onChangeRef.current?.(next);
+        }),
+        editorTheme,
+      ],
+    });
+    const instance = new EditorView({ state, parent: host.current });
+    view.current = instance;
+    if (diagnosticsRef.current.length) {
+      instance.dispatch(
+        setDiagnostics(
+          instance.state,
+          diagnosticSpecs(instance.state, diagnosticsRef.current),
+        ),
+      );
+    }
+    return () => {
+      instance.destroy();
+      view.current = null;
+    };
+  }, [language, readOnly, attributes]);
+
+  useEffect(() => {
+    const instance = view.current;
+    if (!instance) return;
+    instance.dispatch({
+      effects: attributes.reconfigure(
+        contentAttributes(label, invalid, describedBy),
+      ),
+    });
+  }, [attributes, label, invalid, describedBy]);
+
+  useEffect(() => {
+    const instance = view.current;
+    if (!instance) return;
+    instance.dispatch(
+      setDiagnostics(
+        instance.state,
+        diagnosticSpecs(instance.state, diagnostics),
+      ),
+    );
+  }, [diagnostics, value]);
+
+  return (
+    <Box
+      ref={host}
+      sx={{
+        border: 1,
+        borderColor: invalid ? "error.main" : "divider",
+        borderRadius: 1,
+        overflow: "hidden",
+        maxHeight,
+        "--loom-editor-min-height": `${minHeight}px`,
+        bgcolor: "background.paper",
+        "& .cm-editor": { maxHeight },
+        "& .cm-content:focus-visible": {
+          outline: "2px solid var(--mui-palette-primary-main) !important",
+          outlineOffset: "-2px",
+        },
+      }}
+    />
+  );
+}
