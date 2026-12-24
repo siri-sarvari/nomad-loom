@@ -691,6 +691,12 @@ test("@focused shows exact prerequisites and dependents including historical pin
     expect(metadata.method).toBe("GET");
     expect(metadata.path).not.toContain("/source");
   }
+  expect(
+    sent.filter(
+      (metadata) =>
+        metadata.path === "/v1/jobs/database/dependents?namespace=dev",
+    ),
+  ).toHaveLength(1);
 });
 
 test("@focused retries only a failed dependent-reference read", async ({

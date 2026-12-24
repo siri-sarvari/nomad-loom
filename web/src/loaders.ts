@@ -11,6 +11,7 @@ import {
 } from "./api";
 import { resourceKey, type Read } from "./reads";
 import {
+  invalidateDependentsResources,
   readDependentsResource,
   readJobResource,
   readJobsResource,
@@ -97,6 +98,7 @@ export async function jobsLoader({
   const route = routeFrom(request);
   if (!route || route.page !== "jobs")
     return { resource: null, selection: null, reads: null };
+  invalidateDependentsResources();
   const signal = request.signal;
   const selection: JobsSelection = {
     page: "jobs",
@@ -133,7 +135,7 @@ export async function overviewLoader({
     const versionNumber = job.value.default_version;
     [version, dependents] = await Promise.all([
       readVersionResource({ ...target, version: versionNumber }, signal),
-      readDependentsResource(target, signal),
+      readDependentsResource(target, signal, { fresh: true }),
     ]);
   }
   return {
@@ -180,6 +182,7 @@ export function shouldRevalidateMetadata({
   nextUrl,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
+  if (currentUrl.href === nextUrl.href) invalidateDependentsResources();
   const current = readRoute(currentUrl);
   const next = readRoute(nextUrl);
   const currentResource = current ? routeResource(current) : null;

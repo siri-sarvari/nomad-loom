@@ -361,6 +361,42 @@ it.each([
   ],
   ["getVersion number", () => getVersion(target), { ...identity, version: 1 }],
   ["getVersion type", () => getVersion(target), { ...identity, version: "2" }],
+  [
+    "getVersion dependency list",
+    () => getVersion(target),
+    { ...identity, dependencies: null },
+  ],
+  [
+    "getVersion dependency shape",
+    () => getVersion(target),
+    { ...identity, dependencies: {} },
+  ],
+  [
+    "getVersion dependency entry",
+    () => getVersion(target),
+    { ...identity, dependencies: [null] },
+  ],
+  [
+    "getVersion dependency job ID",
+    () => getVersion(target),
+    { ...identity, dependencies: [{ job_id: "..", version: 1 }] },
+  ],
+  [
+    "getVersion dependency version",
+    () => getVersion(target),
+    { ...identity, dependencies: [{ job_id: "worker", version: 0 }] },
+  ],
+  [
+    "getVersion duplicate dependency",
+    () => getVersion(target),
+    {
+      ...identity,
+      dependencies: [
+        { job_id: "worker", version: 1 },
+        { job_id: "worker", version: 1 },
+      ],
+    },
+  ],
   ["listNamespaces shape", () => listNamespaces(), {}],
   ["listNamespaces entry", () => listNamespaces(), ["dev", null]],
   ["listNamespaces type", () => listNamespaces(), ["dev", 1]],
@@ -426,6 +462,23 @@ it("lists direct dependents with an encoded job identity", async () => {
   await expect(listDependents(target)).resolves.toEqual(dependents);
   expect(send).toHaveBeenCalledWith(
     "/v1/jobs/a%252Fb/dependents?namespace=dev",
+    expect.objectContaining({ method: "GET", cache: "no-store" }),
+  );
+});
+
+it("reads exact version metadata with validated dependencies", async () => {
+  const detail = {
+    ...identity,
+    label: "stable",
+    registered_at: "2026-12-18T14:30:00Z",
+    is_default: true,
+    dependencies: [{ job_id: "database", version: 1 }],
+  };
+  const send = vi.fn(async () => Response.json(detail));
+  vi.stubGlobal("fetch", send);
+  await expect(getVersion(target)).resolves.toEqual(detail);
+  expect(send).toHaveBeenCalledWith(
+    "/v1/jobs/a%252Fb/versions/2?namespace=dev",
     expect.objectContaining({ method: "GET", cache: "no-store" }),
   );
 });

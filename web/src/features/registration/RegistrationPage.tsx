@@ -42,6 +42,7 @@ import {
   RegistryError,
   validateVariables,
 } from "../../api";
+import { invalidateDependentsResources } from "../../resources";
 import { CodeEditor, type EditorDiagnostic } from "../../shared/CodeEditor";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
@@ -1072,6 +1073,7 @@ export function RegistrationPage() {
     dispatch({ type: "submissionStarted" });
     try {
       const result = await registerJob(payload);
+      invalidateDependentsResources();
       if (!mounted.current) return;
       let defaultVersion: number | null = null;
       let defaultUnconfirmed = false;

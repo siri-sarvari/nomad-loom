@@ -762,7 +762,6 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
       "/v1/jobs/a%2Fversions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
-      "/v1/jobs/a%2Fversions/dependents?namespace=dev",
     ]),
   );
 
@@ -960,6 +959,68 @@ it("lists selected version prerequisites and locates dependents from one job-wid
       .map((link) => [link.textContent, link.getAttribute("href")]),
   ).toEqual([
     ["reports v1", "/ui/jobs/reports/versions/1?namespace=dev&q=cat"],
+  ]);
+  expect(
+    requestedPaths(send).filter((path) => path.includes("/dependents")),
+  ).toEqual(["/v1/jobs/database/dependents?namespace=dev"]);
+});
+
+it("encodes escaped job IDs in relationship links and API requests", async () => {
+  const user = userEvent.setup();
+  const send = fixture({
+    jobs: { [key("dev", "svc/one")]: job("svc/one", "dev", 1, 1) },
+    versions: {
+      [key("dev", "svc/one", 1)]: version("svc/one", "dev", 1, {
+        is_default: true,
+        dependencies: [{ job_id: "a%2Fb", version: 2 }],
+      }),
+    },
+    dependents: {
+      [key("dev", "svc/one")]: [
+        { job_id: "consumer/one%2Ftwo", version: 1, required_version: 1 },
+      ],
+    },
+  });
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/svc%2Fone?namespace=dev&q=cat");
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "svc/one" }),
+  ).toBe(document.activeElement);
+  const defaultVersion = screen.getByRole("region", {
+    name: "Default version",
+  });
+  expect(
+    within(within(defaultVersion).getByRole("region", { name: "Depends on" }))
+      .getByRole("link", { name: "a%2Fb v2" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/a%252Fb/versions/2?namespace=dev&q=cat");
+  expect(
+    within(within(defaultVersion).getByRole("region", { name: "Required by" }))
+      .getByRole("link", { name: "consumer/one%2Ftwo v1" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/consumer%2Fone%252Ftwo/versions/1?namespace=dev&q=cat");
+  await user.click(
+    screen.getByRole("button", {
+      name: "Incoming references across all versions (1)",
+    }),
+  );
+  const table = screen.getByRole("table", { name: "Incoming references" });
+  expect(
+    within(table)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    [
+      "consumer/one%2Ftwo v1",
+      "/ui/jobs/consumer%2Fone%252Ftwo/versions/1?namespace=dev&q=cat",
+    ],
+    ["svc/one v1", "/ui/jobs/svc%2Fone/versions/1?namespace=dev&q=cat"],
+  ]);
+  expect(requestedPaths(send)).toEqual([
+    "/v1/jobs/svc%2Fone?namespace=dev",
+    "/v1/jobs/svc%2Fone/versions/1?namespace=dev",
+    "/v1/jobs/svc%2Fone/dependents?namespace=dev",
   ]);
 });
 

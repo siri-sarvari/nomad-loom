@@ -395,6 +395,63 @@ it("keeps version history and selected version failures independent", async () =
   });
 });
 
+it("reuses job-wide dependents across version changes and refreshes on revalidation", async () => {
+  const send = vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/v1/jobs/catalog")
+      return Response.json(job("catalog"));
+    if (url.pathname === "/v1/jobs/catalog/versions")
+      return Response.json([summary(2, true), summary(1, false)]);
+    if (url.pathname === "/v1/jobs/catalog/versions/1")
+      return Response.json(version("catalog", "dev", 1, false));
+    if (url.pathname === "/v1/jobs/catalog/versions/2")
+      return Response.json(version("catalog", "dev", 2, true));
+    if (url.pathname === "/v1/jobs/catalog/dependents")
+      return Response.json([
+        { job_id: "worker", version: 1, required_version: 2 },
+      ]);
+    return new Response("not found", { status: 404 });
+  });
+  vi.stubGlobal("fetch", send);
+  const first = await versionLoader(
+    args("/ui/jobs/catalog/versions/1?namespace=dev"),
+  );
+  const second = await versionLoader(
+    args("/ui/jobs/catalog/versions/2?namespace=dev"),
+  );
+  expect(first).toMatchObject({
+    reads: {
+      dependents: {
+        resource: '["dependents","dev","catalog"]',
+        status: "ready",
+        value: [{ job_id: "worker", version: 1, required_version: 2 }],
+      },
+    },
+  });
+  expect(second?.reads?.dependents).toBe(first?.reads?.dependents);
+  expect(urls(send).filter((url) => url.includes("/dependents"))).toHaveLength(
+    1,
+  );
+
+  const current = new URL(
+    "http://localhost/ui/jobs/catalog/versions/2?namespace=dev",
+  );
+  shouldRevalidateMetadata({
+    currentUrl: current,
+    nextUrl: current,
+    currentParams: {},
+    nextParams: {},
+    defaultShouldRevalidate: true,
+  } as ShouldRevalidateFunctionArgs);
+  const refreshed = await versionLoader(
+    args("/ui/jobs/catalog/versions/2?namespace=dev"),
+  );
+  expect(refreshed?.reads?.dependents).toMatchObject({ status: "ready" });
+  expect(urls(send).filter((url) => url.includes("/dependents"))).toHaveLength(
+    2,
+  );
+});
+
 it("keeps dependent-reference failures independent from version details", async () => {
   const send = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(String(input), "http://localhost");

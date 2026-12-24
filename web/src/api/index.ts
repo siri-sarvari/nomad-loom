@@ -296,14 +296,27 @@ export async function listVersions(target: Target, signal?: AbortSignal) {
   return versions;
 }
 
+function isJobId(value: unknown): value is string {
+  return (
+    typeof value === "string" && value.length > 0 && !/^\.{1,3}$/.test(value)
+  );
+}
+
+type Dependency = Schema["Dependencies"][number];
+
+function isDependency(value: unknown): value is Dependency {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const entry = value as Record<string, unknown>;
+  return isJobId(entry.job_id) && isCounter(entry.version);
+}
+
 function isDependent(value: unknown): value is Schema["Dependent"] {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false;
   const entry = value as Record<string, unknown>;
   return (
-    typeof entry.job_id === "string" &&
-    entry.job_id.length > 0 &&
-    !/^\.{1,3}$/.test(entry.job_id) &&
+    isJobId(entry.job_id) &&
     isCounter(entry.version) &&
     isCounter(entry.required_version)
   );
@@ -336,9 +349,17 @@ export async function getVersion(target: Exact, signal?: AbortSignal) {
   if (
     detail.namespace !== namespace ||
     detail.job_id !== id ||
-    detail.version !== version
+    detail.version !== version ||
+    !Array.isArray(detail.dependencies) ||
+    !detail.dependencies.every(isDependency)
   )
     throw failure("GET", 200);
+  const seen = new Set<string>();
+  for (const dependency of detail.dependencies) {
+    const key = JSON.stringify([dependency.job_id, dependency.version]);
+    if (seen.has(key)) throw failure("GET", 200);
+    seen.add(key);
+  }
   return detail;
 }
 
