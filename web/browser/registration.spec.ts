@@ -953,6 +953,112 @@ test("@focused prevents duplicate pending requests and does not abandon a pendin
   expect(job).toMatchObject({ default_version: 1, version_count: 1 });
 });
 
+test("@focused cancels a pending evaluation when the upload is removed", async ({
+  page,
+  loom,
+}) => {
+  let attempts = 0;
+  let startEvaluate!: () => void;
+  const evaluateStarted = new Promise<void>((resolve) => {
+    startEvaluate = resolve;
+  });
+  let releaseEvaluate!: () => void;
+  const evaluateGate = new Promise<void>((resolve) => {
+    releaseEvaluate = resolve;
+  });
+  await page.route("**/v1/jobs/evaluate", async (route) => {
+    attempts += 1;
+    startEvaluate();
+    await evaluateGate;
+    try {
+      await route.continue();
+    } catch {
+      // The browser aborted the request when the upload was removed.
+    }
+  });
+  await page.goto(loom.origin + "/ui/register");
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "catalog-api.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(normalJobspec("catalog-api", "dev"), "utf8"),
+  });
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await evaluateStarted;
+  expect(attempts).toBe(1);
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("button", { name: "Choose file" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  const summary = page.getByRole("alert").first();
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText(
+    "Choose an HCL jobspec file or paste a jobspec before evaluating.",
+  );
+  expect(attempts).toBe(1);
+  releaseEvaluate();
+  await page.waitForTimeout(200);
+  await expect(
+    page.getByRole("region", { name: "Job definition" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toHaveCount(0);
+  await expect(summary).toContainText(
+    "Choose an HCL jobspec file or paste a jobspec before evaluating.",
+  );
+});
+
+test("@focused surfaces a rejection when a pending navigation dialog is open", async ({
+  page,
+  loom,
+}) => {
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("catalog-api", "dev"));
+  await evaluateToReview(page);
+  let startRegister!: () => void;
+  const registerStarted = new Promise<void>((resolve) => {
+    startRegister = resolve;
+  });
+  let releaseRegister!: () => void;
+  const registerGate = new Promise<void>((resolve) => {
+    releaseRegister = resolve;
+  });
+  await page.route("**/v1/jobs", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    startRegister();
+    await registerGate;
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "evaluation_busy",
+        message: "All evaluation slots are busy. Retry later.",
+      }),
+    });
+  });
+  await page.getByRole("button", { name: "Register version" }).click();
+  await registerStarted;
+  await page.getByRole("link", { name: "Jobs" }).click();
+  const progress = page.getByRole("dialog", {
+    name: "Registration in progress",
+  });
+  await expect(progress).toBeVisible();
+  releaseRegister();
+  await expect(progress).toHaveCount(0);
+  const alert = page.getByRole("alert").filter({
+    hasText: /No version was registered\. Your draft is unchanged/,
+  });
+  await expect(alert).toBeVisible();
+  await expect(alert).toBeFocused();
+  await expect(page).toHaveURL(loom.origin + "/ui/register");
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeEnabled();
+});
+
 test("@focused explains capacity, timeout, request-size and uncertain outcomes without retrying automatically", async ({
   page,
   loom,
