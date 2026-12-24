@@ -138,7 +138,9 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
     sourceSection.getByText("production / catalog-api v1"),
   ).toBeVisible();
   await expect(
-    sourceSection.getByText("Source may contain unmasked values."),
+    sourceSection.getByText(
+      "Original inputs may contain unmasked sensitive values.",
+    ),
   ).toBeVisible();
   await expect(
     sourceSection.getByRole("button", { name: "View source" }),
@@ -156,6 +158,7 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
     name: "Original jobspec HCL",
   });
   await expect(jobspecEditor).toBeVisible();
+  await expect(jobspecEditor).toHaveAttribute("contenteditable", "false");
   await expect(jobspecEditor).toContainText("café 雪 sentinel-secret");
   await expect(
     sourceRegion.getByRole("tab", { name: "Jobspec" }),
@@ -174,6 +177,7 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
     name: "Variable values JSON",
   });
   await expect(variablesViewer).toBeVisible();
+  await expect(variablesViewer).toHaveAttribute("contenteditable", "false");
   await expect(variablesViewer).toContainText(
     '{"serial":9007199254740993,"token":"sentinel-secret"}',
   );
@@ -312,4 +316,53 @@ test("@focused keeps metadata usable after a source failure and downloads {} for
   expect(variablesDownload.filename).toBe("production_plain_v1.variables.json");
   expect(variablesDownload.bytes.toString("utf8")).toBe("{}");
   await expectNoAxeViolations(page);
+});
+
+test("@focused serves escaped job identities with read-only viewers and safe download filenames", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const id = "a/b%2F雪?#";
+  const jobspec = `# escaped identity\r\njob "${id}" {\r\n  namespace = "production"\r\n  type = "service"\r\n  task "app" { driver = "docker" }\r\n}\r\n`;
+  const registered = await request.post(loom.origin + "/v1/jobs", {
+    data: { jobspec },
+  });
+  expect(registered.status()).toBe(201);
+
+  await page.goto(
+    loom.origin +
+      "/ui/jobs/" +
+      encodeURIComponent(id) +
+      "/versions/1?namespace=production",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: `${id} v1` }),
+  ).toBeFocused();
+  const sourceSection = page.getByRole("region", {
+    name: "Source",
+    exact: true,
+  });
+  await expect(sourceSection.getByText(`production / ${id} v1`)).toBeVisible();
+  await sourceSection.getByRole("button", { name: "View source" }).click();
+  const sourceRegion = page.getByRole("region", {
+    name: `Source for production / ${id} v1`,
+  });
+  const jobspecViewer = sourceRegion.getByRole("textbox", {
+    name: "Original jobspec HCL",
+  });
+  await expect(jobspecViewer).toHaveAttribute("contenteditable", "false");
+  const jobspecDownload = await downloadBytes(page, "Download jobspec");
+  expect(jobspecDownload.filename).toMatch(/^production_a[^/\\?#]+_v1\.nomad$/);
+  expect(jobspecDownload.filename).not.toContain(" ");
+  expect(jobspecDownload.bytes.equals(Buffer.from(jobspec, "utf8"))).toBe(true);
+  const stem = jobspecDownload.filename.slice(0, -".nomad".length);
+
+  await sourceRegion.getByRole("tab", { name: "Variables" }).click();
+  await expect(
+    sourceRegion.getByRole("textbox", { name: "Variable values JSON" }),
+  ).toHaveAttribute("contenteditable", "false");
+  const variablesDownload = await downloadBytes(page, "Download {}");
+  expect(variablesDownload.filename).toBe(stem + ".variables.json");
+  expect(variablesDownload.bytes.toString("utf8")).toBe("{}");
 });

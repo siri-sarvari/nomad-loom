@@ -101,7 +101,7 @@ History                    Selected version v3
        stable  Default     Depends on (1)        Required by (0)
   v1   10 Dec 2026           database v2           None
 
-                           Source may contain unmasked values.
+                           Original inputs may contain unmasked sensitive values.
                            View source
 ```
 

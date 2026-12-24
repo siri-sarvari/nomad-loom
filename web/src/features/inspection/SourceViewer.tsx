@@ -190,7 +190,7 @@ export function SourceViewer({
               color="warning.main"
               sx={{ fontWeight: 600 }}
             >
-              Source may contain unmasked values.
+              Original inputs may contain unmasked sensitive values.
             </Typography>
             <Button
               type="button"

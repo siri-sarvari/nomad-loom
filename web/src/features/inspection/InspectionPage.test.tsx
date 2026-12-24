@@ -3396,7 +3396,9 @@ it("fetches source only on request and closes it when the selection changes", as
   await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
   let selected = screen.getByRole("region", { name: "Selected version" });
   expect(
-    within(selected).getByText("Source may contain unmasked values."),
+    within(selected).getByText(
+      "Original inputs may contain unmasked sensitive values.",
+    ),
   ).toBeTruthy();
   expect(within(selected).getByText("dev / catalog-api v2")).toBeTruthy();
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(

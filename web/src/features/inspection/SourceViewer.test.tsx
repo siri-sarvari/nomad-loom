@@ -138,7 +138,9 @@ it("fetches source only on request and downloads exact inputs separately", async
   );
 
   expect(screen.getByText("production / catalog-api v3")).toBeTruthy();
-  expect(screen.getByText("Source may contain unmasked values.")).toBeTruthy();
+  expect(
+    screen.getByText("Original inputs may contain unmasked sensitive values."),
+  ).toBeTruthy();
   expect(screen.getByRole("button", { name: "View source" })).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
 
@@ -326,4 +328,32 @@ it("aborts a pending source request on hide and discards a late response", async
     screen.queryByRole("textbox", { name: "Original jobspec HCL" }),
   ).toBeNull();
   expect(screen.getByRole("button", { name: "View source" })).toBeTruthy();
+});
+
+it("aborts a pending source request when unmounted", async () => {
+  const user = userEvent.setup();
+  let signal: AbortSignal | null | undefined;
+  let resolveFetch!: (response: Response) => void;
+  const send = vi.fn((_input: string | URL | Request, init?: RequestInit) => {
+    signal = init?.signal;
+    return new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+  });
+  vi.stubGlobal("fetch", send);
+  const { unmount } = render(
+    <SourceViewer target={target} version={version} />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "View source" }));
+  expect(await screen.findByText("Loading source…")).toBeTruthy();
+  unmount();
+  expect(signal?.aborted).toBe(true);
+  await act(async () => {
+    resolveFetch(sourceResponse(jobspec, variables));
+    await Promise.resolve();
+  });
+  expect(
+    screen.queryByRole("textbox", { name: "Original jobspec HCL" }),
+  ).toBeNull();
 });
