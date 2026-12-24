@@ -2757,6 +2757,121 @@ it("keeps the success notice and previous details when post-write refresh fails"
   );
 });
 
+it("shows an already-removed result when a stale Remove label conflicts", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: "baseline" }],
+  });
+  vi.stubGlobal("fetch", store.send);
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  store.updateLabelExternally(1, null);
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await user.click(
+    within(selected).getByRole("button", { name: "Remove label" }),
+  );
+
+  expect(
+    await screen.findByText("The job changed before the label was removed."),
+  ).toBeTruthy();
+  expect(
+    await screen.findByText(
+      "Version catalog-api v1 already has no label. No further change is needed.",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/choose Remove label again/i)).toBeNull();
+  expect(screen.queryByText(/current label.*none/i)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove label" })).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(store.writes).toEqual([
+    {
+      method: "PUT",
+      path: "/v1/jobs/catalog-api/versions/1/label?namespace=dev",
+      body: { label: null, modify_index: 1 },
+    },
+  ]);
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(
+      within(
+        screen.getByRole("region", { name: "Selected version" }),
+      ).getByRole("button", { name: "Add label" }),
+    ).toBeTruthy(),
+  );
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Add label" }),
+    ),
+  );
+});
+
+it("shows an already-removed result after an unknown removal that committed", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: "baseline" }],
+  });
+  let puts = 0;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT") {
+        puts += 1;
+        const response = await baseSend(input, options);
+        expect(response.status).toBe(204);
+        return Response.json(
+          { code: "internal_error", message: "The registry failed." },
+          { status: 500 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await user.click(
+    within(selected).getByRole("button", { name: "Remove label" }),
+  );
+
+  expect(
+    await screen.findByText("The label removal may have succeeded."),
+  ).toBeTruthy();
+  expect(
+    await screen.findByText(
+      "Version catalog-api v1 already has no label. No further change is needed.",
+    ),
+  ).toBeTruthy();
+  expect(puts).toBe(1);
+  expect(store.writes).toHaveLength(1);
+  expect(screen.queryByText(/choose Remove label again/i)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove label" })).toBeNull();
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Close",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(
+      within(
+        screen.getByRole("region", { name: "Selected version" }),
+      ).getByRole("button", { name: "Add label" }),
+    ).toBeTruthy(),
+  );
+  expect(puts).toBe(1);
+});
+
 it("auto-expands failed history on narrow screens", async () => {
   vi.stubGlobal("matchMedia", stubMatchMedia(true));
   vi.stubGlobal(

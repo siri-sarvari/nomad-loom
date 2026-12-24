@@ -471,7 +471,12 @@ export function VersionActions({
   }
 
   const currentLabel = detail?.label ?? null;
-  const labelForm = Boolean(detail && labelEditing);
+  const labelAlreadyRemoved =
+    labelConflict !== null &&
+    labelConflictRefreshed &&
+    labelConflict.action === "remove" &&
+    currentLabel === null;
+  const labelForm = Boolean(detail && labelEditing && !labelAlreadyRemoved);
   const currentLabelText = currentLabel === null ? "none" : `“${currentLabel}”`;
 
   return (
@@ -555,7 +560,7 @@ export function VersionActions({
                   </Button>
                 )}
               </Box>
-            ) : (
+            ) : labelAlreadyRemoved ? null : (
               <Button
                 ref={labelTrigger}
                 type="button"
@@ -597,6 +602,18 @@ export function VersionActions({
           tabIndex={-1}
           severity={labelRecoveryFailed ? "error" : "warning"}
           sx={{ alignItems: "center" }}
+          action={
+            labelAlreadyRemoved ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={cancelLabelEdit}
+                disabled={labelBusy}
+              >
+                Close
+              </Button>
+            ) : undefined
+          }
         >
           {labelConflictRefreshed ? (
             <Stack spacing={0.5}>
@@ -609,17 +626,21 @@ export function VersionActions({
                     ? "The label removal may have succeeded."
                     : "The label change may have succeeded."}
               </Typography>
-              <Typography component="span" variant="body2">
-                The latest details are shown. The current label for {target.id}{" "}
-                v{version} is {currentLabelText}. Your draft is preserved.{" "}
-                {labelConflict.reason === "conflict"
-                  ? labelConflict.action === "remove"
-                    ? "Review the refreshed information, then choose Remove label again."
-                    : "Review the refreshed information, then choose Save again."
-                  : labelConflict.action === "remove"
-                    ? "Check the refreshed information before choosing Remove label again."
+              {labelAlreadyRemoved ? (
+                <Typography component="span" variant="body2">
+                  Version {target.id} v{version} already has no label. No
+                  further change is needed.
+                </Typography>
+              ) : (
+                <Typography component="span" variant="body2">
+                  The latest details are shown. The current label for{" "}
+                  {target.id} v{version} is {currentLabelText}. Your draft is
+                  preserved.{" "}
+                  {labelConflict.reason === "conflict"
+                    ? "Review the refreshed information, then choose Save again."
                     : "Check the refreshed information before choosing Save again."}
-              </Typography>
+                </Typography>
+              )}
             </Stack>
           ) : labelRecoveryFailed ? (
             <Stack spacing={0.5}>
