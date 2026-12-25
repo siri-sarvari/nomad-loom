@@ -96,6 +96,17 @@ Keep simple controls in local React state. Use a reducer for transitions
 in a registration draft. Use context sparingly for values shared across
 a subtree. Keep the appearance preference separate from registry state.
 
+Protect navigation during in-flight writes at the active route-tree level.
+At most one component in the active route tree owns the router navigation
+blocker. Features own and expose their pending-write state and disable
+conflicting actions; the route owner combines those states, presents
+progress and handles post-response navigation or recovery. Do not register
+independent blockers in sibling feature components. On the inspection
+routes one route owner covers unregister, label and default writes across
+both tabs; the registration page is the sole blocker owner for its route.
+The frontend lint configuration restricts blocker registration to these
+route-owner modules.
+
 The [registration workflow](../product/web-interface.md#register-a-version)
 uses one draft across both steps. Track which revision of the active HCL
 and variables produced the reviewed identity. Edits invalidate that result.

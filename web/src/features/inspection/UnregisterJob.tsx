@@ -2,16 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   Alert,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Menu,
   MenuItem,
   Stack,
   Typography,
 } from "@mui/material";
-import { useBlocker, useNavigate, useRevalidator } from "react-router";
+import { useNavigate, useRevalidator } from "react-router";
 import {
   getJob,
   listDependents,
@@ -23,6 +19,10 @@ import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { IncomingReferencesTable } from "../../shared/IncomingReferencesTable";
 import type { RemovalNotice } from "../../shared/removalNotice";
 import { jobsUrl } from "../../urls";
+import {
+  useInspectionWriteNavigation,
+  type InspectionWriteToken,
+} from "./writeNavigation";
 
 type Target = { namespace: string; id: string };
 type RecoveryReason = "conflict" | "references" | "unknown";
@@ -94,11 +94,10 @@ function checkedWarning(reason: RecoveryReason, blockers: Dependent[]): string {
 export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const writes = useInspectionWriteNavigation();
   const identity = `${target.namespace}\u0000${target.id}`;
   const menuId = useId();
   const menuButtonId = useId();
-  const inProgressTitle = useId();
-  const inProgressDescription = useId();
   const actionsButton = useRef<HTMLButtonElement>(null);
   const warningNotice = useRef<HTMLDivElement>(null);
   const writeErrorNotice = useRef<HTMLDivElement>(null);
@@ -109,26 +108,12 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   const mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const attempt = useRef(0);
-  const writeInFlight = useRef(false);
+  const writeToken = useRef<InspectionWriteToken | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   const [warning, setWarning] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
-  const [writing, setWriting] = useState(false);
-  const [completedRemoval, setCompletedRemoval] = useState<{
-    url: string;
-    notice: RemovalNotice;
-  } | null>(null);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (!writeInFlight.current) return false;
-    return (
-      currentLocation.pathname !== nextLocation.pathname ||
-      currentLocation.search !== nextLocation.search
-    );
-  });
-  const blockerRef = useRef(blocker);
-  const blocked = blocker.state === "blocked";
 
   useEffect(() => {
     mounted.current = true;
@@ -167,28 +152,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     if (phase.kind === "missing" && !warning) missingNotice.current?.focus();
   }, [phase.kind, warning]);
 
-  useEffect(() => {
-    blockerRef.current = blocker;
-  }, [blocker]);
-
-  useEffect(() => {
-    if (!writing && blocked) blocker.reset?.();
-  }, [writing, blocked, blocker]);
-
-  useEffect(() => {
-    if (!completedRemoval || blocker.state === "blocked") return;
-    navigate(completedRemoval.url, {
-      replace: true,
-      state: { removalNotice: completedRemoval.notice },
-    });
-  }, [completedRemoval, blocker.state, navigate]);
-
-  function endWrite() {
-    writeInFlight.current = false;
-    if (mounted.current) setWriting(false);
-  }
-
-  function finishRemoval() {
+  function finishRemoval(token?: InspectionWriteToken) {
     const notice: RemovalNotice = {
       jobId: target.id,
       namespace: target.namespace,
@@ -200,13 +164,13 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     setPhase({ kind: "checking" });
     setWarning(null);
     setWriteError(null);
-    const url = jobsUrl({ namespace: target.namespace, q });
-    if (blockerRef.current.state === "blocked") {
-      setCompletedRemoval({ url, notice });
-      blockerRef.current.reset?.();
-      return;
-    }
-    navigate(url, { replace: true, state: { removalNotice: notice } });
+    writeToken.current = null;
+    const nextDestination = {
+      url: jobsUrl({ namespace: target.namespace, q }),
+      state: { removalNotice: notice },
+    };
+    if (token === undefined) writes.navigateAfterWrite(nextDestination);
+    else writes.finishWrite(token, nextDestination);
   }
 
   function leaveMissingJob() {
@@ -281,7 +245,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   }
 
   function closeDialog() {
-    if (writeInFlight.current) return;
+    if (writeToken.current !== null) return;
     const wasMissing = phase.kind === "missing";
     attempt.current += 1;
     controller.current?.abort();
@@ -302,7 +266,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     if (
       phase.kind !== "ready" ||
       phase.blockers.length > 0 ||
-      writeInFlight.current
+      writeToken.current !== null
     )
       return;
     const reviewedJob = phase.job;
@@ -313,8 +277,8 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       runCheck(null);
       return;
     }
-    writeInFlight.current = true;
-    setWriting(true);
+    const token = writes.beginWrite("removal");
+    writeToken.current = token;
     setWriteError(null);
     setWarning(null);
     setPhase({ kind: "submitting", job: reviewedJob });
@@ -326,12 +290,18 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
     } catch (error) {
       failure = error;
     }
-    endWrite();
-    if (!mounted.current) return;
     if (succeeded) {
-      finishRemoval();
+      if (!mounted.current) {
+        writeToken.current = null;
+        writes.finishWrite(token);
+        return;
+      }
+      finishRemoval(token);
       return;
     }
+    writeToken.current = null;
+    writes.finishWrite(token);
+    if (!mounted.current) return;
     if (isUnknownOutcome(failure)) {
       runCheck("unknown");
       return;
@@ -457,6 +427,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
         size="small"
         variant="outlined"
         color="inherit"
+        disabled={writes.pendingKinds.length > 0}
         aria-haspopup="menu"
         aria-expanded={menuAnchor !== null ? true : undefined}
         aria-controls={menuAnchor !== null ? menuId : undefined}
@@ -495,7 +466,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       </Menu>
       {open && (
         <ConfirmDialog
-          open={!blocked}
+          open={!writes.blocked}
           title={missing ? "Job not found" : "Unregister job?"}
           action={missing ? "Return to Jobs" : "Unregister job"}
           pending={submitting}
@@ -528,27 +499,6 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
           </Stack>
         </ConfirmDialog>
       )}
-      <Dialog
-        open={blocked}
-        aria-labelledby={inProgressTitle}
-        aria-describedby={inProgressDescription}
-        onClose={() => blocker.reset?.()}
-        fullWidth
-        maxWidth="sm"
-        slotProps={{ paper: { sx: { m: 2, width: "calc(100% - 32px)" } } }}
-      >
-        <DialogTitle id={inProgressTitle}>Removal in progress</DialogTitle>
-        <DialogContent id={inProgressDescription}>
-          Wait for the registry response before leaving. The removal may still
-          complete even if you leave, and this page is where you will see
-          whether it succeeded.
-        </DialogContent>
-        <DialogActions>
-          <Button autoFocus onClick={() => blocker.reset?.()}>
-            Stay here
-          </Button>
-        </DialogActions>
-      </Dialog>
     </>
   );
 }

@@ -1869,6 +1869,10 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
   );
   await user.keyboard("{Enter}");
   await requestStarted;
+  expect(
+    (screen.getByRole("button", { name: "Actions" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
   const save = within(selected).getByRole("button", { name: "Save" });
   expect((save as HTMLButtonElement).disabled).toBe(true);
   expect(
@@ -3090,6 +3094,125 @@ it("blocks navigation through conflict recovery refresh", async () => {
   await waitFor(() =>
     expect(locationNow()).toBe("/ui/jobs/catalog-api?namespace=dev"),
   );
+});
+
+it("blocks navigation through default conflict recovery and focuses the refreshed warning", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+      { version: 3, label: null },
+    ],
+  });
+  let externalUpdate = false;
+  let delayRecovery = false;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/default") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateDefaultExternally(3);
+        delayRecovery = true;
+      }
+      if (
+        method === "GET" &&
+        delayRecovery &&
+        url.pathname === "/v1/jobs/catalog-api"
+      ) {
+        delayRecovery = false;
+        started();
+        await gate;
+      }
+      return baseSend(input, options);
+    }),
+  );
+  const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const confirmation = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  await user.click(
+    within(confirmation).getByRole("button", { name: "Make default" }),
+  );
+  await requestStarted;
+  await act(async () => {
+    void router.navigate("/ui/jobs/catalog-api?namespace=dev");
+  });
+  expect(
+    await screen.findByRole("dialog", { name: "Update in progress" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("dialog", { name: "Make v2 the default?" }),
+  ).toBeNull();
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await user.click(screen.getByRole("button", { name: "Stay here" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Update in progress" }),
+    ).toBeNull(),
+  );
+  release();
+
+  const warning = await screen.findByText(
+    /The job changed before this update was saved\. The latest default is now v3, and the details were refreshed\. Review them and confirm again to make v2 the default\./,
+  );
+  const warningAlert = warning.closest('[role="alert"]')!;
+  await waitFor(() => expect(document.activeElement).toBe(warningAlert));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+    name: "Make default",
+  });
+  await waitFor(() => expect(confirm.disabled).toBe(false));
+  expect(store.writes).toHaveLength(1);
+  expect(store.writes[0].body).toEqual({ version: 2, modify_index: 2 });
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev");
+
+  await user.click(confirm);
+  await waitFor(() =>
+    expect(store.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+        body: { version: 2, modify_index: 2 },
+      },
+      {
+        method: "PUT",
+        path: "/v1/jobs/catalog-api/default?namespace=dev",
+        body: { version: 2, modify_index: 3 },
+      },
+    ]),
+  );
+  expect(
+    await screen.findByText(
+      /Made catalog-api v2 the default in namespace dev\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev");
 });
 
 it("shows only the update-in-progress dialog while a default change is pending", async () => {

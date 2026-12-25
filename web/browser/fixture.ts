@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { test as base, type ConsoleMessage, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -158,7 +158,44 @@ export async function startLoom(
   }
 }
 
-export const test = base.extend<{ loom: Loom }>({
+type AllowedConsoleError = {
+  pattern: string | RegExp;
+  remaining: number;
+};
+
+type UnexpectedConsoleError = {
+  channel: "error" | "pageerror";
+  message: string;
+};
+
+export interface ConsoleGuard {
+  allowError(pattern: string | RegExp, times?: number): void;
+}
+
+function matchesConsolePattern(pattern: string | RegExp, text: string) {
+  return typeof pattern === "string"
+    ? text.includes(pattern)
+    : pattern.test(text);
+}
+
+function addConsoleAllowance(
+  allowed: AllowedConsoleError[],
+  pattern: string | RegExp,
+  times: number,
+) {
+  if (typeof pattern === "string" && pattern.length === 0)
+    throw new Error("Console allowances require a non-empty pattern.");
+  if (typeof pattern !== "string" && pattern.source.length === 0)
+    throw new Error("Console allowances require a non-empty pattern.");
+  if (!Number.isInteger(times) || times < 1)
+    throw new Error("Console allowance count must be a positive integer.");
+  allowed.push({ pattern, remaining: times });
+}
+
+export const test = base.extend<{
+  loom: Loom;
+  consoleGuard: ConsoleGuard;
+}>({
   // eslint-disable-next-line no-empty-pattern
   loom: async ({}, use) => {
     const binary = executable();
@@ -195,4 +232,63 @@ export const test = base.extend<{ loom: Loom }>({
       }
     }
   },
+  consoleGuard: [
+    async ({ page, context }, use) => {
+      const allowed: AllowedConsoleError[] = [];
+      const unexpected: UnexpectedConsoleError[] = [];
+      const attached = new Set<Page>();
+      const onPageError = (error: Error) => {
+        unexpected.push({ channel: "pageerror", message: error.message });
+      };
+      const onConsole = (message: ConsoleMessage) => {
+        if (message.type() !== "error") return;
+        const text = message.text();
+        const allowance = allowed.find(
+          (candidate) =>
+            candidate.remaining > 0 &&
+            matchesConsolePattern(candidate.pattern, text),
+        );
+        if (allowance) {
+          allowance.remaining -= 1;
+          return;
+        }
+        const location = message.location().url;
+        unexpected.push({
+          channel: "error",
+          message: location ? `${text} (${location})` : text,
+        });
+      };
+      const attach = (target: Page) => {
+        if (attached.has(target)) return;
+        attached.add(target);
+        target.on("pageerror", onPageError);
+        target.on("console", onConsole);
+      };
+      attach(page);
+      const onNewPage = (newPage: Page) => attach(newPage);
+      context.on("page", onNewPage);
+
+      await use({
+        allowError: (pattern, times = 1) =>
+          addConsoleAllowance(allowed, pattern, times),
+      });
+
+      context.off("page", onNewPage);
+      for (const target of attached) {
+        target.off("pageerror", onPageError);
+        target.off("console", onConsole);
+      }
+      if (unexpected.length > 0) {
+        throw new Error(
+          [
+            "Browser console and uncaught page errors must be clean unless explicitly expected.",
+            ...unexpected.map(
+              (entry) => `  ${entry.channel}: ${entry.message}`,
+            ),
+          ].join("\n"),
+        );
+      }
+    },
+    { auto: true },
+  ],
 });

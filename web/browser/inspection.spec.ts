@@ -316,9 +316,12 @@ test("@focused inspects the default version, selects history and restores it aft
 
 test("@focused handles missing jobs and versions while preserving namespace and search", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowError(/status of 404/, 2);
+
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
@@ -465,9 +468,12 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
 
 test("@focused retries only the failed history read", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowError(/status of 500/);
+
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await makeDefault(request, loom.origin, "dev", "catalog-api", 2);
@@ -778,9 +784,12 @@ test("@focused shows exact prerequisites and dependents including historical pin
 
 test("@focused retries only a failed dependent-reference read", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowError(/status of 500/);
+
   await registerVersion(request, loom.origin, "dev", "database");
   await registerVersion(request, loom.origin, "dev", "catalog-api", {
     dependencies: [{ job_id: "database", version: 1 }],
@@ -1096,9 +1105,12 @@ test("@focused changes defaults and labels while preserving registered inputs an
 
 test("@focused preserves the newer default when a stale label edit conflicts across tabs", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowError(/status of 409/);
+
   const catalogJobspec = variableJobspec("catalog-api", "dev");
   const catalogVariables = { replicas: 2 };
   await registerVersion(request, loom.origin, "dev", "database");
@@ -1236,6 +1248,75 @@ async function openUnregister(page: Page) {
     .click();
   return page.getByRole("dialog", { name: "Unregister job?" });
 }
+
+test("@focused blocks leaving a version while unregister is pending and returns to Jobs", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  await page.route(
+    /\/v1\/jobs\/catalog-api\?namespace=dev&modify_index=\d+$/,
+    async (route) => {
+      if (route.request().method() !== "DELETE") {
+        await route.continue();
+        return;
+      }
+      started();
+      await gate;
+      await route.continue();
+    },
+  );
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  await page.getByRole("link", { name: "Versions (1)" }).click();
+  const versionLocation =
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat";
+  await expect(page).toHaveURL(versionLocation);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  const selected = page.locator(
+    '[role="region"][aria-label="Selected version"]',
+  );
+  const dialog = await openUnregister(page);
+  await expect(dialog.getByText("Registered versions: 1")).toBeVisible();
+  await dialog.getByRole("button", { name: "Unregister job" }).click();
+  await requestStarted;
+  await expect(
+    selected.locator("button", { hasText: "Add label" }),
+  ).toBeDisabled();
+
+  await page.evaluate(() => window.history.back());
+  await expect(
+    page.getByRole("dialog", { name: "Removal in progress" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(versionLocation);
+  await expect(
+    page.getByRole("dialog", { name: "Unregister job?" }),
+  ).toHaveCount(0);
+
+  release();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev&q=cat");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Jobs" }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(
+      /catalog-api was removed from namespace dev\. Every registered version and its original inputs were deleted\. Workloads were not stopped\./,
+    ),
+  ).toBeVisible();
+});
 
 test("@focused cancels unregistration from either job tab", async ({
   page,
@@ -1393,9 +1474,12 @@ test("@focused closes unregistration when following a blocker to another job ver
 
 test("@focused refreshes stale removal, keeps the empty namespace and advances counters after re-registration", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowError(/status of 409/);
+
   await registerVersion(request, loom.origin, "staging", "catalog-api");
   await registerVersion(request, loom.origin, "staging", "catalog-api");
   await registerVersion(request, loom.origin, "other", "worker");

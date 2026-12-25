@@ -717,9 +717,95 @@ it("closes the dialog and requires a fresh check when navigating to another job"
   ]);
 });
 
-it("blocks navigation during removal and returns to Jobs after the pending write succeeds", async () => {
+it.each([
+  {
+    tab: "overview",
+    path: "/ui/jobs/catalog-api?namespace=dev&q=cat",
+    heading: "catalog-api",
+  },
+  {
+    tab: "version",
+    path: "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+    heading: "catalog-api v1",
+  },
+])(
+  "blocks navigation during removal on the $tab route and returns to Jobs after the pending write succeeds",
+  async ({ tab, path, heading }) => {
+    const user = userEvent.setup();
+    const store = fixture({ jobs: [job("catalog-api", "dev", 2, 2, 2)] });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    store.setDeleteOverride(async () => {
+      started();
+      await gate;
+      return undefined;
+    });
+    vi.stubGlobal("fetch", store.send);
+    const router = renderApp(path);
+    await screen.findByRole("heading", { level: 1, name: heading });
+    const selected =
+      tab === "version"
+        ? screen.getByRole("region", { name: "Selected version" })
+        : null;
+
+    const { dialog } = await openUnregister(user);
+    await waitForEligible(dialog);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Unregister job" }),
+    );
+    await requestStarted;
+    const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+      name: "Unregister job",
+    });
+    await waitFor(() => expect(confirm.disabled).toBe(true));
+    expect(store.deletes).toHaveLength(1);
+    if (selected) {
+      expect(
+        within(selected).getByRole<HTMLButtonElement>("button", {
+          name: "Add label",
+          hidden: true,
+        }).disabled,
+      ).toBe(true);
+      expect(
+        within(selected).getByRole<HTMLButtonElement>("button", {
+          name: "Make default",
+          hidden: true,
+        }).disabled,
+      ).toBe(true);
+    }
+
+    await act(async () => {
+      void router.navigate("/ui/jobs?namespace=dev");
+    });
+    expect(
+      await screen.findByRole("dialog", { name: "Removal in progress" }),
+    ).toBeTruthy();
+    expect(locationNow()).toBe(path);
+    expect(
+      screen.queryByRole("dialog", { name: "Unregister job?" }),
+    ).toBeNull();
+
+    release();
+    await waitFor(() =>
+      expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat"),
+    );
+    expect(
+      await screen.findByText(/catalog-api was removed from namespace dev\./),
+    ).toBeTruthy();
+    expect(store.deletes).toHaveLength(1);
+  },
+);
+
+it("keeps an unknown removal on the version route with a focused warning, retry and navigation recovery", async () => {
   const user = userEvent.setup();
-  const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });
+  const store = fixture({ jobs: [job("catalog-api", "dev", 2, 2, 2)] });
+  let deleteAttempts = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -729,43 +815,91 @@ it("blocks navigation during removal and returns to Jobs after the pending write
     started = resolve;
   });
   store.setDeleteOverride(async () => {
-    started();
-    await gate;
+    deleteAttempts += 1;
+    if (deleteAttempts === 1) {
+      started();
+      await gate;
+      return Response.json(
+        { code: "internal_error", message: "Registry unavailable." },
+        { status: 500 },
+      );
+    }
     return undefined;
   });
   vi.stubGlobal("fetch", store.send);
-  const router = renderApp("/ui/jobs/catalog-api?namespace=dev&q=cat");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const router = renderApp(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
 
   const { dialog } = await openUnregister(user);
   await waitForEligible(dialog);
+  store.failJob();
   await user.click(
     within(dialog).getByRole("button", { name: "Unregister job" }),
   );
   await requestStarted;
-  const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
-    name: "Unregister job",
-  });
-  await waitFor(() => expect(confirm.disabled).toBe(true));
-  expect(store.deletes).toHaveLength(1);
-
   await act(async () => {
-    void router.navigate("/ui/jobs?namespace=dev");
+    void router.navigate("/ui/jobs/catalog-api?namespace=dev&q=cat");
   });
   expect(
     await screen.findByRole("dialog", { name: "Removal in progress" }),
   ).toBeTruthy();
-  expect(locationNow()).toBe("/ui/jobs/catalog-api?namespace=dev&q=cat");
-  expect(screen.queryByRole("dialog", { name: "Unregister job?" })).toBeNull();
+  expect(locationNow()).toBe(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
 
   release();
+  const warning = await screen.findByText(
+    /The removal may have succeeded, but the latest job details could not be refreshed\. Check the registry before trying again\./,
+  );
+  const warningAlert = warning.closest('[role="alert"]')!;
+  const recoveredDialog = await screen.findByRole("dialog", {
+    name: "Unregister job?",
+  });
+  expect(
+    await within(recoveredDialog).findByText(
+      "Could not check whether catalog-api can be unregistered. Job metadata unavailable.",
+    ),
+  ).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(warningAlert));
+  expect(locationNow()).toBe(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  expect(
+    screen.queryByRole("dialog", { name: "Removal in progress" }),
+  ).toBeNull();
+  expect(deleteAttempts).toBe(1);
+
+  await user.click(
+    within(recoveredDialog).getByRole("button", { name: "Retry" }),
+  );
+  const recoveredWarning = await screen.findByText(
+    /The removal may not have completed\. The latest job details are shown\. Check them and confirm again only if you still want to unregister the job\./,
+  );
+  const recoveredAlert = recoveredWarning.closest('[role="alert"]')!;
+  await waitFor(() => expect(document.activeElement).toBe(recoveredAlert));
+  const confirm = within(recoveredDialog).getByRole<HTMLButtonElement>(
+    "button",
+    {
+      name: "Unregister job",
+    },
+  );
+  await waitFor(() => expect(confirm.disabled).toBe(false));
+  expect(deleteAttempts).toBe(1);
+  expect(locationNow()).toBe(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+
+  await user.click(confirm);
   await waitFor(() =>
     expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat"),
   );
   expect(
     await screen.findByText(/catalog-api was removed from namespace dev\./),
   ).toBeTruthy();
-  expect(store.deletes).toHaveLength(1);
+  expect(deleteAttempts).toBe(2);
+  expect(store.deletes).toHaveLength(2);
 });
 
 it("offers Return to Jobs when the job disappears before the check completes", async () => {
