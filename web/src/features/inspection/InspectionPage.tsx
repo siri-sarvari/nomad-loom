@@ -763,9 +763,7 @@ function VersionsDetails({
   versions,
   version,
   dependents,
-  staleNotice,
   refreshFailure,
-  retryingRefresh,
   onRetryRefresh,
 }: {
   target: InspectionTarget;
@@ -775,9 +773,7 @@ function VersionsDetails({
   versions: Read<VersionSummary[]>;
   version: Read<VersionDetail>;
   dependents: Read<Dependent[]>;
-  staleNotice: string | null;
   refreshFailure: string | null;
-  retryingRefresh: boolean;
   onRetryRefresh: () => void;
 }) {
   const loadHistory = useCallback(
@@ -853,24 +849,6 @@ function VersionsDetails({
       role="region"
       aria-label="Selected version"
     >
-      {staleNotice && (
-        <Alert
-          severity="warning"
-          sx={{ mb: 1.5 }}
-          action={
-            <Button
-              color="inherit"
-              onClick={onRetryRefresh}
-              disabled={retryingRefresh}
-              loading={retryingRefresh}
-            >
-              Retry refresh
-            </Button>
-          }
-        >
-          {staleNotice}
-        </Alert>
-      )}
       <VersionActions
         key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}`}
         target={target}
@@ -1017,6 +995,25 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
           </Typography>
         )}
         <Box aria-busy={busy || undefined}>
+          {snapshot.stale && (
+            <Alert
+              severity="warning"
+              sx={{ mb: 2 }}
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={retryRefresh}
+                  disabled={refreshing}
+                  loading={refreshing}
+                >
+                  Retry refresh
+                </Button>
+              }
+            >
+              {snapshot.stale}
+            </Alert>
+          )}
           {job.status === "failed" ? (
             <JobFailureAlert
               read={job}
@@ -1037,9 +1034,7 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
               versions={effective.reads.versions}
               version={effective.reads.version}
               dependents={effective.reads.dependents}
-              staleNotice={snapshot.stale}
               refreshFailure={snapshot.refreshFailure}
-              retryingRefresh={refreshing}
               onRetryRefresh={retryRefresh}
             />
           ) : (

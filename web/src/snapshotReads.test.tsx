@@ -190,7 +190,7 @@ it("retains a same-resource Jobs snapshot through transient failures and clears 
   const { result, rerender } = renderHook(({ data }) => useJobsSnapshot(data), {
     initialProps: { data: jobsData("dev", list) },
   });
-  expect(result.current.data.reads.jobs).toBe(list);
+  expect(result.current.data.reads.jobs).toEqual(list);
   expect(result.current.stale).toBeNull();
 
   const current = jobsData(
@@ -199,8 +199,10 @@ it("retains a same-resource Jobs snapshot through transient failures and clears 
     failed(resourceKey("namespaces"), "Discovery unavailable."),
   );
   rerender({ data: current });
-  expect(result.current.data.reads.jobs).toBe(list);
-  expect(result.current.data.reads.namespaces).toBe(current.reads.namespaces);
+  expect(result.current.data.reads.jobs).toEqual(list);
+  expect(result.current.data.reads.namespaces).toEqual(
+    current.reads.namespaces,
+  );
   expect(result.current.stale).toBe(
     "Could not refresh jobs. The previous list is still shown. Jobs unavailable.",
   );
@@ -209,7 +211,7 @@ it("retains a same-resource Jobs snapshot through transient failures and clears 
     jobSummary("catalog-worker", "dev"),
   ]);
   rerender({ data: jobsData("dev", updated) });
-  expect(result.current.data.reads.jobs).toBe(updated);
+  expect(result.current.data.reads.jobs).toEqual(updated);
   expect(result.current.stale).toBeNull();
 
   rerender({
@@ -218,7 +220,7 @@ it("retains a same-resource Jobs snapshot through transient failures and clears 
       failed(resourceKey("jobs", "dev"), "Again unavailable."),
     ),
   });
-  expect(result.current.data.reads.jobs).toBe(updated);
+  expect(result.current.data.reads.jobs).toEqual(updated);
   expect(result.current.stale).toContain("Again unavailable.");
 
   const other = jobsData(
@@ -226,7 +228,7 @@ it("retains a same-resource Jobs snapshot through transient failures and clears 
     failed(resourceKey("jobs", "other"), "Other unavailable."),
   );
   rerender({ data: other });
-  expect(result.current.data).toBe(other);
+  expect(result.current.data).toEqual(other);
   expect(result.current.stale).toBeNull();
 
   const back = jobsData(
@@ -234,7 +236,7 @@ it("retains a same-resource Jobs snapshot through transient failures and clears 
     failed(resourceKey("jobs", "dev"), "Still unavailable."),
   );
   rerender({ data: back });
-  expect(result.current.data).toBe(back);
+  expect(result.current.data).toEqual(back);
   expect(result.current.stale).toBeNull();
 });
 
@@ -244,7 +246,7 @@ it("retains the same-resource Overview snapshot on transient job and version fai
     ({ data }) => useOverviewSnapshot(data),
     { initialProps: { data: initial } },
   );
-  expect(result.current.data).toBe(initial);
+  expect(result.current.data).toEqual(initial);
   expect(result.current.stale).toBeNull();
 
   const jobFailure = overviewData({
@@ -256,9 +258,11 @@ it("retains the same-resource Overview snapshot on transient job and version fai
     dependents: null,
   });
   rerender({ data: jobFailure });
-  expect(result.current.data.reads.job).toBe(initial.reads.job);
-  expect(result.current.data.reads.version).toBe(initial.reads.version);
-  expect(result.current.data.reads.dependents).toBe(initial.reads.dependents);
+  expect(result.current.data.reads.job).toEqual(initial.reads.job);
+  expect(result.current.data.reads.version).toEqual(initial.reads.version);
+  expect(result.current.data.reads.dependents).toEqual(
+    initial.reads.dependents,
+  );
   expect(result.current.stale).toBe(
     "Could not refresh job details. The previous details are still shown. Could not refresh job metadata. Job refresh unavailable.",
   );
@@ -268,6 +272,10 @@ it("retains the same-resource Overview snapshot on transient job and version fai
     [dependent("worker", 1, 2)],
   );
   const versionFailure = overviewData({
+    job: ready(resourceKey("job", "dev", "catalog-api"), {
+      ...jobDetail(),
+      modify_index: 3,
+    }),
     version: failed(
       resourceKey("version", "dev", "catalog-api", 2),
       "Version refresh unavailable.",
@@ -275,9 +283,9 @@ it("retains the same-resource Overview snapshot on transient job and version fai
     dependents: currentDependents,
   });
   rerender({ data: versionFailure });
-  expect(result.current.data.reads.job).toBe(versionFailure.reads.job);
-  expect(result.current.data.reads.version).toBe(initial.reads.version);
-  expect(result.current.data.reads.dependents).toBe(currentDependents);
+  expect(result.current.data.reads.job).toEqual(initial.reads.job);
+  expect(result.current.data.reads.version).toEqual(initial.reads.version);
+  expect(result.current.data.reads.dependents).toEqual(currentDependents);
   expect(result.current.stale).toBe(
     "Could not refresh job details. The previous details are still shown. Could not refresh default version v2. Version refresh unavailable.",
   );
@@ -294,7 +302,7 @@ it("retains the same-resource Overview snapshot on transient job and version fai
     dependents: freshDependents,
   });
   rerender({ data: fresh });
-  expect(result.current.data).toBe(fresh);
+  expect(result.current.data).toEqual(fresh);
   expect(result.current.stale).toBeNull();
 });
 
@@ -312,7 +320,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
     ),
   });
   rerender({ data: dependentsFailure });
-  expect(result.current.data).toBe(dependentsFailure);
+  expect(result.current.data).toEqual(dependentsFailure);
   expect(result.current.stale).toBeNull();
 
   const changedDefault = overviewData({
@@ -328,7 +336,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
     dependents: ready(resourceKey("dependents", "dev", "catalog-api"), []),
   });
   rerender({ data: changedDefault });
-  expect(result.current.data).toBe(changedDefault);
+  expect(result.current.data).toEqual(changedDefault);
   expect(result.current.stale).toBeNull();
 
   const fresh = overviewData();
@@ -343,7 +351,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
     dependents: null,
   });
   rerender({ data: missingJob });
-  expect(result.current.data).toBe(missingJob);
+  expect(result.current.data).toEqual(missingJob);
   expect(result.current.stale).toBeNull();
   const jobFailure = overviewData({
     job: failed(resourceKey("job", "dev", "catalog-api"), "Job unavailable."),
@@ -351,7 +359,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
     dependents: null,
   });
   rerender({ data: jobFailure });
-  expect(result.current.data).toBe(jobFailure);
+  expect(result.current.data).toEqual(jobFailure);
   expect(result.current.stale).toBeNull();
 
   rerender({ data: fresh });
@@ -363,7 +371,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
     ),
   });
   rerender({ data: missingVersion });
-  expect(result.current.data).toBe(missingVersion);
+  expect(result.current.data).toEqual(missingVersion);
   expect(result.current.stale).toBeNull();
   const versionFailure = overviewData({
     version: failed(
@@ -372,7 +380,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
     ),
   });
   rerender({ data: versionFailure });
-  expect(result.current.data).toBe(versionFailure);
+  expect(result.current.data).toEqual(versionFailure);
   expect(result.current.stale).toBeNull();
 });
 
@@ -382,7 +390,7 @@ it("retains the same-resource Versions snapshot across transient job and version
     ({ data }) => useVersionSnapshot(data),
     { initialProps: { data: initial } },
   );
-  expect(result.current.data).toBe(initial);
+  expect(result.current.data).toEqual(initial);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
 
@@ -396,10 +404,12 @@ it("retains the same-resource Versions snapshot across transient job and version
     dependents: null,
   });
   rerender({ data: jobFailure });
-  expect(result.current.data.reads.job).toBe(initial.reads.job);
-  expect(result.current.data.reads.versions).toBe(initial.reads.versions);
-  expect(result.current.data.reads.version).toBe(initial.reads.version);
-  expect(result.current.data.reads.dependents).toBe(initial.reads.dependents);
+  expect(result.current.data.reads.job).toEqual(initial.reads.job);
+  expect(result.current.data.reads.versions).toEqual(initial.reads.versions);
+  expect(result.current.data.reads.version).toEqual(initial.reads.version);
+  expect(result.current.data.reads.dependents).toEqual(
+    initial.reads.dependents,
+  );
   expect(result.current.stale).toBe(
     "Could not refresh the latest job details. The previous details are still shown. Could not refresh job metadata. Job metadata unavailable.",
   );
@@ -416,6 +426,10 @@ it("retains the same-resource Versions snapshot across transient job and version
     [],
   );
   const versionFailure = versionData({
+    job: ready(resourceKey("job", "dev", "catalog-api"), {
+      ...jobDetail(),
+      modify_index: 3,
+    }),
     versions: freshHistory,
     version: failed(
       resourceKey("version", "dev", "catalog-api", 2),
@@ -424,10 +438,10 @@ it("retains the same-resource Versions snapshot across transient job and version
     dependents: freshDependents,
   });
   rerender({ data: versionFailure });
-  expect(result.current.data.reads.job).toBe(versionFailure.reads.job);
-  expect(result.current.data.reads.versions).toBe(freshHistory);
-  expect(result.current.data.reads.version).toBe(initial.reads.version);
-  expect(result.current.data.reads.dependents).toBe(freshDependents);
+  expect(result.current.data.reads.job).toEqual(initial.reads.job);
+  expect(result.current.data.reads.versions).toEqual(freshHistory);
+  expect(result.current.data.reads.version).toEqual(initial.reads.version);
+  expect(result.current.data.reads.dependents).toEqual(freshDependents);
   expect(result.current.stale).toBe(
     "Could not refresh the latest job details. The previous details are still shown. Could not refresh version v2. Version unavailable.",
   );
@@ -442,7 +456,7 @@ it("retains the same-resource Versions snapshot across transient job and version
     }),
   });
   rerender({ data: fresh });
-  expect(result.current.data).toBe(fresh);
+  expect(result.current.data).toEqual(fresh);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
 });
@@ -461,7 +475,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     ),
   });
   rerender({ data: historyFailure });
-  expect(result.current.data).toBe(historyFailure);
+  expect(result.current.data).toEqual(historyFailure);
   expect(result.current.stale).toBeNull();
 
   rerender({ data: versionData() });
@@ -477,7 +491,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     ),
   });
   rerender({ data: changedDefault });
-  expect(result.current.data).toBe(changedDefault);
+  expect(result.current.data).toEqual(changedDefault);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
 
@@ -490,7 +504,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     ),
   });
   rerender({ data: otherVersion });
-  expect(result.current.data).toBe(otherVersion);
+  expect(result.current.data).toEqual(otherVersion);
   expect(result.current.stale).toBeNull();
   const originalFailure = versionData({
     version: failed(
@@ -499,7 +513,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     ),
   });
   rerender({ data: originalFailure });
-  expect(result.current.data).toBe(originalFailure);
+  expect(result.current.data).toEqual(originalFailure);
   expect(result.current.stale).toBeNull();
 
   rerender({ data: versionData() });
@@ -514,7 +528,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     dependents: null,
   });
   rerender({ data: missingJob });
-  expect(result.current.data).toBe(missingJob);
+  expect(result.current.data).toEqual(missingJob);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
 
@@ -527,7 +541,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     ),
   });
   rerender({ data: missingVersion });
-  expect(result.current.data).toBe(missingVersion);
+  expect(result.current.data).toEqual(missingVersion);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
   const afterMissing = versionData({
@@ -537,6 +551,77 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
     ),
   });
   rerender({ data: afterMissing });
-  expect(result.current.data).toBe(afterMissing);
+  expect(result.current.data).toEqual(afterMissing);
   expect(result.current.stale).toBeNull();
+});
+
+it("treats confirmed job_not_found from secondary reads as the route missing-job state", () => {
+  const overview = renderHook(({ data }) => useOverviewSnapshot(data), {
+    initialProps: { data: overviewData() },
+  });
+  const missingDependents = overviewData({
+    dependents: failed(
+      resourceKey("dependents", "dev", "catalog-api"),
+      "Job not found.",
+      "job_not_found",
+    ),
+  });
+  overview.rerender({ data: missingDependents });
+  expect(overview.result.current.data.reads.job).toEqual(
+    missingDependents.reads.dependents,
+  );
+  expect(overview.result.current.stale).toBeNull();
+  const afterMissingOverview = overviewData({
+    version: failed(
+      resourceKey("version", "dev", "catalog-api", 2),
+      "Version unavailable.",
+    ),
+  });
+  overview.rerender({ data: afterMissingOverview });
+  expect(overview.result.current.data).toEqual(afterMissingOverview);
+  expect(overview.result.current.stale).toBeNull();
+
+  const version = renderHook(({ data }) => useVersionSnapshot(data), {
+    initialProps: { data: versionData() },
+  });
+  const missingHistory = versionData({
+    versions: failed(
+      resourceKey("versions", "dev", "catalog-api"),
+      "Job not found.",
+      "job_not_found",
+    ),
+    version: failed(
+      resourceKey("version", "dev", "catalog-api", 2),
+      "Version unavailable.",
+    ),
+  });
+  version.rerender({ data: missingHistory });
+  expect(version.result.current.data.reads.job).toEqual(
+    missingHistory.reads.versions,
+  );
+  expect(version.result.current.stale).toBeNull();
+  expect(version.result.current.refreshFailure).toBeNull();
+
+  version.rerender({ data: versionData() });
+  const missingDependentsVersion = versionData({
+    dependents: failed(
+      resourceKey("dependents", "dev", "catalog-api"),
+      "Job not found.",
+      "job_not_found",
+    ),
+  });
+  version.rerender({ data: missingDependentsVersion });
+  expect(version.result.current.data.reads.job).toEqual(
+    missingDependentsVersion.reads.dependents,
+  );
+  expect(version.result.current.stale).toBeNull();
+  const afterMissingVersion = versionData({
+    version: failed(
+      resourceKey("version", "dev", "catalog-api", 2),
+      "Version unavailable.",
+    ),
+  });
+  version.rerender({ data: afterMissingVersion });
+  expect(version.result.current.data).toEqual(afterMissingVersion);
+  expect(version.result.current.stale).toBeNull();
 });

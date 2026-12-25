@@ -87,6 +87,8 @@ it("reads escaped route identities through the URL module, not router params", a
         return Response.json([summary(2, true), summary(1, false)]);
       if (url.pathname === `/v1/jobs/${encodedId}/versions/2`)
         return Response.json(version(rawId));
+      if (url.pathname === `/v1/jobs/${encodedId}/dependents`)
+        return Response.json([]);
       return Response.json(
         { code: "job_not_found", message: "Job not found." },
         { status: 404 },

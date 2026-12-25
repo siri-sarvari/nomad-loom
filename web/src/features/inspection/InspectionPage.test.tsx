@@ -4147,15 +4147,11 @@ it.each(["job", "version"] as const)(
     expect(await screen.findByText(staleMessage)).toBeTruthy();
     let selected = screen.getByRole("region", { name: "Selected version" });
     expect(within(selected).getByText("stable")).toBeTruthy();
-    expect(
-      within(selected).getByRole("button", { name: "Retry refresh" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry refresh" })).toBeTruthy();
     const history = screen.getByRole("region", { name: "Version history" });
     expect(within(history).getAllByRole("link").length).toBeGreaterThan(0);
 
-    await user.click(
-      within(selected).getByRole("button", { name: "Retry refresh" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Retry refresh" }));
     await waitFor(() =>
       expect(
         screen.queryByText(/The previous details are still shown/),
@@ -4492,4 +4488,170 @@ it("keeps a failed history refresh independent from current version details", as
       { name: /v2/ },
     ).textContent,
   ).toContain("refreshed");
+});
+
+it("preserves the displayed label index across a stale version refresh and requires fresh review before saving", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 2,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: "stable" },
+    ],
+  });
+  const baseSend = store.send;
+  let failVersion = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "GET" &&
+        failVersion &&
+        url.pathname === "/v1/jobs/catalog-api/versions/2"
+      ) {
+        failVersion = false;
+        return Response.json(
+          { code: "internal_error", message: "Version refresh unavailable." },
+          { status: 500 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  expect(
+    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+      "stable",
+    ),
+  ).toBeTruthy();
+
+  store.updateLabelExternally(2, "external");
+  failVersion = true;
+  await act(async () => {
+    await router.revalidate();
+  });
+  expect(
+    await screen.findByText(
+      "Could not refresh the latest job details. The previous details are still shown. Could not refresh version v2. Version refresh unavailable.",
+    ),
+  ).toBeTruthy();
+  let selected = screen.getByRole("region", { name: "Selected version" });
+  expect(within(selected).getByText("stable")).toBeTruthy();
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  let input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  expect(input.value).toBe("stable");
+  await user.clear(input);
+  await user.type(input, "draft");
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+
+  expect(
+    await screen.findByText("The job changed before your label was saved."),
+  ).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      screen.getByText(/The current label for catalog-api v2 is “external”/),
+    ).toBeTruthy(),
+  );
+  expect(store.writes).toEqual([
+    {
+      method: "PUT",
+      path: "/v1/jobs/catalog-api/versions/2/label?namespace=dev",
+      body: { label: "draft", modify_index: 2 },
+    },
+  ]);
+  expect(store.currentJob().modify_index).toBe(3);
+  input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  expect(input.value).toBe("draft");
+  expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
+
+  selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(store.writes).toHaveLength(2));
+  expect(store.writes[1]).toMatchObject({
+    method: "PUT",
+    path: "/v1/jobs/catalog-api/versions/2/label?namespace=dev",
+    body: { label: "draft", modify_index: 3 },
+  });
+  await waitFor(() => expect(store.currentJob().modify_index).toBe(4));
+});
+
+it("shows the missing-job state when the history refresh confirms the job is gone", async () => {
+  const base = fixture({
+    jobs: { [key("dev", "catalog-api")]: job("catalog-api", "dev", 2, 2) },
+    histories: {
+      [key("dev", "catalog-api")]: [
+        summary(2, { is_default: true }),
+        summary(1),
+      ],
+    },
+    versions: {
+      [key("dev", "catalog-api", 2)]: version("catalog-api", "dev", 2, {
+        label: "stable",
+        is_default: true,
+      }),
+    },
+  });
+  let race = false;
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (method === "GET" && race) {
+        if (url.pathname === "/v1/jobs/catalog-api/versions")
+          return Response.json(
+            { code: "job_not_found", message: "Job not found." },
+            { status: 404 },
+          );
+        if (url.pathname === "/v1/jobs/catalog-api/versions/2")
+          return Response.json(
+            {
+              code: "internal_error",
+              message: "Version temporarily unavailable.",
+            },
+            { status: 500 },
+          );
+      }
+      return base(input, options);
+    },
+  );
+  vi.stubGlobal("fetch", send);
+  const router = renderApp(
+    "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
+  );
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  expect(
+    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+      "stable",
+    ),
+  ).toBeTruthy();
+
+  race = true;
+  await act(async () => {
+    await router.revalidate();
+  });
+  expect(
+    await screen.findByText("Job not found in namespace “dev”."),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Return to Jobs" }).getAttribute("href"),
+  ).toBe("/ui/jobs?namespace=dev&q=cat");
+  expect(screen.queryByRole("region", { name: "Selected version" })).toBeNull();
+  expect(screen.queryByText("stable")).toBeNull();
+  expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry refresh" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry version" })).toBeNull();
+  const nav = screen.getByRole("navigation", { name: "Job sections" });
+  expect(
+    within(nav)
+      .getByRole("button", { name: "Versions" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
 });

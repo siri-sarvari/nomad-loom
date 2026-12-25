@@ -10,6 +10,7 @@ type LoadedJobs = Extract<JobsLoaderData, { resource: string }>;
 type LoadedOverview = Extract<OverviewLoaderData, { resource: string }>;
 type LoadedVersion = Extract<VersionLoaderData, { resource: string }>;
 type JobsRead = LoadedJobs["reads"]["jobs"];
+type ReadFailure = Extract<Read<unknown>, { status: "failed" }>;
 
 type SnapshotState<S> = { resource: string; data: S } | null;
 
@@ -73,6 +74,20 @@ function isAuthoritativeMissing(read: Read<unknown>) {
   return code === "job_not_found" || code === "version_not_found";
 }
 
+function missingJobRead(
+  reads: readonly (Read<unknown> | null | undefined)[],
+): ReadFailure | null {
+  for (const read of reads) {
+    if (
+      read &&
+      read.status === "failed" &&
+      failureCode(read) === "job_not_found"
+    )
+      return read;
+  }
+  return null;
+}
+
 const jobsSnapshotPolicy: SnapshotPolicy<LoadedJobs, JobsRead> = {
   capture: (data) =>
     data.reads.jobs.status === "ready" ? data.reads.jobs : null,
@@ -102,6 +117,7 @@ export function useJobsSnapshot(data: LoadedJobs) {
 const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
   capture: (data) => {
     const { job, version, dependents } = data.reads;
+    if (missingJobRead([job, version, dependents]) !== null) return null;
     return job.status === "ready" &&
       version?.status === "ready" &&
       dependents !== null
@@ -109,21 +125,29 @@ const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
       : null;
   },
   invalidate: (data, snapshot) => {
-    const { job, version } = data.reads;
-    if (job.status === "failed") return isAuthoritativeMissing(job);
-    if (job.status === "ready") {
-      if (version?.status === "failed" && isAuthoritativeMissing(version))
-        return true;
-      const retainedJob = snapshot.reads.job;
-      if (retainedJob.status !== "ready") return true;
-      return retainedJob.value.default_version !== job.value.default_version;
-    }
-    return false;
+    const { job, version, dependents } = data.reads;
+    if (missingJobRead([job, version, dependents]) !== null) return true;
+    if (
+      version?.status === "failed" &&
+      failureCode(version) === "version_not_found"
+    )
+      return true;
+    if (job.status !== "ready") return false;
+    const retainedJob = snapshot.reads.job;
+    if (retainedJob.status !== "ready") return true;
+    return retainedJob.value.default_version !== job.value.default_version;
   },
   resolve: (data, snapshot) => {
-    if (snapshot === null) return { data, stale: null, reason: null };
     const { job, version, dependents } = data.reads;
-    if (job.status === "failed" && !isAuthoritativeMissing(job)) {
+    const missingJob = missingJobRead([job, version, dependents]);
+    if (missingJob !== null)
+      return {
+        data: { ...data, reads: { ...data.reads, job: missingJob } },
+        stale: null,
+        reason: null,
+      };
+    if (snapshot === null) return { data, stale: null, reason: null };
+    if (job.status === "failed") {
       const reason = `Could not refresh job metadata. ${job.message}`;
       return {
         data: { ...data, reads: snapshot.reads },
@@ -131,13 +155,14 @@ const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
         reason,
       };
     }
-    if (
-      job.status === "ready" &&
-      version?.status === "failed" &&
-      !isAuthoritativeMissing(version)
-    ) {
+    if (job.status === "ready" && version?.status === "failed") {
+      const retainedJob = snapshot.reads.job;
       const retainedVersion = snapshot.reads.version;
-      if (!retainedVersion || retainedVersion.status !== "ready")
+      if (
+        retainedJob.status !== "ready" ||
+        !retainedVersion ||
+        retainedVersion.status !== "ready"
+      )
         return { data, stale: null, reason: null };
       const reason = `Could not refresh default version v${job.value.default_version}. ${version.message}`;
       return {
@@ -145,6 +170,7 @@ const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
           ...data,
           reads: {
             ...data.reads,
+            job: retainedJob,
             version: retainedVersion,
             dependents: dependents ?? snapshot.reads.dependents,
           },
@@ -165,6 +191,8 @@ export function useOverviewSnapshot(data: LoadedOverview) {
 const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
   capture: (data) => {
     const { job, versions, version, dependents } = data.reads;
+    if (missingJobRead([job, versions, version, dependents]) !== null)
+      return null;
     return job.status === "ready" &&
       versions !== null &&
       version?.status === "ready" &&
@@ -173,21 +201,30 @@ const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
       : null;
   },
   invalidate: (data, snapshot) => {
-    const { job, version } = data.reads;
-    if (job.status === "failed") return isAuthoritativeMissing(job);
-    if (job.status === "ready") {
-      if (version?.status === "failed" && isAuthoritativeMissing(version))
-        return true;
-      const retainedJob = snapshot.reads.job;
-      if (retainedJob.status !== "ready") return true;
-      return retainedJob.value.default_version !== job.value.default_version;
-    }
-    return false;
+    const { job, versions, version, dependents } = data.reads;
+    if (missingJobRead([job, versions, version, dependents]) !== null)
+      return true;
+    if (
+      version?.status === "failed" &&
+      failureCode(version) === "version_not_found"
+    )
+      return true;
+    if (job.status !== "ready") return false;
+    const retainedJob = snapshot.reads.job;
+    if (retainedJob.status !== "ready") return true;
+    return retainedJob.value.default_version !== job.value.default_version;
   },
   resolve: (data, snapshot) => {
+    const { job, versions, version, dependents } = data.reads;
+    const missingJob = missingJobRead([job, versions, version, dependents]);
+    if (missingJob !== null)
+      return {
+        data: { ...data, reads: { ...data.reads, job: missingJob } },
+        stale: null,
+        reason: null,
+      };
     if (snapshot === null) return { data, stale: null, reason: null };
-    const { job, version } = data.reads;
-    if (job.status === "failed" && !isAuthoritativeMissing(job)) {
+    if (job.status === "failed") {
       const reason = `Could not refresh job metadata. ${job.message}`;
       return {
         data: { ...data, reads: snapshot.reads },
@@ -195,13 +232,14 @@ const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
         reason,
       };
     }
-    if (
-      job.status === "ready" &&
-      version?.status === "failed" &&
-      !isAuthoritativeMissing(version)
-    ) {
+    if (job.status === "ready" && version?.status === "failed") {
+      const retainedJob = snapshot.reads.job;
       const retainedVersion = snapshot.reads.version;
-      if (!retainedVersion || retainedVersion.status !== "ready")
+      if (
+        retainedJob.status !== "ready" ||
+        !retainedVersion ||
+        retainedVersion.status !== "ready"
+      )
         return { data, stale: null, reason: null };
       const reason = `Could not refresh version v${data.selection.version}. ${version.message}`;
       return {
@@ -209,9 +247,10 @@ const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
           ...data,
           reads: {
             ...data.reads,
-            versions: data.reads.versions ?? snapshot.reads.versions,
+            job: retainedJob,
+            versions: versions ?? snapshot.reads.versions,
             version: retainedVersion,
-            dependents: data.reads.dependents ?? snapshot.reads.dependents,
+            dependents: dependents ?? snapshot.reads.dependents,
           },
         },
         stale: `Could not refresh the latest job details. The previous details are still shown. ${reason}`,
