@@ -24,7 +24,15 @@ Go development and scoped Go verification work without Node.js.
 Both repository-wide [verification profiles](docs/development/verification.md#run-loomdev)
 require Git and the [frontend prerequisites](#develop-the-browser-application);
 full verification and browser checks also need installed Playwright browsers.
+No running server or cluster is needed. Use the Go version in
+[go.mod](go.mod) or later with a writable Go build cache, temporary files and
+loopback listeners. Use a Unix environment such as Linux, macOS or WSL for
+process group cancellation. Full Go verification and doctor also need cgo and
+a working C compiler on a race-supported platform.
+
 After installing those tools, run these commands from the repository root.
+Repeat `go mod download` when Go dependencies change and `npm ci` when the web
+lockfile changes.
 
 ```sh
 go mod download
@@ -34,21 +42,27 @@ go run ./tools/loomdev doctor
 go run ./tools/loomdev verify quick
 ```
 
-Doctor and full verification also require cgo and a working C compiler
-on a race-supported platform. Doctor reports browser packages, browser
-binaries and host prerequisites separately. Install browser binaries only
-with the explicit command above; loomdev and doctor never install them.
-On Linux, install host libraries with
+Install browser binaries only with the explicit command above; loomdev and
+doctor never install them. On Linux, install host libraries with
 `(cd web && npx playwright install-deps chromium firefox webkit)`.
 `verify web`, `verify quick` and Go checks work without browsers.
+
+Doctor checks Go dependency resolution and compiled race support, locked
+frontend dependencies, integration prerequisites, browser packages and
+binaries, Git resolution and tracked Markdown discovery. It reports readiness
+by scope even after failures and installs nothing. Missing web tools leave Go
+checks and `verify docs` available; missing browser prerequisites leave
+`verify web` and `verify quick` available. If Go cannot launch loomdev, check
+`go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions for blocked
+cache writes.
 
 ## Develop the browser application
 
 Default Go builds and tests run independently of Node and frontend assets.
-The [browser application](docs/architecture/frontend.md) currently
-provides navigation, appearance controls and job browsing with namespace
-selection and local search, plus inspection of registered job versions.
-Other registry screens are planned.
+The [web interface specification](docs/product/web-interface.md) describes
+the browser screens, and the
+[frontend architecture](docs/architecture/frontend.md) describes component
+boundaries, state ownership and data flow.
 
 Use Node.js 24 and npm 11 for frontend development and verification.
 Run `go mod download` for the Go-backed integration test. The
@@ -123,7 +137,7 @@ OpenAPI TypeScript declarations, type-checks, bundles the production Vite
 application and compiles Loom with the `embedded` tag. It reports the
 resulting executable at `./nomad-loom` and writes the production bundle and
 its reusable manifest to `web/dist`. See
-[build manifests](docs/development/verification.md#build-the-embedded-executable)
+[build artifacts and manifests](docs/development/loomdev.md#build-artifacts)
 for manifest contents, dirty-state rules and failure behavior.
 
 The direct equivalent, which skips the orchestrator and bundle manifest, is:
