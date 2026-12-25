@@ -86,9 +86,18 @@ leave unrelated sections usable.
 Associate each result with its request and resource, including namespace
 and version where applicable. Discard superseded responses even if a user
 returns to the same URL. Keep a previous snapshot during refresh only
-for the same resource. When the default changes, replace the summary
-and its links together. Never combine one version's heading with another
-version's relationships.
+for the same resource. One shared read/snapshot helper owns this policy
+for route views: retain a snapshot only while a refresh is pending or
+fails transiently for that same resource, mark it visibly and accessibly
+as stale, and offer a scoped retry. Clear retained data when the resource
+changes and never combine it with another resource, a different default
+version or another route selection. Treat confirmed `job_not_found` and
+`version_not_found` responses as authoritative missing states with their
+return links, not as transient failures covered by a stale snapshot.
+Keep failures of independent secondary reads local to their sections
+instead of replacing or masking unrelated snapshots. When the default
+changes, replace the summary and its links together. Never combine one
+version's heading with another version's relationships.
 
 ## Drafts and writes
 

@@ -1,3 +1,5 @@
+import { RegistryError } from "./api";
+
 export type Read<T> =
   | { resource: string; status: "ready"; value: T }
   | {
@@ -6,6 +8,11 @@ export type Read<T> =
       message: string;
       error: unknown;
     };
+
+export function failureCode(read: Read<unknown>) {
+  if (read.status !== "failed") return undefined;
+  return read.error instanceof RegistryError ? read.error.code : undefined;
+}
 
 export class ReadSuperseded extends Error {
   constructor() {

@@ -3,7 +3,6 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -42,7 +41,7 @@ import type {
   VersionSummary,
 } from "../../loaders";
 import { usePendingNavigationStatus } from "../../pendingNavigation";
-import type { Read } from "../../reads";
+import { failureCode, type Read } from "../../reads";
 import {
   readDependentsResource,
   readVersionResource,
@@ -57,12 +56,12 @@ import {
   readRegistrationNotice,
 } from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
+import { useOverviewSnapshot, useVersionSnapshot } from "../../snapshotReads";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 import { SourceViewer } from "./SourceViewer";
 import { UnregisterJob } from "./UnregisterJob";
 import { VersionActions } from "./VersionActions";
 import {
-  failureCode,
   RegisteredAt,
   VersionDetails,
   type InspectionTarget,
@@ -78,7 +77,6 @@ import {
 type LoadedOverview = Extract<OverviewLoaderData, { resource: string }>;
 type LoadedVersion = Extract<VersionLoaderData, { resource: string }>;
 type ReadFailure = Extract<Read<unknown>, { status: "failed" }>;
-type RememberedVersion = { resource: string; data: LoadedVersion };
 
 function InspectionWriteGuard({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -176,19 +174,6 @@ function InspectionWriteGuard({ children }: { children: ReactNode }) {
       </Dialog>
     </InspectionWriteNavigationContext.Provider>
   );
-}
-
-function rememberVersionSnapshot(
-  current: RememberedVersion | null,
-  next: RememberedVersion,
-) {
-  if (
-    current &&
-    current.resource === next.resource &&
-    current.data === next.data
-  )
-    return current;
-  return next;
 }
 
 const tabSx = (selected: boolean) => ({
@@ -537,11 +522,13 @@ function OverviewDetails({
 function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
   const revalidator = useRevalidator();
   const [region, beginRetry] = useRetryFocus(revalidator.state === "loading");
+  const snapshot = useOverviewSnapshot(data);
+  const effective = snapshot.data;
   const target = {
-    namespace: data.selection.namespace,
-    id: data.selection.id,
+    namespace: effective.selection.namespace,
+    id: effective.selection.id,
   };
-  const job = data.reads.job;
+  const job = effective.reads.job;
   const refreshing = revalidator.state === "loading";
   const navigationStatus = usePendingNavigationStatus();
   const status = refreshing ? "Refreshing job…" : navigationStatus;
@@ -556,6 +543,28 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
           </Typography>
         )}
         <Box aria-busy={busy || undefined}>
+          {snapshot.stale && (
+            <Alert
+              severity="warning"
+              sx={{ mb: 2 }}
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => {
+                    beginRetry();
+                    void revalidator.revalidate();
+                  }}
+                  disabled={refreshing}
+                  loading={refreshing}
+                >
+                  Retry refresh
+                </Button>
+              }
+            >
+              {snapshot.stale}
+            </Alert>
+          )}
           {job.status === "failed" ? (
             <JobFailureAlert
               read={job}
@@ -567,13 +576,13 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
                 void revalidator.revalidate();
               }}
             />
-          ) : data.reads.version && data.reads.dependents ? (
+          ) : effective.reads.version && effective.reads.dependents ? (
             <OverviewDetails
               target={target}
               q={q}
               job={job.value}
-              version={data.reads.version}
-              dependents={data.reads.dependents}
+              version={effective.reads.version}
+              dependents={effective.reads.dependents}
             />
           ) : (
             <Alert severity="error">Could not load default version.</Alert>
@@ -754,6 +763,7 @@ function VersionsDetails({
   versions,
   version,
   dependents,
+  staleNotice,
   refreshFailure,
   retryingRefresh,
   onRetryRefresh,
@@ -765,6 +775,7 @@ function VersionsDetails({
   versions: Read<VersionSummary[]>;
   version: Read<VersionDetail>;
   dependents: Read<Dependent[]>;
+  staleNotice: string | null;
   refreshFailure: string | null;
   retryingRefresh: boolean;
   onRetryRefresh: () => void;
@@ -842,9 +853,9 @@ function VersionsDetails({
       role="region"
       aria-label="Selected version"
     >
-      {refreshFailure && (
+      {staleNotice && (
         <Alert
-          severity="error"
+          severity="warning"
           sx={{ mb: 1.5 }}
           action={
             <Button
@@ -857,8 +868,7 @@ function VersionsDetails({
             </Button>
           }
         >
-          Could not refresh the latest job details. The previous details are
-          still shown. {refreshFailure}
+          {staleNotice}
         </Alert>
       )}
       <VersionActions
@@ -973,30 +983,11 @@ function RegistrationSuccessNotice() {
 function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
   const revalidator = useRevalidator();
   const [region, beginRetry] = useRetryFocus(revalidator.state === "loading");
-  const [lastGood, rememberGood] = useReducer(rememberVersionSnapshot, null);
-  useEffect(() => {
-    if (
-      data.reads.job.status === "ready" &&
-      data.reads.version?.status === "ready" &&
-      data.reads.versions !== null &&
-      data.reads.dependents !== null
-    ) {
-      rememberGood({ resource: data.resource, data });
-    }
-  }, [data]);
-  const refreshFailure =
-    data.reads.job.status === "failed"
-      ? `Could not refresh job metadata. ${data.reads.job.message}`
-      : data.reads.version?.status === "failed"
-        ? `Could not refresh version v${data.selection.version}. ${data.reads.version.message}`
-        : null;
-  const retained =
-    lastGood && lastGood.resource === data.resource ? lastGood.data : null;
-  const usingRetained = Boolean(refreshFailure && retained);
-  const effective = usingRetained && retained ? retained : data;
+  const snapshot = useVersionSnapshot(data);
+  const effective = snapshot.data;
   const target = {
-    namespace: data.selection.namespace,
-    id: data.selection.id,
+    namespace: effective.selection.namespace,
+    id: effective.selection.id,
   };
   const job = effective.reads.job;
   const refreshing = revalidator.state === "loading";
@@ -1046,7 +1037,8 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
               versions={effective.reads.versions}
               version={effective.reads.version}
               dependents={effective.reads.dependents}
-              refreshFailure={usingRetained ? refreshFailure : null}
+              staleNotice={snapshot.stale}
+              refreshFailure={snapshot.refreshFailure}
               retryingRefresh={refreshing}
               onRetryRefresh={retryRefresh}
             />

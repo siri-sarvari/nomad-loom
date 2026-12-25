@@ -31,6 +31,7 @@ import type { Read } from "../../reads";
 import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
+import { useJobsSnapshot } from "../../snapshotReads";
 import {
   NamespaceSelector,
   type NamespaceDiscovery,
@@ -53,6 +54,8 @@ type Props = {
   onRetryJobs: () => void;
   refreshing: boolean;
   navigationStatus: string | null;
+  stale: string | null;
+  onRetryRefresh: () => void;
   onNamespaceChange: (namespace: string) => void;
   onSearchChange: (q: string) => void;
 };
@@ -76,6 +79,8 @@ function JobsList({
   onRetry,
   refreshing,
   navigating,
+  stale,
+  onRetryRefresh,
 }: {
   namespace: string;
   q: string;
@@ -86,9 +91,11 @@ function JobsList({
   onRetry: () => void;
   refreshing: boolean;
   navigating: boolean;
+  stale: string | null;
+  onRetryRefresh: () => void;
 }) {
   const loading = pending && read.status === "failed";
-  const [region, beginRetry] = useRetryFocus(pending);
+  const [region, beginRetry] = useRetryFocus(pending || refreshing);
   const visibleJobs =
     read.status === "ready"
       ? q
@@ -231,7 +238,31 @@ function JobsList({
           </Stack>
         </Box>
       ) : (
-        <Box aria-busy={refreshing || navigating || undefined}>{content}</Box>
+        <>
+          {stale && (
+            <Alert
+              severity="warning"
+              sx={{ mb: 2 }}
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => {
+                    beginRetry();
+                    onRetryRefresh();
+                  }}
+                  disabled={refreshing}
+                  loading={refreshing}
+                >
+                  Retry refresh
+                </Button>
+              }
+            >
+              {stale}
+            </Alert>
+          )}
+          <Box aria-busy={refreshing || navigating || undefined}>{content}</Box>
+        </>
       )}
     </Box>
   );
@@ -248,6 +279,8 @@ export function JobsPage({
   onRetryJobs,
   refreshing,
   navigationStatus,
+  stale,
+  onRetryRefresh,
   onNamespaceChange,
   onSearchChange,
 }: Props) {
@@ -367,6 +400,8 @@ export function JobsPage({
         onRetry={onRetryJobs}
         refreshing={refreshing}
         navigating={navigationStatus !== null}
+        stale={stale}
+        onRetryRefresh={onRetryRefresh}
       />
     </Stack>
   );
@@ -445,15 +480,17 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
   const route = readRoute(location);
   const namespace = data.selection.namespace;
   const q = route?.page === "jobs" ? route.q : "";
+  const snapshot = useJobsSnapshot(data);
+  const effective = snapshot.data;
   const namespaces = useScopedRead(
-    data.reads.namespaces,
+    effective.reads.namespaces,
     readNamespacesResource,
   );
   const loadJobs = useCallback(
     (signal: AbortSignal | undefined) => readJobsResource(namespace, signal),
     [namespace],
   );
-  const jobs = useScopedRead(data.reads.jobs, loadJobs);
+  const jobs = useScopedRead(effective.reads.jobs, loadJobs);
 
   function selectNamespace(next: string) {
     if (next === namespace) return;
@@ -494,6 +531,10 @@ function JobsLoaderView({ data }: { data: LoadedJobsData }) {
         onRetryJobs={jobs.retry}
         refreshing={refreshing}
         navigationStatus={navigationStatus}
+        stale={snapshot.stale}
+        onRetryRefresh={() => {
+          void revalidator.revalidate();
+        }}
         onNamespaceChange={selectNamespace}
         onSearchChange={changeSearch}
       />
