@@ -185,12 +185,18 @@ Apply [the input lifetime and fidelity rules](decisions/0019-browser-inputs.md)
 throughout the editor, transport and viewer.
 
 - Reject invalid UTF-8 during upload. Preserve any byte order mark and
-  original line endings when decoding the file. On retrieval, fail the
-  source read if the response contains invalid UTF-8. Replacing malformed
-  bytes would silently change the original inputs.
+  original line endings when decoding an uploaded HCL file, and keep
+  those bytes unchanged through evaluation, registration, retrieval and
+  download. On retrieval, fail the source read if the response contains
+  invalid UTF-8. Replacing malformed bytes would silently change the
+  original inputs.
 - Keep variable input as text. Use lossless parsing and serialization for
   both evaluation and registration. Read source responses as text before
-  lossless parsing. Ordinary metadata can use native JSON handling.
+  lossless parsing. Variable JSON preserves values, key order where
+  applicable, Unicode and exact numeric tokens, but insignificant JSON
+  whitespace and line endings may be normalized to compact JSON rather
+  than preserving the original variable bytes. Ordinary metadata can use
+  native JSON handling.
 - Revoke download URLs on close or navigation.
 - Keep download filenames injective. Escape unsafe and delimiter bytes
   with browser-preserved bang escapes (`!XX`, with literal `!` as

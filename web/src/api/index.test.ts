@@ -133,6 +133,63 @@ it("evaluates jobspecs with lossless variables without retrying", async () => {
   );
 });
 
+it("normalizes pretty-printed variable JSON while preserving exact numeric tokens", async () => {
+  const prettyVariables =
+    '{\r\n  "serial": 9007199254740993123,\n  "ratio": 0.10000000000000001,\r\n  "note": "café 雪"\r\n}';
+  const compactVariables =
+    '{"serial":9007199254740993123,"ratio":0.10000000000000001,"note":"café 雪"}';
+
+  const evaluation = vi.fn(async () =>
+    Response.json({ namespace: "dev", job_id: "catalog", region: "east" }),
+  );
+  vi.stubGlobal("fetch", evaluation);
+  await expect(
+    evaluateJob({ jobspec: "job", variables: prettyVariables }),
+  ).resolves.toEqual({
+    namespace: "dev",
+    job_id: "catalog",
+    region: "east",
+  });
+  expect(evaluation).toHaveBeenCalledTimes(1);
+  expect(evaluation).toHaveBeenCalledWith(
+    "/v1/jobs/evaluate",
+    expect.objectContaining({
+      body: `{"jobspec":"job","variables":${compactVariables}}`,
+    }),
+  );
+
+  const registration = vi.fn(async () =>
+    Response.json(
+      { namespace: "dev", job_id: "catalog", version: 2 },
+      { status: 201 },
+    ),
+  );
+  vi.stubGlobal("fetch", registration);
+  await expect(
+    registerJob({ jobspec: "job", variables: prettyVariables }),
+  ).resolves.toEqual({ namespace: "dev", job_id: "catalog", version: 2 });
+  expect(registration).toHaveBeenCalledTimes(1);
+  expect(registration).toHaveBeenCalledWith(
+    "/v1/jobs",
+    expect.objectContaining({
+      body: `{"jobspec":"job","variables":${compactVariables}}`,
+    }),
+  );
+
+  const source = vi.fn(
+    async () =>
+      new Response(`{"jobspec":"job","variables":${prettyVariables}}`, {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", source);
+  await expect(
+    getSource({ namespace: "dev", id: "catalog", version: 2 }),
+  ).resolves.toEqual({ jobspec: "job", variables: compactVariables });
+  expect(source).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   [400, "invalid_jobspec", "Check the jobspec."],
   [413, "request_too_large", "Request body exceeds the configured limit."],

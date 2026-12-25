@@ -146,7 +146,9 @@ modes preserves both drafts and submits only the active one.
 
 Allow typing and pasting variables as a JSON object. Highlight syntax
 and underline invalid JSON with a text explanation. Blank means omitted.
-There is no variables file upload. Preserve numeric values exactly.
+There is no variables file upload. Preserve values, key order where
+applicable, Unicode and exact numeric tokens; insignificant JSON
+whitespace and line endings may be normalized to compact JSON.
 
 **Evaluate and continue** checks the active jobspec and variables
 without registering anything. Prevent duplicate requests while pending.
@@ -256,7 +258,11 @@ Download the active input separately. For example, use
 `production_catalog-api_v3.variables.json`. Escape unsafe filename
 characters, literal percent signs, the escape marker and filename
 delimiters distinctly so distinct identities cannot share a filename.
-Keep comments, Unicode and line endings intact. If no separate values
+The HCL source and download preserve the original bytes, including
+comments, any byte order mark, Unicode and line endings. The variables
+viewer and download use compact JSON that preserves values, key order
+where applicable, Unicode and exact numeric tokens, while insignificant
+JSON whitespace and line endings are normalized. If no separate values
 were supplied, explain this and offer `{}` for download. Defaults
 declared in HCL stay in the jobspec. There is no resolved export.
 

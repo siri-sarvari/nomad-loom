@@ -251,6 +251,115 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   ).toBeVisible();
 });
 
+test("@focused normalizes pretty-printed variables while preserving exact values through registration and source download", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(404);
+
+  const jobspec =
+    'variable "serial" { type = number }\r\n' +
+    'variable "ratio" { type = number }\r\n' +
+    'variable "note" { type = string }\r\n' +
+    'job "catalog-api" {\r\n' +
+    '  namespace = "production"\r\n' +
+    '  type = "service"\r\n' +
+    '  task "app" { driver = "docker" }\r\n' +
+    "}\r\n";
+  const prettyVariables =
+    "{\r\n" +
+    '  "serial": 9007199254740993123,\n' +
+    '  "ratio": 0.10000000000000001,\r\n' +
+    '  "note": "café 雪"\r\n' +
+    "}";
+  const normalizedVariables =
+    '{"serial":9007199254740993123,"ratio":0.10000000000000001,"note":"café 雪"}';
+  const evaluateBodies: string[] = [];
+  const registerBodies: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() !== "POST") return;
+    const url = new URL(sent.url());
+    if (url.origin !== loom.origin || !sent.postData()) return;
+    if (url.pathname === "/v1/jobs/evaluate")
+      evaluateBodies.push(sent.postData()!);
+    else if (url.pathname === "/v1/jobs") registerBodies.push(sent.postData()!);
+  });
+  const sentVariables = (body: string) => {
+    const { variables } = parse(body) as { variables: unknown };
+    return stringify(variables);
+  };
+
+  await page.goto(loom.origin + "/ui/register");
+  await page.getByLabel("Upload jobspec file").setInputFiles({
+    name: "catalog-api.hcl",
+    mimeType: "text/plain",
+    buffer: Buffer.from(jobspec, "utf8"),
+  });
+  await expect(
+    page.getByRole("textbox", { name: "Uploaded jobspec preview" }),
+  ).toContainText("catalog-api");
+  const variablesEditor = await openVariables(page);
+  await fillCode(page, variablesEditor, prettyVariables);
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toBeVisible();
+  await expect(page.getByText("production / catalog-api")).toBeVisible();
+  expect(evaluateBodies).toHaveLength(1);
+  expect(sentVariables(evaluateBodies[0]!)).toBe(normalizedVariables);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=production",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+  ).toBeFocused();
+  expect(registerBodies).toHaveLength(1);
+  expect(sentVariables(registerBodies[0]!)).toBe(normalizedVariables);
+
+  const sourceResponse = await request.get(
+    loom.origin + "/v1/jobs/catalog-api/versions/1/source?namespace=production",
+  );
+  expect(sourceResponse.status()).toBe(200);
+  const source = parse(await sourceResponse.text()) as {
+    jobspec: string;
+    variables: unknown;
+  };
+  expect(source.jobspec).toBe(jobspec);
+  expect(stringify(source.variables)).toBe(normalizedVariables);
+
+  const sourceSection = page.getByRole("region", {
+    name: "Source",
+    exact: true,
+  });
+  await sourceSection.getByRole("button", { name: "View source" }).click();
+  const sourceRegion = page.getByRole("region", {
+    name: "Source for production / catalog-api v1",
+  });
+  await expect(sourceRegion).toBeVisible();
+  const jobspecDownload = await downloadBytes(page, "Download jobspec");
+  expect(jobspecDownload.filename).toBe("production_catalog-api_v1.nomad");
+  expect(jobspecDownload.bytes.equals(Buffer.from(jobspec, "utf8"))).toBe(true);
+
+  await sourceRegion.getByRole("tab", { name: "Variables" }).click();
+  const variablesViewer = sourceRegion.getByRole("textbox", {
+    name: "Variable values JSON",
+  });
+  await expect(variablesViewer).toContainText(normalizedVariables);
+  const variablesDownload = await downloadBytes(page, "Download variables");
+  expect(variablesDownload.filename).toBe(
+    "production_catalog-api_v1.variables.json",
+  );
+  const downloadedVariables = variablesDownload.bytes.toString("utf8");
+  expect(downloadedVariables).toBe(normalizedVariables);
+  expect(downloadedVariables).not.toBe(prettyVariables);
+  expect(downloadedVariables).toContain("9007199254740993123");
+  expect(downloadedVariables).toContain("0.10000000000000001");
+});
+
 test("@focused keeps metadata usable after a source failure and downloads {} for omitted variables", async ({
   page,
   consoleGuard,

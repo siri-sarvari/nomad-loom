@@ -21,9 +21,13 @@ it closes or the selection changes. Keep these inputs out of URLs,
 persistent browser storage, shared caches, logs, error reports and
 persistent editor history.
 
-Use the original uploaded HCL and preserve JSON numeric tokens through
-evaluation, registration and export. Derive previews from those inputs
-without reconstructing the originals from rendered text.
+Use the original uploaded HCL byte for byte through upload, evaluation,
+registration, retrieval and download, preserving comments, any byte order
+mark and line endings. Preserve supplied variable JSON values, key order
+where applicable, Unicode and exact numeric tokens through evaluation,
+registration, retrieval and download; insignificant JSON whitespace and
+line endings may be normalized to compact JSON. Derive previews from those
+inputs without reconstructing the originals from rendered text.
 
 ## Alternatives considered
 
@@ -38,7 +42,9 @@ jobspec evaluation.
 Developers can correct rejected drafts in place but can lose unsaved
 work on reload. Reopening source requires another request. The browser
 needs lossless handling for variable values even when ordinary metadata
-can use native JSON parsing.
+can use native JSON parsing. HCL source is recovered byte for byte, while
+variable JSON keeps its values and numeric tokens but may use normalized
+compact formatting instead of the original whitespace and line endings.
 
 ## Conditions for reconsideration
 
