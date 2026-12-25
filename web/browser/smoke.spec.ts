@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import { existsSync, statSync } from "node:fs";
 import { test } from "./fixture";
+import { fonts, themeTokens } from "../src/theme/tokens";
 
 test("@focused renders the shell and navigates with existing controls", async ({
   page,
@@ -37,6 +38,53 @@ test("@focused renders the shell and navigates with existing controls", async ({
     "dark",
   );
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+});
+
+test("@focused applies the visual identity palette, mark and favicon", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await page.goto(loom.origin + "/ui/jobs?namespace=default");
+  await page
+    .getByRole("combobox", { name: /Appearance/ })
+    .selectOption("light");
+  const readScheme = () =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        primary: style.getPropertyValue("--mui-palette-primary-main").trim(),
+        background: style
+          .getPropertyValue("--mui-palette-background-default")
+          .trim(),
+        accent: style.getPropertyValue("--mui-palette-accent-main").trim(),
+        fontMono: style.getPropertyValue("--loom-font-mono").trim(),
+      };
+    });
+
+  const expectScheme = async (scheme: "light" | "dark") => {
+    const colors = await readScheme();
+    expect(colors).toMatchObject({
+      primary: themeTokens[scheme].primary.main,
+      background: themeTokens[scheme].background.default,
+      accent: themeTokens[scheme].accent.main,
+    });
+    expect(colors.fontMono.replace(/\s*,\s*/g, ",")).toBe(
+      fonts.mono.replace(/\s*,\s*/g, ","),
+    );
+  };
+  await expectScheme("light");
+  await page.getByRole("combobox", { name: /Appearance/ }).selectOption("dark");
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expectScheme("dark");
+
+  await expect(page.locator('header svg[aria-hidden="true"]')).toBeVisible();
+  const icon = page.locator('link[rel="icon"]');
+  const href = await icon.getAttribute("href");
+  expect(href).toMatch(/^\/ui\/assets\/favicon-[\w-]+\.svg$/);
+  const response = await request.get(loom.origin + href!);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
 });
 
 test("@focused reloads a direct route and restores history selections", async ({
@@ -188,20 +236,28 @@ test("has no automated accessibility violations", async ({
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(404, 2);
+  await page.emulateMedia({ reducedMotion: "reduce" });
 
-  for (const route of [
-    "/ui/jobs?namespace=default",
-    "/ui/jobs?namespace=dev&q=cat",
-    "/ui/register",
-    "/ui/jobs/a%2Fb/versions/2?namespace=dev",
-  ]) {
-    await page.goto(loom.origin + route);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    expect(results.violations, route).toEqual([]);
+  for (const mode of ["light", "dark"] as const) {
+    await page.goto(loom.origin + "/ui/jobs?namespace=default");
+    await page.getByRole("combobox", { name: /Appearance/ }).selectOption(mode);
+    await expect(page.locator("html")).toHaveClass(
+      mode === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+    );
+    for (const route of [
+      "/ui/jobs?namespace=default",
+      "/ui/jobs?namespace=dev&q=cat",
+      "/ui/register",
+      "/ui/jobs/a%2Fb/versions/2?namespace=dev",
+    ]) {
+      await page.goto(loom.origin + route);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(results.violations, `${mode} ${route}`).toEqual([]);
+    }
   }
 });
 
