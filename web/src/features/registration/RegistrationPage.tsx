@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -323,7 +324,9 @@ function DependencyRowEditor({
       : row.versions.status === "ready"
         ? "No versions available"
         : "Loading versions…";
-  const invalidField = incomplete && (!row.jobId || row.version === null);
+  const invalidField =
+    incomplete &&
+    (!row.jobId || (row.versions.status === "ready" && row.version === null));
   return (
     <Box
       ref={rowRef}
@@ -901,42 +904,61 @@ export function RegistrationPage() {
     dispatch({ type: "uploadRemoved" });
   }
 
-  function loadDependencyVersions(
-    rowId: number,
-    jobId: string,
-    target: JobTarget,
-    retry: boolean,
-  ) {
-    rowControllers.current.get(rowId)?.abort();
-    const controller = new AbortController();
-    rowControllers.current.set(rowId, controller);
-    if (retry) dispatch({ type: "dependencyVersionsStarted", rowId, jobId });
-    listVersions({ namespace: target.namespace, id: jobId }, controller.signal)
-      .then((versions: VersionSummary[]) => {
-        if (controller.signal.aborted) return;
-        rowControllers.current.delete(rowId);
-        dispatch({
-          type: "dependencyVersionsSucceeded",
-          rowId,
-          jobId,
-          versions,
-        });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        rowControllers.current.delete(rowId);
-        if (confirmedNotFound(error)) {
-          dispatch({ type: "dependencyJobMissing", rowId, jobId });
-        } else {
+  const loadDependencyVersions = useCallback(
+    (rowId: number, jobId: string, target: JobTarget, retry: boolean) => {
+      rowControllers.current.get(rowId)?.abort();
+      const controller = new AbortController();
+      rowControllers.current.set(rowId, controller);
+      if (retry) dispatch({ type: "dependencyVersionsStarted", rowId, jobId });
+      listVersions(
+        { namespace: target.namespace, id: jobId },
+        controller.signal,
+      )
+        .then((versions: VersionSummary[]) => {
+          if (controller.signal.aborted) return;
+          rowControllers.current.delete(rowId);
           dispatch({
-            type: "dependencyVersionsFailed",
+            type: "dependencyVersionsSucceeded",
             rowId,
             jobId,
-            message: messageOf(error),
+            versions,
           });
-        }
-      });
-  }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          rowControllers.current.delete(rowId);
+          if (confirmedNotFound(error)) {
+            dispatch({ type: "dependencyJobMissing", rowId, jobId });
+          } else {
+            dispatch({
+              type: "dependencyVersionsFailed",
+              rowId,
+              jobId,
+              message: messageOf(error),
+            });
+          }
+        });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (
+      !review ||
+      review.dependencyRefresh.status === "pending" ||
+      review.conflictRefresh.status === "pending"
+    )
+      return;
+    for (const row of review.dependencies) {
+      if (
+        row.jobId &&
+        row.versions.status === "pending" &&
+        !rowControllers.current.has(row.rowId)
+      ) {
+        loadDependencyVersions(row.rowId, row.jobId, review.target, false);
+      }
+    }
+  }, [review, loadDependencyVersions]);
 
   function changeDependencyJob(
     rowId: number,
