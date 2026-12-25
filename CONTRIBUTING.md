@@ -103,8 +103,10 @@ npm run browser
 Native tests start `./nomad-loom`, or `LOOM_BROWSER_EXECUTABLE` when set,
 in an isolated temporary directory and SQLite store; see
 [browser verification](docs/development/verification.md#verify-in-browsers)
-for fixture lifecycle, restart and reuse rules. Traces and screenshots on
-failure go to `web/test-results/playwright-results`.
+for fixture lifecycle and restart behavior, and
+[build artifacts](docs/development/loomdev.md#build-artifacts) for bundle
+reuse rules. Traces and screenshots on failure go to
+`web/test-results/playwright-results`.
 
 For native debugging, run the same tests directly from `web/`:
 
@@ -118,8 +120,7 @@ npx playwright show-trace test-results/playwright-results/PATH/trace.zip
 Use `npx playwright test --help` for project, line and UI controls. Native
 commands use the repository Playwright projects; see
 [browser verification](docs/development/verification.md#verify-in-browsers)
-for project coverage, required-project rules and standalone/reused-bundle
-behavior.
+for project coverage and required-project rules.
 
 ## Build the embedded executable
 
