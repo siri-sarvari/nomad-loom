@@ -178,9 +178,12 @@ async function selectDependencyJob(row: Locator, jobId: string) {
 
 test("@focused registers an uploaded jobspec and navigates to the new version", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+
   const declarations =
     'variable "replicas" { type = number }\nvariable "ratio" { type = number }\n';
   const uploadedJobspec =
@@ -295,8 +298,12 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
 
 test("@focused reports an unconfirmed default when post-registration metadata fails", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(500);
+
   let registered = false;
   let metadataFailures = 0;
   await page.route(/\/v1\/jobs\/catalog-api\?namespace=dev$/, async (route) => {
@@ -343,8 +350,11 @@ test("@focused reports an unconfirmed default when post-registration metadata fa
 
 test("@focused recovers when a replacement upload is rejected during evaluation", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404);
+
   let attempts = 0;
   let startEvaluate!: () => void;
   const evaluateStarted = new Promise<void>((resolve) => {
@@ -414,8 +424,11 @@ test("@focused recovers when a replacement upload is rejected during evaluation"
 
 test("@focused waits for the latest replacement upload before evaluating", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404, 2);
+
   let evaluations = 0;
   page.on("request", (sent) => {
     if (new URL(sent.url()).pathname === "/v1/jobs/evaluate") evaluations += 1;
@@ -483,9 +496,13 @@ test("@focused waits for the latest replacement upload before evaluating", async
 
 test("@focused retries job lookup and allows a standalone registration when dependency choices fail", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(500, 2);
+  consoleGuard.allowHttpError(404);
+
   let jobLookups = 0;
   let candidateLookups = 0;
   await page.route(/\/v1\/jobs\/catalog-api\?namespace=dev$/, async (route) => {
@@ -565,9 +582,12 @@ test("@focused retries job lookup and allows a standalone registration when depe
 
 test("@focused reuses an unchanged evaluation and clears pins only when the target changes", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404, 2);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   const jobspec =
     'variable "environment" { type = string }\n' +
@@ -745,9 +765,12 @@ test("@focused registers a dependent subsequent version with exact pins", async 
 
 test("@focused refreshes a stale modification index and requires fresh promotion review", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(409);
+
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("catalog-api", "dev"));
@@ -788,9 +811,13 @@ test("@focused refreshes a stale modification index and requires fresh promotion
 
 test("@focused explains dependency conflicts and lets the developer change pins", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   await registerVersion(request, loom.origin, "dev", "postgres");
   await makeDefault(request, loom.origin, "dev", "postgres", 2);
@@ -840,9 +867,13 @@ test("@focused explains dependency conflicts and lets the developer change pins"
 
 test("@focused refreshes and exposes a missing prerequisite until it is removed", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("newapp", "dev"));
@@ -890,9 +921,13 @@ test("@focused refreshes and exposes a missing prerequisite until it is removed"
 
 test("@focused ignores stale prerequisite versions after a refresh", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   let startVersionResponse!: () => void;
   const versionResponseStarted = new Promise<void>((resolve) => {
@@ -972,9 +1007,14 @@ test("@focused ignores stale prerequisite versions after a refresh", async ({
 
 test("@focused blocks submission while prerequisite refresh has failed", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(500);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("newapp", "dev"));
@@ -1060,9 +1100,14 @@ test("@focused blocks submission while prerequisite refresh has failed", async (
 
 test("@focused fails a pending row version load when prerequisite refresh fails", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404, 2);
+  consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(500);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   let startRowRequest!: () => void;
   const rowRequestStarted = new Promise<void>((resolve) => {
@@ -1156,8 +1201,12 @@ test("@focused fails a pending row version load when prerequisite refresh fails"
 
 test("@focused explains invalid inputs and preserves both drafts", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(400);
+  consoleGuard.allowHttpError(404);
+
   const evaluateRequests: string[] = [];
   page.on("request", (sent) => {
     if (sent.url() === loom.origin + "/v1/jobs/evaluate")
@@ -1234,9 +1283,14 @@ test("@focused expands Variables for a local non-object error", async ({
 
 test("@focused recovers from target mismatch and invalid dependency declarations", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404, 2);
+  consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(400);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   let attempts = 0;
   await page.route("**/v1/jobs", async (route) => {
@@ -1332,9 +1386,12 @@ test("@focused recovers from target mismatch and invalid dependency declarations
 
 test("@focused prevents duplicate pending requests and does not abandon a pending registration", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+
   let evaluateAttempts = 0;
   let startEvaluate!: () => void;
   const evaluateStarted = new Promise<void>((resolve) => {
@@ -1494,8 +1551,12 @@ test("@focused cancels a pending evaluation when the upload is removed", async (
 
 test("@focused surfaces a rejection when a pending navigation dialog is open", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(503);
+
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("catalog-api", "dev"));
   await evaluateToReview(page);
@@ -1545,8 +1606,14 @@ test("@focused surfaces a rejection when a pending navigation dialog is open", a
 
 test("@focused explains capacity, timeout, request-size and uncertain outcomes without retrying automatically", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(503, 3);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(413);
+  consoleGuard.allowHttpError(500);
+
   let evaluateAttempts = 0;
   await page.route("**/v1/jobs/evaluate", async (route) => {
     evaluateAttempts += 1;
@@ -1705,10 +1772,14 @@ test("@focused explains capacity, timeout, request-size and uncertain outcomes w
 
 test("@focused warns after a lost response and requires confirmation before resubmitting", async ({
   page,
+  consoleGuard,
   loom,
   request,
   context,
 }) => {
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowNetworkError();
+
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("catalog-api", "dev"));
   await evaluateToReview(page);
@@ -1809,9 +1880,12 @@ test("@focused warns before discarding a modified draft", async ({
 
 test("@focused keeps registration layouts usable on narrow screens", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(404);
+
   await registerVersion(request, loom.origin, "dev", "postgres");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(loom.origin + "/ui/register");

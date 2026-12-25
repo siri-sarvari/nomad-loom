@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useReducer, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -7,6 +16,10 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Link,
   Skeleton,
   Stack,
@@ -14,8 +27,10 @@ import {
 } from "@mui/material";
 import {
   Link as RouterLink,
+  useBlocker,
   useLoaderData,
   useLocation,
+  useNavigate,
   useRevalidator,
 } from "react-router";
 import type {
@@ -52,11 +67,116 @@ import {
   VersionDetails,
   type InspectionTarget,
 } from "./VersionDetails";
+import {
+  InspectionWriteNavigationContext,
+  type InspectionWriteDestination,
+  type InspectionWriteKind,
+  type InspectionWriteNavigation,
+  type InspectionWriteToken,
+} from "./writeNavigation";
 
 type LoadedOverview = Extract<OverviewLoaderData, { resource: string }>;
 type LoadedVersion = Extract<VersionLoaderData, { resource: string }>;
 type ReadFailure = Extract<Read<unknown>, { status: "failed" }>;
 type RememberedVersion = { resource: string; data: LoadedVersion };
+
+function InspectionWriteGuard({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const progressTitle = useId();
+  const progressDescription = useId();
+  const nextToken = useRef(0);
+  const active = useRef<{
+    token: InspectionWriteToken;
+    kind: InspectionWriteKind;
+  } | null>(null);
+  const [pendingKind, setPendingKind] = useState<InspectionWriteKind | null>(
+    null,
+  );
+  const [destination, setDestination] =
+    useState<InspectionWriteDestination | null>(null);
+  const destinationRef = useRef<InspectionWriteDestination | null>(null);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      (active.current !== null || destinationRef.current !== null) &&
+      (currentLocation.pathname !== nextLocation.pathname ||
+        currentLocation.search !== nextLocation.search),
+  );
+  const navigationBlocked = blocker.state === "blocked";
+
+  function beginWrite(kind: InspectionWriteKind) {
+    const token = ++nextToken.current;
+    active.current = { token, kind };
+    setPendingKind(kind);
+    return token;
+  }
+
+  function navigateTo(nextDestination: InspectionWriteDestination) {
+    destinationRef.current = nextDestination;
+    setDestination(nextDestination);
+  }
+
+  function finishWrite(token: InspectionWriteToken) {
+    if (active.current?.token !== token) return;
+    active.current = null;
+    setPendingKind(null);
+  }
+
+  useLayoutEffect(() => {
+    if (pendingKind !== null || blocker.state !== "blocked") return;
+    blocker.reset?.();
+  }, [pendingKind, blocker]);
+
+  useLayoutEffect(() => {
+    if (
+      !destination ||
+      !destinationRef.current ||
+      pendingKind !== null ||
+      blocker.state === "blocked"
+    )
+      return;
+    const next = destinationRef.current;
+    destinationRef.current = null;
+    navigate(next.url, { replace: true, state: next.state });
+  }, [destination, pendingKind, blocker.state, navigate]);
+
+  const value: InspectionWriteNavigation = {
+    navigationBlocked,
+    pendingKind,
+    beginWrite,
+    finishWrite,
+    navigateTo,
+  };
+  const removalPending = pendingKind === "removal";
+
+  return (
+    <InspectionWriteNavigationContext.Provider value={value}>
+      {children}
+      <Dialog
+        open={navigationBlocked && pendingKind !== null}
+        aria-labelledby={progressTitle}
+        aria-describedby={progressDescription}
+        onClose={() => blocker.reset?.()}
+        fullWidth
+        maxWidth="sm"
+        slotProps={{ paper: { sx: { m: 2, width: "calc(100% - 32px)" } } }}
+      >
+        <DialogTitle id={progressTitle}>
+          {removalPending ? "Removal in progress" : "Update in progress"}
+        </DialogTitle>
+        <DialogContent id={progressDescription}>
+          {removalPending
+            ? "Wait for the registry response before leaving. The removal may still complete even if you leave, and this page is where you will see whether it succeeded."
+            : "Wait for the registry update response before leaving. The update may still succeed even if you leave, and this page is where you will see whether it succeeded."}
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => blocker.reset?.()}>
+            Stay here
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </InspectionWriteNavigationContext.Provider>
+  );
+}
 
 function rememberVersionSnapshot(
   current: RememberedVersion | null,
@@ -469,7 +589,11 @@ export function OverviewRoute() {
   const route = readRoute(useLocation());
   if (!data.selection || !data.reads || !route || route.page !== "overview")
     return <InvalidRouteNotice />;
-  return <OverviewLoaderView data={data as LoadedOverview} q={route.q} />;
+  return (
+    <InspectionWriteGuard>
+      <OverviewLoaderView data={data as LoadedOverview} q={route.q} />
+    </InspectionWriteGuard>
+  );
 }
 
 function HistoryContent({
@@ -940,7 +1064,11 @@ export function VersionsRoute() {
   const route = readRoute(useLocation());
   if (!data.selection || !data.reads || !route || route.page !== "version")
     return <InvalidRouteNotice />;
-  return <VersionsLoaderView data={data as LoadedVersion} q={route.q} />;
+  return (
+    <InspectionWriteGuard>
+      <VersionsLoaderView data={data as LoadedVersion} q={route.q} />
+    </InspectionWriteGuard>
+  );
 }
 
 export function InspectionPending() {

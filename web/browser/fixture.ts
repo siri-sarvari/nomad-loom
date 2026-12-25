@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { test as base, type ConsoleMessage, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { createConsoleGuard, type ConsoleGuard } from "./consoleGuard";
 
 const defaultBinary = fileURLToPath(
   new URL("../../nomad-loom", import.meta.url),
@@ -158,7 +159,10 @@ export async function startLoom(
   }
 }
 
-export const test = base.extend<{ loom: Loom }>({
+export const test = base.extend<{
+  loom: Loom;
+  consoleGuard: ConsoleGuard;
+}>({
   // eslint-disable-next-line no-empty-pattern
   loom: async ({}, use) => {
     const binary = executable();
@@ -195,4 +199,50 @@ export const test = base.extend<{ loom: Loom }>({
       }
     }
   },
+  consoleGuard: [
+    async ({ page, context, browserName }, use) => {
+      const guard = createConsoleGuard({
+        reportsHttpErrors: browserName !== "firefox",
+        reportsNetworkErrors: browserName === "chromium",
+      });
+      const attached = new Set<Page>();
+      const onPageError = (error: Error) =>
+        guard.recordPageError(error.message);
+      const onConsole = (message: ConsoleMessage) => {
+        if (message.type() !== "error") return;
+        guard.recordError(message.text(), message.location().url);
+      };
+      const attach = (target: Page) => {
+        if (attached.has(target)) return;
+        attached.add(target);
+        target.on("pageerror", onPageError);
+        target.on("console", onConsole);
+      };
+      attach(page);
+      const onNewPage = (newPage: Page) => attach(newPage);
+      context.on("page", onNewPage);
+
+      await use(guard);
+
+      context.off("page", onNewPage);
+      for (const target of attached) {
+        target.off("pageerror", onPageError);
+        target.off("console", onConsole);
+      }
+      const { unexpected, unused } = guard.finish();
+      if (unexpected.length > 0 || unused.length > 0) {
+        const lines = [
+          "Browser console and uncaught page errors must be clean unless explicitly expected.",
+        ];
+        for (const entry of unexpected)
+          lines.push(`  ${entry.channel}: ${entry.message}`);
+        for (const entry of unused)
+          lines.push(
+            `  unused allowance: ${entry.pattern} (${entry.remaining} remaining)`,
+          );
+        throw new Error(lines.join("\n"));
+      }
+    },
+    { auto: true },
+  ],
 });

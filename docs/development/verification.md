@@ -271,6 +271,14 @@ checking. Only full verification clears `web/dist`, bundles production
 assets with Vite, verifies the entry point and assets, writes the bundle
 manifest and runs integration.
 
+Frontend tests fail by default on unexpected `console.error` and
+`console.warn` output. A deliberate case must declare its exact message
+with `allowConsoleError` or `allowConsoleWarning` from
+`web/src/testConsole.ts`; unmatched or unused allowances fail. Do not
+broadly mock console methods. Follow the
+[testing principles](testing-principles.md) when choosing deliberate
+cases.
+
 For a focused test, give the path relative to `web/` and the literal,
 case-sensitive test title including enclosing suite names separated by
 ` > `. Use a `.test` or `.spec` file with a js, jsx, ts or tsx extension.
@@ -338,6 +346,17 @@ reports failed and skipped test titles and project counts, suppresses raw
 child output and tells you to rerun the command in `web/` for diagnostics.
 It propagates cancellation to child process groups and removes temporary
 files.
+
+The Playwright fixture in `web/browser/fixture.ts` fails tests on uncaught
+page errors and unexpected console errors. Intentional failure simulations
+must declare only narrow, test-local expected console errors through the
+fixture's `consoleGuard`: use `allowHttpError` for expected API error
+statuses and `allowNetworkError` for an aborted request. Engines that do not
+report failed network requests register no allowance for them; registered
+unmatched or unused allowances fail. Use `allowError` only for a deliberate
+application console error with a narrow pattern, and do not disable
+console checks for a whole suite. Follow the
+[testing principles](testing-principles.md) when choosing deliberate cases.
 
 For native debugging, run the same tests directly from `web/`; see
 [run Playwright tests](../../CONTRIBUTING.md#run-playwright-tests)

@@ -162,11 +162,7 @@ it("escapes unsafe filename characters and literal escape markers distinctly", (
 it("fetches source only on request and downloads exact inputs separately", async () => {
   const user = userEvent.setup();
   const downloads = captureDownloads();
-  const logs = [
-    vi.spyOn(console, "log").mockImplementation(() => {}),
-    vi.spyOn(console, "warn").mockImplementation(() => {}),
-    vi.spyOn(console, "error").mockImplementation(() => {}),
-  ];
+  const logs = vi.spyOn(console, "log").mockImplementation(() => {});
   const send = vi.fn(async () => sourceResponse(jobspec, variables));
   vi.stubGlobal("fetch", send);
   const { unmount } = render(
@@ -230,10 +226,8 @@ it("fetches source only on request and downloads exact inputs separately", async
   expect(location.href).not.toContain("9007199254740993");
   expect(JSON.stringify(localStorage)).not.toContain("sentinel-secret");
   expect(JSON.stringify(sessionStorage)).not.toContain("sentinel-secret");
-  for (const log of logs) {
-    expect(JSON.stringify(log.mock.calls)).not.toContain("sentinel-secret");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("9007199254740993");
-  }
+  expect(JSON.stringify(logs.mock.calls)).not.toContain("sentinel-secret");
+  expect(JSON.stringify(logs.mock.calls)).not.toContain("9007199254740993");
 
   await user.click(screen.getByRole("button", { name: "Hide source" }));
   expect(

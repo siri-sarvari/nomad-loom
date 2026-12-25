@@ -41,8 +41,11 @@ test("@focused renders the shell and navigates with existing controls", async ({
 
 test("@focused reloads a direct route and restores history selections", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404, 3);
+
   const route = "/ui/jobs/a%2Fb/versions/2?namespace=dev";
   await page.goto(loom.origin + route);
   await expect(page).toHaveURL(loom.origin + route);
@@ -180,7 +183,13 @@ test("@focused preserves shell focus and appearance while metadata loads", async
   ).toBeFocused();
 });
 
-test("has no automated accessibility violations", async ({ page, loom }) => {
+test("has no automated accessibility violations", async ({
+  page,
+  consoleGuard,
+  loom,
+}) => {
+  consoleGuard.allowHttpError(404);
+
   for (const route of [
     "/ui/jobs?namespace=default",
     "/ui/jobs?namespace=dev&q=cat",

@@ -325,9 +325,12 @@ test("@focused keeps rapid keyboard search text, URL and results exact", async (
 
 test("@focused keeps narrow tables and alert actions readable", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(500, 2);
+
   await registerVersion(request, loom.origin, "default", "catalog-api");
   await registerVersion(
     request,
@@ -640,9 +643,12 @@ test("@focused shows pending job overview feedback while metadata loads", async 
 
 test("@focused retries only the failed namespace read", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(500);
+
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   let jobsRequests = 0;
   let namespaceRequests = 0;
@@ -729,9 +735,12 @@ test("@focused preserves escaped job IDs from Jobs list links", async ({
 
 test("@focused retries only the failed jobs read", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(500);
+
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   let namespaceRequests = 0;
   let jobsRequests = 0;
@@ -775,8 +784,11 @@ test("@focused retries only the failed jobs read", async ({
 
 test("failed jobs and namespace alerts have no automated accessibility violations", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(500, 2);
+
   await page.route("**/v1/namespaces", (route) =>
     route.fulfill({
       status: 500,

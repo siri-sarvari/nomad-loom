@@ -7,6 +7,23 @@ const transport = {
   message: "Keep transport libraries inside the API.",
 };
 
+const blockerMessage =
+  "Register navigation blocking only in the active route-tree owner.";
+const blockerSyntax = [
+  "ImportSpecifier[imported.name='useBlocker']",
+  "ImportSpecifier[imported.value='useBlocker']",
+  "ExportSpecifier[local.name='useBlocker']",
+  "ExportSpecifier[exported.name='useBlocker']",
+  "ExportSpecifier[local.value='useBlocker']",
+  "ExportSpecifier[exported.value='useBlocker']",
+  "ExportAllDeclaration[source.value='react-router']",
+  "ObjectPattern > Property[key.name='useBlocker']",
+  "ObjectPattern > Property[computed=true][key.value='useBlocker']",
+  "MemberExpression[property.name='useBlocker']",
+  "MemberExpression[computed=true][property.value='useBlocker']",
+  "CallExpression[callee.name='useBlocker']",
+].map((selector) => ({ selector, message: blockerMessage }));
+
 // no-restricted-imports covers static imports and re-exports only.
 function restrictImports(...patterns) {
   return {
@@ -23,6 +40,21 @@ function restrictImports(...patterns) {
     ],
   };
 }
+
+function withBlockerRestriction(rules) {
+  return {
+    ...rules,
+    "no-restricted-syntax": [
+      ...rules["no-restricted-syntax"],
+      ...blockerSyntax,
+    ],
+  };
+}
+
+const appImportRules = restrictImports(transport, {
+  regex: /(^|\/)api\/.+/.source,
+  message: "Import the public API entry point.",
+});
 
 export default [
   {
@@ -56,11 +88,18 @@ export default [
           checkGlobalObject: true,
         },
       ],
-      ...restrictImports(transport, {
-        regex: /(^|\/)api\/.+/.source,
-        message: "Import the public API entry point.",
-      }),
+      ...withBlockerRestriction(appImportRules),
     },
+  },
+  {
+    // Route-tree owners allowed to register the single navigation blocker for
+    // their route: InspectionPage guards both inspection tabs through one
+    // shared owner, and RegistrationPage is the sole writer on its route.
+    files: [
+      "src/features/inspection/InspectionPage.tsx",
+      "src/features/registration/RegistrationPage.tsx",
+    ],
+    rules: appImportRules,
   },
   {
     files: ["src/api/**/*.{ts,tsx}"],
@@ -80,12 +119,14 @@ export default [
   },
   {
     files: ["src/shared/**"],
-    rules: restrictImports(transport, {
-      regex:
-        /(^|\/)(api|loaders|reads|resources|scopedReads)(\/|$)|(^|\/)features\/.+/
-          .source,
-      message:
-        "Keep shared controls independent of the API, features and registry reads.",
-    }),
+    rules: withBlockerRestriction(
+      restrictImports(transport, {
+        regex:
+          /(^|\/)(api|loaders|reads|resources|scopedReads)(\/|$)|(^|\/)features\/.+/
+            .source,
+        message:
+          "Keep shared controls independent of the API, features and registry reads.",
+      }),
+    ),
   },
 ];

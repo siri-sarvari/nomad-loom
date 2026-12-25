@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useReducer,
   useRef,
   useState,
@@ -12,20 +11,21 @@ import {
   Alert,
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
-import { useBlocker, useRevalidator } from "react-router";
+import { useRevalidator } from "react-router";
 import { RegistryError, setDefault, setLabel } from "../../api";
 import type { JobDetail, VersionDetail } from "../../loaders";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import {
+  useInspectionWriteNavigation,
+  type InspectionWriteKind,
+  type InspectionWriteToken,
+} from "./writeNavigation";
 
 type Target = { namespace: string; id: string };
 type LabelAction = "save" | "remove";
@@ -124,20 +124,19 @@ export function VersionActions({
   onFocusSelectedVersion: () => void;
 }) {
   const revalidator = useRevalidator();
+  const writes = useInspectionWriteNavigation();
   const narrow = useNarrowLayout();
-  const inProgressTitle = useId();
-  const inProgressDescription = useId();
   const mounted = useRef(true);
-  const writeInFlight = useRef(false);
+  const writeToken = useRef<InspectionWriteToken | null>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const labelTrigger = useRef<HTMLButtonElement>(null);
   const labelConflictNotice = useRef<HTMLDivElement>(null);
+  const labelWriteErrorNotice = useRef<HTMLDivElement>(null);
   const defaultWarning = useRef<HTMLDivElement>(null);
   const defaultError = useRef<HTMLDivElement>(null);
   const focusLabelTrigger = useRef(false);
   const focusLabelAfterRefresh = useRef(false);
   const focusSelectedAfterDefault = useRef(false);
-  const [writing, setWriting] = useState(false);
   const [labelEditing, setLabelEditing] = useState(false);
   const [labelDraft, setLabelDraft] = useState("");
   const [labelIndex, setLabelIndex] = useState(job.modify_index);
@@ -149,14 +148,8 @@ export function VersionActions({
   );
   const [defaultFlow, setDefaultFlow] = useState<DefaultFlow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (!writeInFlight.current) return false;
-    return (
-      currentLocation.pathname !== nextLocation.pathname ||
-      currentLocation.search !== nextLocation.search
-    );
-  });
-  const blocked = blocker.state === "blocked";
+  const navigationBlocked = writes.navigationBlocked;
+  const removalPending = writes.pendingKind === "removal";
 
   const refreshing = revalidator.state === "loading";
   const labelRecovery = useRecoverySnapshot(
@@ -188,7 +181,10 @@ export function VersionActions({
     labelConflict !== null && !labelConflictRefreshed;
   const labelRecoveryFailed = labelWaitingForRefresh && refreshFailure !== null;
   const labelBusy =
-    labelPending !== null || refreshing || labelWaitingForRefresh;
+    labelPending !== null ||
+    refreshing ||
+    labelWaitingForRefresh ||
+    removalPending;
   const defaultLiveRefreshed = Boolean(
     defaultFlow?.jobAtFailure &&
     job !== defaultFlow.jobAtFailure &&
@@ -214,9 +210,16 @@ export function VersionActions({
     (defaultFlow.phase === "submitting" ||
       (defaultFlow.phase === "refreshing" && defaultRefreshing));
   const defaultConfirmDisabled =
-    defaultFlow !== null &&
-    defaultFlow.phase === "refreshing" &&
-    !defaultRefreshed;
+    removalPending ||
+    (defaultFlow !== null &&
+      defaultFlow.phase === "refreshing" &&
+      !defaultRefreshed);
+  const defaultUnavailable =
+    refreshing ||
+    labelPending !== null ||
+    labelWaitingForRefresh ||
+    defaultPending ||
+    removalPending;
   const defaultReason = defaultFlow?.reason;
   const defaultFlowError = defaultFlow?.error;
   const currentDefault = defaultFlow
@@ -268,12 +271,12 @@ export function VersionActions({
   }, [defaultFlow, refreshing, onFocusSelectedVersion]);
 
   useEffect(() => {
-    if (!writing && blocked) blocker.reset?.();
-  }, [writing, blocked, blocker]);
-
-  useEffect(() => {
     if (labelConflictRefreshed) labelConflictNotice.current?.focus();
   }, [labelConflictRefreshed]);
+
+  useEffect(() => {
+    if (labelWriteError) labelWriteErrorNotice.current?.focus();
+  }, [labelWriteError]);
 
   useEffect(() => {
     if ((defaultRefreshed && defaultReason) || defaultRecoveryFailed)
@@ -284,14 +287,15 @@ export function VersionActions({
     if (defaultFlowError) defaultError.current?.focus();
   }, [defaultFlowError]);
 
-  function beginWrite() {
-    writeInFlight.current = true;
-    setWriting(true);
+  function beginWrite(kind: InspectionWriteKind) {
+    const token = writes.beginWrite(kind);
+    writeToken.current = token;
+    return token;
   }
 
-  function endWrite() {
-    writeInFlight.current = false;
-    if (mounted.current) setWriting(false);
+  function endWrite(token: InspectionWriteToken) {
+    if (writeToken.current === token) writeToken.current = null;
+    writes.finishWrite(token);
   }
 
   async function refreshRoute() {
@@ -303,7 +307,7 @@ export function VersionActions({
   }
 
   function startLabelEdit() {
-    if (!detail || labelPending !== null || refreshing) return;
+    if (!detail || labelBusy) return;
     setLabelDraft(detail.label ?? "");
     setLabelIndex(job.modify_index);
     setLabelFieldError(null);
@@ -344,7 +348,7 @@ export function VersionActions({
         ? labelReviewedJob.modify_index
         : labelIndex;
     const requestJob = job;
-    beginWrite();
+    const token = beginWrite("label");
     setLabelPending(action);
     setLabelFieldError(null);
     setLabelWriteError(null);
@@ -355,7 +359,7 @@ export function VersionActions({
         { namespace: target.namespace, id: target.id, version },
         { label: action === "remove" ? null : label, modify_index: index },
       );
-      endWrite();
+      endWrite(token);
       if (!mounted.current) {
         void refreshRoute();
         return;
@@ -372,7 +376,7 @@ export function VersionActions({
       await refreshRoute();
     } catch (error) {
       if (!mounted.current) {
-        endWrite();
+        endWrite(token);
         if (isIndexConflict(error) || isUnknownOutcome(error))
           void refreshRoute();
         return;
@@ -385,10 +389,10 @@ export function VersionActions({
           jobAtFailure: requestJob,
         });
         await refreshRoute();
-        endWrite();
+        endWrite(token);
         return;
       }
-      endWrite();
+      endWrite(token);
       setLabelPending(null);
       setLabelWriteError(messageOf(error));
     }
@@ -411,7 +415,7 @@ export function VersionActions({
   }
 
   function openDefaultDialog() {
-    if (!detail || refreshing || labelPending !== null || defaultFlow) return;
+    if (!detail || defaultUnavailable || defaultFlow) return;
     setNotice(null);
     setDefaultFlow({
       phase: "confirming",
@@ -422,9 +426,8 @@ export function VersionActions({
   }
 
   async function confirmDefault() {
-    if (!defaultFlow || !detail) return;
+    if (!defaultFlow || !detail || defaultConfirmDisabled) return;
     if (defaultFlow.phase === "submitting") return;
-    if (defaultFlow.phase === "refreshing" && !defaultRefreshed) return;
     if (alreadyDefault) {
       focusSelectedAfterDefault.current = true;
       setDefaultFlow(null);
@@ -443,7 +446,7 @@ export function VersionActions({
       proposedVersion: defaultFlow.proposedVersion,
     };
     const requestJob = job;
-    beginWrite();
+    const token = beginWrite("default");
     setDefaultFlow(request);
     setNotice(null);
     try {
@@ -451,7 +454,7 @@ export function VersionActions({
         version: request.proposedVersion,
         modify_index: request.index,
       });
-      endWrite();
+      endWrite(token);
       if (!mounted.current) {
         void refreshRoute();
         return;
@@ -464,7 +467,7 @@ export function VersionActions({
       await refreshRoute();
     } catch (error) {
       if (!mounted.current) {
-        endWrite();
+        endWrite(token);
         if (isIndexConflict(error) || isUnknownOutcome(error))
           void refreshRoute();
         return;
@@ -477,10 +480,10 @@ export function VersionActions({
           reason: isIndexConflict(error) ? "conflict" : "unknown",
         });
         await refreshRoute();
-        endWrite();
+        endWrite(token);
         return;
       }
-      endWrite();
+      endWrite(token);
       setDefaultFlow({
         ...request,
         phase: "confirming",
@@ -666,7 +669,7 @@ export function VersionActions({
                 size="small"
                 variant="outlined"
                 onClick={startLabelEdit}
-                disabled={refreshing || labelPending !== null}
+                disabled={labelBusy}
               >
                 {currentLabel !== null ? "Edit" : "Add label"}
               </Button>
@@ -677,12 +680,7 @@ export function VersionActions({
                 size="small"
                 variant="outlined"
                 onClick={openDefaultDialog}
-                disabled={
-                  refreshing ||
-                  labelPending !== null ||
-                  labelWaitingForRefresh ||
-                  defaultPending
-                }
+                disabled={defaultUnavailable}
               >
                 Make default
               </Button>
@@ -691,7 +689,12 @@ export function VersionActions({
         )}
       </Stack>
       {labelWriteError && (
-        <Alert severity="error" role="alert">
+        <Alert
+          ref={labelWriteErrorNotice}
+          tabIndex={-1}
+          severity="error"
+          role="alert"
+        >
           {labelWriteError}
         </Alert>
       )}
@@ -775,7 +778,7 @@ export function VersionActions({
       )}
       {defaultFlow && (
         <ConfirmDialog
-          open={!blocked}
+          open={!navigationBlocked}
           title={
             alreadyDefault
               ? `Version v${proposedDefault} is already the default`
@@ -790,27 +793,6 @@ export function VersionActions({
           {defaultDialogContent}
         </ConfirmDialog>
       )}
-      <Dialog
-        open={blocked}
-        aria-labelledby={inProgressTitle}
-        aria-describedby={inProgressDescription}
-        onClose={() => blocker.reset?.()}
-        fullWidth
-        maxWidth="sm"
-        slotProps={{ paper: { sx: { m: 2, width: "calc(100% - 32px)" } } }}
-      >
-        <DialogTitle id={inProgressTitle}>Update in progress</DialogTitle>
-        <DialogContent id={inProgressDescription}>
-          Wait for the registry update response before leaving. The update may
-          still succeed even if you leave, and this page is where you will see
-          whether it succeeded.
-        </DialogContent>
-        <DialogActions>
-          <Button autoFocus onClick={() => blocker.reset?.()}>
-            Stay here
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Stack>
   );
 }

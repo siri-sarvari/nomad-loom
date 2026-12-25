@@ -42,8 +42,11 @@ async function downloadBytes(page: Page, buttonName: string) {
 
 test("@focused retrieves and downloads uploaded source with exact fidelity and browser hygiene", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404);
+
   const consoleMessages: string[] = [];
   page.on("console", (message) => consoleMessages.push(message.text()));
   await page.addInitScript(() => {
@@ -250,9 +253,12 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
 
 test("@focused keeps metadata usable after a source failure and downloads {} for omitted variables", async ({
   page,
+  consoleGuard,
   loom,
   request,
 }) => {
+  consoleGuard.allowHttpError(500);
+
   const jobspec =
     'job "plain" {\n  namespace = "production"\n  task "app" { driver = "docker" }\n}\n';
   const registered = await request.post(loom.origin + "/v1/jobs", {

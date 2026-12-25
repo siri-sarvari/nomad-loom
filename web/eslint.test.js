@@ -20,6 +20,62 @@ it("ignores generated files", async () => {
 });
 
 it.each([
+  "src/features/inspection/UnregisterJob.tsx",
+  "src/features/inspection/VersionActions.tsx",
+  "src/shared/Example.tsx",
+  "src/pendingNavigation.ts",
+])(
+  "rejects useBlocker outside the route-tree owners in %s",
+  async (filePath) => {
+    const [result] = await eslint.lintText(
+      'import { useBlocker } from "react-router";\nexport function useProbe() { return useBlocker(() => false); }',
+      { filePath },
+    );
+    expect(result.messages).toContainEqual(
+      expect.objectContaining({
+        severity: 2,
+        ruleId: "no-restricted-syntax",
+        message: expect.stringContaining("route-tree owner"),
+      }),
+    );
+  },
+);
+
+it.each([
+  'import { useBlocker as blockNavigation } from "react-router";\nexport function useProbe() { return blockNavigation(() => false); }',
+  'import * as router from "react-router";\nexport function useProbe() { return router.useBlocker(() => false); }',
+  'import * as router from "react-router";\nexport function useProbe() { return router["useBlocker"](() => false); }',
+  'import * as router from "react-router";\nconst { ["useBlocker"]: block } = router;\nexport function useProbe() { return block(() => false); }',
+  'import { "useBlocker" as blockNavigation } from "react-router";\nexport function useProbe() { return blockNavigation(() => false); }',
+  'export { useBlocker } from "react-router";',
+  'export { useBlocker as blockNavigation } from "react-router";',
+  'export { "useBlocker" as blockNavigation } from "react-router";',
+  'export * from "react-router";',
+])("rejects alternate useBlocker access: %s", async (code) => {
+  const [result] = await eslint.lintText(code, {
+    filePath: "src/features/inspection/UnregisterJob.tsx",
+  });
+  expect(result.messages).toContainEqual(
+    expect.objectContaining({
+      severity: 2,
+      ruleId: "no-restricted-syntax",
+      message: expect.stringContaining("route-tree owner"),
+    }),
+  );
+});
+
+it.each([
+  "src/features/inspection/InspectionPage.tsx",
+  "src/features/registration/RegistrationPage.tsx",
+])("allows route-tree owner %s to use useBlocker", async (filePath) => {
+  const [result] = await eslint.lintText(
+    'import { useBlocker } from "react-router";\nexport function useProbe() { return useBlocker(() => false); }',
+    { filePath },
+  );
+  expect(result.messages).toEqual([]);
+});
+
+it.each([
   ["src/api/example.ts", 'fetch("/v1/jobs")'],
   [control, 'window.matchMedia("print")'],
 ])("allows %s using %s", async (filePath, code) => {

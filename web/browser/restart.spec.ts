@@ -86,8 +86,12 @@ async function selectNamespace(page: Page, namespace: string) {
 
 test("@focused completes the registry workflow across a Loom restart", async ({
   page,
+  consoleGuard,
   loom,
 }) => {
+  consoleGuard.allowHttpError(404, 3);
+  consoleGuard.allowHttpError(400);
+
   const namespace = "development";
   const databaseJobspec = [
     "# original database definition",
