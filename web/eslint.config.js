@@ -10,55 +10,19 @@ const transport = {
 const blockerMessage =
   "Register navigation blocking only in the active route-tree owner.";
 const blockerSyntax = [
-  {
-    selector: "ImportSpecifier[imported.name='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ImportSpecifier[imported.value='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ExportSpecifier[local.name='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ExportSpecifier[exported.name='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ExportSpecifier[local.value='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ExportSpecifier[exported.value='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ExportAllDeclaration[source.value='react-router']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ObjectPattern > Property[key.name='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "ObjectPattern > Property[computed=true][key.value='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "MemberExpression[property.name='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "MemberExpression[computed=true][property.value='useBlocker']",
-    message: blockerMessage,
-  },
-  {
-    selector: "CallExpression[callee.name='useBlocker']",
-    message: blockerMessage,
-  },
-];
+  "ImportSpecifier[imported.name='useBlocker']",
+  "ImportSpecifier[imported.value='useBlocker']",
+  "ExportSpecifier[local.name='useBlocker']",
+  "ExportSpecifier[exported.name='useBlocker']",
+  "ExportSpecifier[local.value='useBlocker']",
+  "ExportSpecifier[exported.value='useBlocker']",
+  "ExportAllDeclaration[source.value='react-router']",
+  "ObjectPattern > Property[key.name='useBlocker']",
+  "ObjectPattern > Property[computed=true][key.value='useBlocker']",
+  "MemberExpression[property.name='useBlocker']",
+  "MemberExpression[computed=true][property.value='useBlocker']",
+  "CallExpression[callee.name='useBlocker']",
+].map((selector) => ({ selector, message: blockerMessage }));
 
 // no-restricted-imports covers static imports and re-exports only.
 function restrictImports(...patterns) {
@@ -86,6 +50,11 @@ function withBlockerRestriction(rules) {
     ],
   };
 }
+
+const appImportRules = restrictImports(transport, {
+  regex: /(^|\/)api\/.+/.source,
+  message: "Import the public API entry point.",
+});
 
 export default [
   {
@@ -119,12 +88,7 @@ export default [
           checkGlobalObject: true,
         },
       ],
-      ...withBlockerRestriction(
-        restrictImports(transport, {
-          regex: /(^|\/)api\/.+/.source,
-          message: "Import the public API entry point.",
-        }),
-      ),
+      ...withBlockerRestriction(appImportRules),
     },
   },
   {
@@ -135,10 +99,7 @@ export default [
       "src/features/inspection/InspectionPage.tsx",
       "src/features/registration/RegistrationPage.tsx",
     ],
-    rules: restrictImports(transport, {
-      regex: /(^|\/)api\/.+/.source,
-      message: "Import the public API entry point.",
-    }),
+    rules: appImportRules,
   },
   {
     files: ["src/api/**/*.{ts,tsx}"],
