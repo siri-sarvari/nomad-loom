@@ -114,6 +114,8 @@ editor's variable and this guide together.
   root `public/` directory; the bundle verifier and embedded server require
   `/ui/assets/` paths.
 - Palette and theme: `web/src/theme/tokens.ts` and `web/src/theme/index.ts`.
+  Shared code references border CSS variables through `borderVars` in
+  `web/src/theme/cssVariables.ts` instead of repeating variable strings.
 - Lint guard: `web/eslint.config.js` rejects literal colors outside the
   theme module; palette values must come from tokens or theme CSS variables.
 - Feature code and shared controls must use semantic palette keys or CSS

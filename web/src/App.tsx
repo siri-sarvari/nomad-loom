@@ -18,6 +18,7 @@ import {
 } from "react-router";
 import { jobsUrl, readRoute, registerUrl } from "./urls";
 import { theme } from "./theme";
+import { borderVars } from "./theme/cssVariables";
 import { invalidateDependentsResources } from "./resources";
 import { BrandMark } from "./shared/BrandMark";
 
@@ -43,7 +44,7 @@ function Appearance() {
           font: "inherit",
           fontSize: "0.875rem",
           border: 1,
-          borderColor: "var(--mui-palette-border-control)",
+          borderColor: borderVars.control,
           borderRadius: 1,
           p: 1,
           minHeight: 40,

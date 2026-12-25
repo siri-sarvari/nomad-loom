@@ -16,6 +16,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { borderVars } from "../theme/cssVariables";
 
 export type EditorDiagnostic = {
   line: number;
@@ -278,9 +279,7 @@ export function CodeEditor({
       ref={host}
       sx={{
         border: 1,
-        borderColor: invalid
-          ? "error.main"
-          : "var(--mui-palette-border-control)",
+        borderColor: invalid ? "error.main" : borderVars.control,
         borderRadius: 1,
         overflow: "hidden",
         maxHeight,

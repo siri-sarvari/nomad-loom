@@ -48,6 +48,7 @@ import { CodeEditor, type EditorDiagnostic } from "../../shared/CodeEditor";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
 import type { RegistrationNotice } from "../../shared/registrationNotice";
+import { borderVars } from "../../theme/cssVariables";
 import { jobUrl, jobsUrl, versionUrl } from "../../urls";
 import {
   activeJobspec,
@@ -1409,7 +1410,7 @@ export function RegistrationPage() {
                       borderStyle: "dashed",
                       borderColor: jobspecInvalid
                         ? "error.main"
-                        : "var(--mui-palette-border-control)",
+                        : borderVars.control,
                       borderRadius: 1,
                       p: 3,
                       textAlign: "center",
@@ -1442,7 +1443,7 @@ export function RegistrationPage() {
                     sx={{
                       border: 1,
                       borderStyle: "dashed",
-                      borderColor: "var(--mui-palette-border-control)",
+                      borderColor: borderVars.control,
                       borderRadius: 1,
                       p: 1.5,
                       textAlign: "center",

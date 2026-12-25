@@ -1,4 +1,5 @@
 import { createTheme, type CssVarsTheme } from "@mui/material/styles";
+import { borderVars } from "./cssVariables";
 import { fonts, themeTokens, type SchemeTokens } from "./tokens";
 
 declare module "@mui/material/styles" {
@@ -138,7 +139,7 @@ const baseTheme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         notchedOutline: {
-          borderColor: "var(--mui-palette-border-control)",
+          borderColor: borderVars.control,
         },
         root: {
           "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
@@ -154,7 +155,7 @@ const baseTheme = createTheme({
       styleOverrides: {
         root: {
           "&.MuiPaper-outlined": {
-            borderColor: "var(--mui-palette-border-strong)",
+            borderColor: borderVars.strong,
           },
         },
       },
