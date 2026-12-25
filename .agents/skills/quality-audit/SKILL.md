@@ -53,18 +53,32 @@ Review unchanged areas too, even when starting from a previous audit.
   Look for duplicated rules that can diverge, avoidable indirection, hidden
   dependencies and hard-to-follow control flow. Try explaining what could
   be deleted and what guarantee would be lost. Check whether an interface
-  protects a meaningful boundary before suggesting removal. Tie Go
-  idioms and readability concerns to mistakes or maintenance costs.
+  protects a meaningful boundary before suggesting removal. Tie Go and
+  frontend language, framework and interface idioms and readability concerns
+  to mistakes or maintenance costs.
+- **Interface and accessibility.** Trace browser routes, reads, drafts,
+  writes and recovery paths against the
+  [web interface specification](../../../docs/product/web-interface.md) and
+  [frontend architecture](../../../docs/architecture/frontend.md). Check
+  keyboard access, focus, loading/error/empty states, appearance, responsive
+  layout and visual behavior against the specification, including whether
+  relevant browser and visual-verification evidence exists.
 - **Correctness, reliability and security.** Trace failure, cancellation,
   shutdown and recovery paths. Check resource ownership, concurrent access,
   partial failures, trust boundaries, input handling and sensitive logging.
   Verify the documented guarantees for state changes and external effects.
-- **Tests.** Apply the [testing principles](../../../docs/development/testing-principles.md).
-  Identify observable failures that could escape existing tests, redundant
-  scenarios and brittle assertions. Inspect the applicable
-  [verification commands](../../../docs/development/verification.md) for
-  side effects before running safe checks, including race detection where
-  available. Skip unsafe checks and disclose verification limits.
+- **Tests and verification.** Apply the
+  [testing principles](../../../docs/development/testing-principles.md) and
+  [verification guide](../../../docs/development/verification.md). Identify
+  observable failures that could escape existing checks, redundant scenarios
+  and brittle assertions. Inspect applicable verification commands for side
+  effects before running safe checks, including race detection where
+  available. Distinguish automated results from inferential verification
+  such as visual inspection. Check whether passing checks could conceal
+  missing behavior, skip required projects or rely on absent evidence.
+  Assess whether required guides are paired with checks and whether review
+  and visual verification actually occur rather than existing only on paper.
+  Skip unsafe checks and disclose verification limits.
 
 ## Prioritize and discuss
 
