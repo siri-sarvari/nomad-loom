@@ -83,12 +83,15 @@ for recovery. Never parse message text to identify a field or location.
 
 Evaluation and registration errors may include a structured `diagnostic`
 alongside the code and message. It identifies the affected `jobspec` or
-`variables` input when known. Include a line and column only when they
-reliably locate the error in the submitted input; omit the location when
-unknown. Clients must handle errors without a location or without a
-diagnostic. Never echo jobspec content, supplied variable values or raw
-parser output. Dependency errors keep their existing code and message
-contract without input diagnostics.
+`variables` input when known. Include a one-based line and Unicode
+grapheme-cluster column only when they reliably locate the error in the
+submitted input; omit the location when unknown. Local validation and
+server diagnostics use the same convention, so clients map locations to
+editor text without splitting grapheme clusters. Clients must handle
+errors without a location or without a diagnostic. Never echo jobspec
+content, supplied variable values or raw parser output. Dependency
+errors keep their existing code and message contract without input
+diagnostics.
 
 Distinguish a confirmed rejection before commit from a request whose
 outcome is unknown. A lost response or client timeout does not establish

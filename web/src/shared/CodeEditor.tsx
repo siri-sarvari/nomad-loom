@@ -102,28 +102,47 @@ const editorTheme = EditorView.theme({
   },
 });
 
+const graphemeSegmenter = new Intl.Segmenter(undefined, {
+  granularity: "grapheme",
+});
+
+function clampedPosition(value: number | undefined) {
+  if (value === undefined || !Number.isFinite(value)) return 1;
+  return Math.max(1, Math.trunc(value));
+}
+
+export function diagnosticRange(
+  state: EditorState,
+  diagnostic: Pick<EditorDiagnostic, "line" | "column">,
+) {
+  const line = state.doc.line(
+    Math.min(clampedPosition(diagnostic.line), state.doc.lines),
+  );
+  if (line.length === 0) return { from: line.from, to: line.from };
+
+  let remaining = clampedPosition(diagnostic.column);
+  let last = { from: line.from, to: line.from };
+  for (const part of graphemeSegmenter.segment(line.text)) {
+    const range = {
+      from: line.from + part.index,
+      to: line.from + part.index + part.segment.length,
+    };
+    if (remaining === 1) return range;
+    remaining -= 1;
+    last = range;
+  }
+  return last;
+}
+
 function diagnosticSpecs(
   state: EditorState,
   diagnostics: readonly EditorDiagnostic[],
 ) {
-  return diagnostics.map((diagnostic) => {
-    const lineNumber = Math.min(
-      Math.max(1, Math.trunc(diagnostic.line)),
-      state.doc.lines,
-    );
-    const line = state.doc.line(lineNumber);
-    const column = Math.max(1, Math.trunc(diagnostic.column ?? 1));
-    const offset = line.from + column - 1;
-    const from =
-      offset >= line.to && line.to > line.from ? line.to - 1 : line.from;
-    const to = Math.min(from + 1, line.to);
-    return {
-      from,
-      to: Math.max(from, to),
-      severity: "error" as const,
-      message: diagnostic.message,
-    };
-  });
+  return diagnostics.map((diagnostic) => ({
+    ...diagnosticRange(state, diagnostic),
+    severity: "error" as const,
+    message: diagnostic.message,
+  }));
 }
 
 function contentAttributes(
