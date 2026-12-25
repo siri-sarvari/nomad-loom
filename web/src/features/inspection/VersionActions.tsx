@@ -148,8 +148,8 @@ export function VersionActions({
   );
   const [defaultFlow, setDefaultFlow] = useState<DefaultFlow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const blocked = writes.blocked;
-  const removalPending = writes.pendingKinds.includes("removal");
+  const navigationBlocked = writes.navigationBlocked;
+  const removalPending = writes.pendingKind === "removal";
 
   const refreshing = revalidator.state === "loading";
   const labelRecovery = useRecoverySnapshot(
@@ -785,7 +785,7 @@ export function VersionActions({
       )}
       {defaultFlow && (
         <ConfirmDialog
-          open={!blocked}
+          open={!navigationBlocked}
           title={
             alreadyDefault
               ? `Version v${proposedDefault} is already the default`

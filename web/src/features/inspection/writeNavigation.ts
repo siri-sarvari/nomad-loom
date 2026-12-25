@@ -10,14 +10,11 @@ export type InspectionWriteDestination = {
 };
 
 export type InspectionWriteNavigation = {
-  readonly blocked: boolean;
-  readonly pendingKinds: readonly InspectionWriteKind[];
+  readonly navigationBlocked: boolean;
+  readonly pendingKind: InspectionWriteKind | null;
   beginWrite(kind: InspectionWriteKind): InspectionWriteToken;
-  finishWrite(
-    token: InspectionWriteToken,
-    destination?: InspectionWriteDestination,
-  ): void;
-  navigateAfterWrite(destination: InspectionWriteDestination): void;
+  finishWrite(token: InspectionWriteToken): void;
+  navigateTo(destination: InspectionWriteDestination): void;
 };
 
 export const InspectionWriteNavigationContext =

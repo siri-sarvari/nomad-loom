@@ -169,8 +169,8 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       url: jobsUrl({ namespace: target.namespace, q }),
       state: { removalNotice: notice },
     };
-    if (token === undefined) writes.navigateAfterWrite(nextDestination);
-    else writes.finishWrite(token, nextDestination);
+    writes.navigateTo(nextDestination);
+    if (token !== undefined) writes.finishWrite(token);
   }
 
   function leaveMissingJob() {
@@ -427,7 +427,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
         size="small"
         variant="outlined"
         color="inherit"
-        disabled={writes.pendingKinds.length > 0}
+        disabled={writes.pendingKind !== null}
         aria-haspopup="menu"
         aria-expanded={menuAnchor !== null ? true : undefined}
         aria-controls={menuAnchor !== null ? menuId : undefined}
@@ -466,7 +466,7 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
       </Menu>
       {open && (
         <ConfirmDialog
-          open={!writes.blocked}
+          open={!writes.navigationBlocked}
           title={missing ? "Job not found" : "Unregister job?"}
           action={missing ? "Return to Jobs" : "Unregister job"}
           pending={submitting}

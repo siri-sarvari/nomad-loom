@@ -85,84 +85,74 @@ function InspectionWriteGuard({ children }: { children: ReactNode }) {
   const progressTitle = useId();
   const progressDescription = useId();
   const nextToken = useRef(0);
-  const pending = useRef(new Map<InspectionWriteToken, InspectionWriteKind>());
-  const [pendingKinds, setPendingKinds] = useState<
-    readonly InspectionWriteKind[]
-  >([]);
+  const active = useRef<{
+    token: InspectionWriteToken;
+    kind: InspectionWriteKind;
+  } | null>(null);
+  const [pendingKind, setPendingKind] = useState<InspectionWriteKind | null>(
+    null,
+  );
   const [destination, setDestination] =
     useState<InspectionWriteDestination | null>(null);
   const destinationRef = useRef<InspectionWriteDestination | null>(null);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      (pending.current.size > 0 || destinationRef.current !== null) &&
+      (active.current !== null || destinationRef.current !== null) &&
       (currentLocation.pathname !== nextLocation.pathname ||
         currentLocation.search !== nextLocation.search),
   );
-  const blocked = blocker.state === "blocked";
+  const navigationBlocked = blocker.state === "blocked";
 
-  const beginWrite = useCallback((kind: InspectionWriteKind) => {
+  function beginWrite(kind: InspectionWriteKind) {
     const token = ++nextToken.current;
-    pending.current.set(token, kind);
-    setPendingKinds([...pending.current.values()]);
+    active.current = { token, kind };
+    setPendingKind(kind);
     return token;
-  }, []);
+  }
 
-  const navigateAfterWrite = useCallback(
-    (nextDestination: InspectionWriteDestination) => {
-      destinationRef.current = nextDestination;
-      setDestination(nextDestination);
-    },
-    [],
-  );
+  function navigateTo(nextDestination: InspectionWriteDestination) {
+    destinationRef.current = nextDestination;
+    setDestination(nextDestination);
+  }
 
-  const finishWrite = useCallback(
-    (
-      token: InspectionWriteToken,
-      nextDestination?: InspectionWriteDestination,
-    ) => {
-      if (!pending.current.has(token)) return;
-      if (nextDestination) {
-        destinationRef.current = nextDestination;
-        setDestination(nextDestination);
-      }
-      pending.current.delete(token);
-      setPendingKinds([...pending.current.values()]);
-    },
-    [],
-  );
+  function finishWrite(token: InspectionWriteToken) {
+    if (active.current?.token !== token) return;
+    active.current = null;
+    setPendingKind(null);
+  }
 
   useLayoutEffect(() => {
-    if (pendingKinds.length > 0 || blocker.state !== "blocked") return;
+    if (pendingKind !== null || blocker.state !== "blocked") return;
     blocker.reset?.();
-  }, [pendingKinds.length, blocker]);
+  }, [pendingKind, blocker]);
 
   useLayoutEffect(() => {
     if (
       !destination ||
       !destinationRef.current ||
-      pendingKinds.length > 0 ||
+      pendingKind !== null ||
       blocker.state === "blocked"
     )
       return;
     const next = destinationRef.current;
     destinationRef.current = null;
     navigate(next.url, { replace: true, state: next.state });
-  }, [destination, pendingKinds, blocker.state, navigate]);
+  }, [destination, pendingKind, blocker.state, navigate]);
 
   const value: InspectionWriteNavigation = {
-    blocked,
-    pendingKinds,
+    navigationBlocked,
+    pendingKind,
     beginWrite,
     finishWrite,
-    navigateAfterWrite,
+    navigateTo,
   };
-  const removalPending = pendingKinds.includes("removal");
+  const removalPending = pendingKind === "removal";
 
   return (
     <InspectionWriteNavigationContext.Provider value={value}>
       {children}
       <Dialog
-        open={blocked && pendingKinds.length > 0}
+        open={navigationBlocked && pendingKind !== null}
         aria-labelledby={progressTitle}
         aria-describedby={progressDescription}
         onClose={() => blocker.reset?.()}
