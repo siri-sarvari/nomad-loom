@@ -1,3 +1,5 @@
+![Nomad Loom — versioned job definitions and explicit operator control](docs/assets/visual-identity/readme-banner.png)
+
 # Nomad Loom
 
 Nomad Loom is an open-source project designed to let operators start and

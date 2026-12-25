@@ -106,6 +106,30 @@ external asset host is required. The wordmark uses the UI sans stack in the
 application header; if the typography changes, update the tokens, the
 editor's variable and this guide together.
 
+## Repository presentation assets
+
+Tracked exports live in `docs/assets/visual-identity/`. Each has an editable
+SVG source and a PNG export:
+
+| Asset | Size | Use |
+| --- | --- | --- |
+| [`readme-banner.png`](../assets/visual-identity/readme-banner.png) | 1280×320 | Embedded at the top of the repository README |
+| [`social-preview.png`](../assets/visual-identity/social-preview.png) | 1280×640 | GitHub repository social preview |
+| [`avatar.png`](../assets/visual-identity/avatar.png) | 512×512 | GitHub account or organization profile picture |
+
+Repository settings are manual: GitHub does not read these files from the
+repository automatically.
+
+- **Social preview:** open the repository on GitHub, then **Settings →
+  General → Social preview → Edit → Upload an image** and choose
+  `docs/assets/visual-identity/social-preview.png`.
+- **Avatar:** GitHub repositories use the owner's account or organization
+  avatar. Open the owner's **Settings → Profile → Profile picture** and
+  upload `docs/assets/visual-identity/avatar.png`. The avatar is cropped to
+  a circle, so the mark is centered inside the safe area. Changing a
+  personal account avatar changes it for every repository owned by that
+  account.
+
 ## Assets and verification
 
 - Runtime mark: `web/src/shared/BrandMark.tsx`.
