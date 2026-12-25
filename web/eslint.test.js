@@ -20,6 +20,35 @@ it("ignores generated files", async () => {
 });
 
 it.each([
+  ["src/features/Probe.tsx", "const color = '#336699';"],
+  ["src/shared/Probe.tsx", "const color = 'rgb(51, 102, 153)';"],
+  ["src/features/Probe.tsx", "const color = `hsl(210, 50%, 40%)`;"],
+  ["src/api/Probe.ts", "const color = '#336699';"],
+  ["browser/probe.spec.ts", "const color = 'rgba(0, 0, 0, 0.5)';"],
+])("rejects raw color literals in %s", async (filePath, code) => {
+  const [result] = await eslint.lintText(code, { filePath });
+  expect(result.messages).toContainEqual(
+    expect.objectContaining({
+      ruleId: "no-restricted-syntax",
+      message: "Use theme palette tokens instead of literal colors.",
+    }),
+  );
+});
+
+it("allows palette tokens and non-color strings", async () => {
+  const [themeResult] = await eslint.lintText(
+    'export const primary = "#3B5BDB";',
+    { filePath: "src/theme/tokens.ts" },
+  );
+  expect(themeResult.messages).toEqual([]);
+  const [featureResult] = await eslint.lintText(
+    'export const anchor = "#main";',
+    { filePath: "src/features/Probe.tsx" },
+  );
+  expect(featureResult.messages).toEqual([]);
+});
+
+it.each([
   "src/features/inspection/UnregisterJob.tsx",
   "src/features/inspection/VersionActions.tsx",
   "src/shared/Example.tsx",

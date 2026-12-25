@@ -62,7 +62,7 @@ const editorTheme = EditorView.theme({
   "&": {
     backgroundColor: "var(--mui-palette-background-paper)",
     color: "var(--mui-palette-text-primary)",
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    fontFamily: "var(--loom-font-mono)",
     fontSize: "0.875rem",
   },
   ".cm-scroller": {

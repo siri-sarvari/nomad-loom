@@ -6,6 +6,15 @@ import {
   type Page,
 } from "@playwright/test";
 import { test } from "./fixture";
+import { themeTokens } from "../src/theme/tokens";
+
+function cssRgb(hex: string) {
+  const value = hex.replace("#", "");
+  const [red, green, blue] = [0, 2, 4].map((index) =>
+    parseInt(value.slice(index, index + 2), 16),
+  );
+  return `rgb(${red}, ${green}, ${blue})`;
+}
 
 function jobspec(id: string, namespace: string) {
   return `job "${id}" {
@@ -1349,7 +1358,10 @@ test("@focused cancels unregistration from either job tab", async ({
   await expect(cancel).toBeFocused();
   const confirm = dialog.getByRole("button", { name: "Unregister job" });
   await expect(confirm).toBeEnabled();
-  await expect(confirm).toHaveCSS("background-color", "rgb(38, 85, 182)");
+  await expect(confirm).toHaveCSS(
+    "background-color",
+    cssRgb(themeTokens.light.primary.main),
+  );
   await waitForDialogSettled(dialog);
   await expectNoAxeViolations(page);
   await cancel.click();

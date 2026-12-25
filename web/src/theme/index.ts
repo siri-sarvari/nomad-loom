@@ -1,36 +1,71 @@
-import { createTheme } from "@mui/material/styles";
-export const theme = createTheme({
+import { createTheme, type CssVarsTheme } from "@mui/material/styles";
+import { fonts, themeTokens, type SchemeTokens } from "./tokens";
+
+declare module "@mui/material/styles" {
+  interface PaletteColor {
+    strong?: string;
+    subtle?: string;
+  }
+
+  interface SimplePaletteColorOptions {
+    strong?: string;
+    subtle?: string;
+  }
+
+  interface Palette {
+    accent: PaletteColor;
+  }
+
+  interface PaletteOptions {
+    accent?: SimplePaletteColorOptions;
+  }
+}
+
+function schemePalette(tokens: SchemeTokens) {
+  return {
+    primary: tokens.primary,
+    secondary: tokens.accent,
+    accent: tokens.accent,
+    background: tokens.background,
+    text: tokens.text,
+    divider: tokens.divider,
+    action: tokens.action,
+    success: tokens.success,
+    warning: tokens.warning,
+    error: tokens.error,
+    info: tokens.info,
+  };
+}
+
+function alertColorStyles(color: "success" | "warning" | "error" | "info") {
+  const name = color[0].toUpperCase() + color.slice(1);
+  return {
+    [`&.MuiAlert-standard.MuiAlert-color${name}`]: {
+      backgroundColor: `var(--mui-palette-${color}-subtle)`,
+      color: `var(--mui-palette-${color}-strong)`,
+      "& .MuiAlert-icon": { color: `var(--mui-palette-${color}-strong)` },
+    },
+    [`&.MuiAlert-outlined.MuiAlert-color${name}`]: {
+      color: `var(--mui-palette-${color}-strong)`,
+      borderColor: `var(--mui-palette-${color}-main)`,
+      "& .MuiAlert-icon": { color: `var(--mui-palette-${color}-main)` },
+    },
+    [`&.MuiAlert-filled.MuiAlert-color${name}`]: {
+      backgroundColor: `var(--mui-palette-${color}-main)`,
+      color: `var(--mui-palette-${color}-contrastText)`,
+      "& .MuiAlert-icon": { color: `var(--mui-palette-${color}-contrastText)` },
+    },
+  };
+}
+
+const baseTheme = createTheme({
   cssVariables: { colorSchemeSelector: "class" },
   colorSchemes: {
-    light: {
-      palette: {
-        primary: { main: "#2655b6" },
-        secondary: { main: "#7b3fa0" },
-        success: { main: "#1b6e20" },
-        warning: { main: "#854d00" },
-        info: { main: "#005f8f" },
-        error: { main: "#b3261e" },
-        background: { default: "#f6f8fb" },
-        text: { primary: "#18243a", secondary: "#46566b", disabled: "#5f6b7d" },
-        action: { disabled: "#5f6b7d", disabledBackground: "#b9c2ce" },
-      },
-    },
-    dark: {
-      palette: {
-        primary: { main: "#9fc0ff" },
-        secondary: { main: "#d7b3f5" },
-        success: { main: "#86d993" },
-        warning: { main: "#ffb74d" },
-        info: { main: "#81d4fa" },
-        error: { main: "#f2b8b5" },
-        background: { default: "#101620", paper: "#192230" },
-        text: { disabled: "#8d9bb0" },
-        action: { disabled: "#8d9bb0", disabledBackground: "#445166" },
-      },
-    },
+    light: { palette: schemePalette(themeTokens.light) },
+    dark: { palette: schemePalette(themeTokens.dark) },
   },
   typography: {
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: fonts.sans,
     h1: { fontWeight: 650, fontSize: "1.75rem" },
     button: { textTransform: "none", fontWeight: 600 },
   },
@@ -42,6 +77,10 @@ export const theme = createTheme({
           [theme.breakpoints.down("sm")]: {
             flexWrap: "wrap",
           },
+          ...alertColorStyles("success"),
+          ...alertColorStyles("warning"),
+          ...alertColorStyles("error"),
+          ...alertColorStyles("info"),
         }),
         message: { overflowWrap: "anywhere" },
         action: ({ theme }) => ({
@@ -97,6 +136,9 @@ export const theme = createTheme({
     },
     MuiCssBaseline: {
       styleOverrides: {
+        ":root": {
+          "--loom-font-mono": fonts.mono,
+        },
         ":focus-visible:not(.MuiInputBase-input), .Mui-focusVisible:not(.MuiInputBase-input)":
           {
             outline: "3px solid var(--mui-palette-primary-main) !important",
@@ -113,3 +155,5 @@ export const theme = createTheme({
     },
   },
 });
+
+export const theme = baseTheme as typeof baseTheme & CssVarsTheme;
