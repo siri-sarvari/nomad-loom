@@ -349,10 +349,14 @@ files.
 
 The Playwright fixture in `web/browser/fixture.ts` fails tests on uncaught
 page errors and unexpected console errors. Intentional failure simulations
-must declare only the exact expected console error output through the
-fixture's `consoleGuard`; do not disable console checks for a whole suite.
-Follow the [testing principles](testing-principles.md) when choosing
-deliberate cases.
+must declare only narrow, test-local expected console errors through the
+fixture's `consoleGuard`: use `allowHttpError` for expected API error
+statuses and `allowNetworkError` for an aborted request. Engines that do not
+report failed network requests register no allowance for them; registered
+unmatched or unused allowances fail. Use `allowError` only for a deliberate
+application console error with a narrow pattern, and do not disable
+console checks for a whole suite. Follow the
+[testing principles](testing-principles.md) when choosing deliberate cases.
 
 For native debugging, run the same tests directly from `web/`; see
 [run Playwright tests](../../CONTRIBUTING.md#run-playwright-tests)

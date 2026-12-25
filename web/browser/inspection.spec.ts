@@ -320,7 +320,7 @@ test("@focused handles missing jobs and versions while preserving namespace and 
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/, 2);
+  consoleGuard.allowHttpError(404, 2);
 
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await registerVersion(request, loom.origin, "dev", "catalog-api");
@@ -472,7 +472,7 @@ test("@focused retries only the failed history read", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await registerVersion(request, loom.origin, "dev", "catalog-api");
@@ -788,7 +788,7 @@ test("@focused retries only a failed dependent-reference read", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "database");
   await registerVersion(request, loom.origin, "dev", "catalog-api", {
@@ -1109,7 +1109,7 @@ test("@focused preserves the newer default when a stale label edit conflicts acr
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 409/);
+  consoleGuard.allowHttpError(409);
 
   const catalogJobspec = variableJobspec("catalog-api", "dev");
   const catalogVariables = { replicas: 2 };
@@ -1478,7 +1478,7 @@ test("@focused refreshes stale removal, keeps the empty namespace and advances c
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 409/);
+  consoleGuard.allowHttpError(409);
 
   await registerVersion(request, loom.origin, "staging", "catalog-api");
   await registerVersion(request, loom.origin, "staging", "catalog-api");

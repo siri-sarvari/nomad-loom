@@ -45,7 +45,7 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(404);
 
   const consoleMessages: string[] = [];
   page.on("console", (message) => consoleMessages.push(message.text()));
@@ -257,7 +257,7 @@ test("@focused keeps metadata usable after a source failure and downloads {} for
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(500);
 
   const jobspec =
     'job "plain" {\n  namespace = "production"\n  task "app" { driver = "docker" }\n}\n';

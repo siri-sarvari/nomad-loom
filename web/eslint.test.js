@@ -44,7 +44,14 @@ it.each([
 it.each([
   'import { useBlocker as blockNavigation } from "react-router";\nexport function useProbe() { return blockNavigation(() => false); }',
   'import * as router from "react-router";\nexport function useProbe() { return router.useBlocker(() => false); }',
-])("rejects aliased or namespace useBlocker use: %s", async (code) => {
+  'import * as router from "react-router";\nexport function useProbe() { return router["useBlocker"](() => false); }',
+  'import * as router from "react-router";\nconst { ["useBlocker"]: block } = router;\nexport function useProbe() { return block(() => false); }',
+  'import { "useBlocker" as blockNavigation } from "react-router";\nexport function useProbe() { return blockNavigation(() => false); }',
+  'export { useBlocker } from "react-router";',
+  'export { useBlocker as blockNavigation } from "react-router";',
+  'export { "useBlocker" as blockNavigation } from "react-router";',
+  'export * from "react-router";',
+])("rejects alternate useBlocker access: %s", async (code) => {
   const [result] = await eslint.lintText(code, {
     filePath: "src/features/inspection/UnregisterJob.tsx",
   });

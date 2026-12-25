@@ -131,6 +131,7 @@ export function VersionActions({
   const labelInput = useRef<HTMLInputElement>(null);
   const labelTrigger = useRef<HTMLButtonElement>(null);
   const labelConflictNotice = useRef<HTMLDivElement>(null);
+  const labelWriteErrorNotice = useRef<HTMLDivElement>(null);
   const defaultWarning = useRef<HTMLDivElement>(null);
   const defaultError = useRef<HTMLDivElement>(null);
   const focusLabelTrigger = useRef(false);
@@ -265,6 +266,10 @@ export function VersionActions({
   useEffect(() => {
     if (labelConflictRefreshed) labelConflictNotice.current?.focus();
   }, [labelConflictRefreshed]);
+
+  useEffect(() => {
+    if (labelWriteError) labelWriteErrorNotice.current?.focus();
+  }, [labelWriteError]);
 
   useEffect(() => {
     if ((defaultRefreshed && defaultReason) || defaultRecoveryFailed)
@@ -691,7 +696,12 @@ export function VersionActions({
         )}
       </Stack>
       {labelWriteError && (
-        <Alert severity="error" role="alert">
+        <Alert
+          ref={labelWriteErrorNotice}
+          tabIndex={-1}
+          severity="error"
+          role="alert"
+        >
           {labelWriteError}
         </Alert>
       )}

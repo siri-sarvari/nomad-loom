@@ -44,7 +44,7 @@ test("@focused reloads a direct route and restores history selections", async ({
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/, 3);
+  consoleGuard.allowHttpError(404, 3);
 
   const route = "/ui/jobs/a%2Fb/versions/2?namespace=dev";
   await page.goto(loom.origin + route);
@@ -188,7 +188,7 @@ test("has no automated accessibility violations", async ({
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(404);
 
   for (const route of [
     "/ui/jobs?namespace=default",

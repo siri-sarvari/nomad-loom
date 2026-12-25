@@ -2445,6 +2445,74 @@ it("keeps the label draft when the server confirms a rejected update", async () 
   expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
 });
 
+it("focuses a confirmed label rejection after a blocked navigation and preserves the draft", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 1,
+    versionOptions: [{ version: 1, label: null }],
+  });
+  let puts = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      if (options?.method === "PUT") {
+        puts += 1;
+        started();
+        await gate;
+        return Response.json(
+          { code: "invalid_request", message: "Label rejected." },
+          { status: 400 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Add label" }));
+  const input = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.type(input, "kept after rejection");
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+  await requestStarted;
+  await user.click(screen.getByRole("link", { name: "Overview" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Update in progress" }),
+  ).toBeTruthy();
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/1?namespace=dev");
+
+  release();
+  const error = await screen.findByText("Label rejected.");
+  const alert = error.closest('[role="alert"]')!;
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Update in progress" }),
+    ).toBeNull(),
+  );
+  await waitFor(() => expect(document.activeElement).toBe(alert));
+  expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  expect(input.value).toBe("kept after rejection");
+  expect(input.disabled).toBe(false);
+  expect(
+    within(selected).getByRole<HTMLButtonElement>("button", { name: "Save" })
+      .disabled,
+  ).toBe(false);
+  expect(puts).toBe(1);
+  expect(store.writes).toEqual([]);
+});
+
 it("shows a confirmed rejection in the default dialog and keeps it open", async () => {
   const user = userEvent.setup();
   const store = editableFixture({

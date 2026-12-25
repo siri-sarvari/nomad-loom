@@ -182,7 +182,7 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(404);
 
   const declarations =
     'variable "replicas" { type = number }\nvariable "ratio" { type = number }\n';
@@ -301,8 +301,8 @@ test("@focused reports an unconfirmed default when post-registration metadata fa
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(500);
 
   let registered = false;
   let metadataFailures = 0;
@@ -353,7 +353,7 @@ test("@focused recovers when a replacement upload is rejected during evaluation"
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(404);
 
   let attempts = 0;
   let startEvaluate!: () => void;
@@ -427,7 +427,7 @@ test("@focused waits for the latest replacement upload before evaluating", async
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/, 2);
+  consoleGuard.allowHttpError(404, 2);
 
   let evaluations = 0;
   page.on("request", (sent) => {
@@ -500,8 +500,8 @@ test("@focused retries job lookup and allows a standalone registration when depe
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/, 2);
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(500, 2);
+  consoleGuard.allowHttpError(404);
 
   let jobLookups = 0;
   let candidateLookups = 0;
@@ -586,7 +586,7 @@ test("@focused reuses an unchanged evaluation and clears pins only when the targ
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/, 2);
+  consoleGuard.allowHttpError(404, 2);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   const jobspec =
@@ -769,7 +769,7 @@ test("@focused refreshes a stale modification index and requires fresh promotion
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 409/);
+  consoleGuard.allowHttpError(409);
 
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   await page.goto(loom.origin + "/ui/register");
@@ -815,8 +815,8 @@ test("@focused explains dependency conflicts and lets the developer change pins"
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 409/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   await registerVersion(request, loom.origin, "dev", "postgres");
@@ -871,8 +871,8 @@ test("@focused refreshes and exposes a missing prerequisite until it is removed"
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 409/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   await page.goto(loom.origin + "/ui/register");
@@ -925,8 +925,8 @@ test("@focused ignores stale prerequisite versions after a refresh", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 409/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   let startVersionResponse!: () => void;
@@ -1011,9 +1011,9 @@ test("@focused blocks submission while prerequisite refresh has failed", async (
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 409/);
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   await page.goto(loom.origin + "/ui/register");
@@ -1104,9 +1104,9 @@ test("@focused fails a pending row version load when prerequisite refresh fails"
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/, 2);
-  consoleGuard.allowError(/status of 409/);
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(404, 2);
+  consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   let startRowRequest!: () => void;
@@ -1204,8 +1204,8 @@ test("@focused explains invalid inputs and preserves both drafts", async ({
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 400/);
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(400);
+  consoleGuard.allowHttpError(404);
 
   const evaluateRequests: string[] = [];
   page.on("request", (sent) => {
@@ -1287,9 +1287,9 @@ test("@focused recovers from target mismatch and invalid dependency declarations
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/, 2);
-  consoleGuard.allowError(/status of 409/);
-  consoleGuard.allowError(/status of 400/);
+  consoleGuard.allowHttpError(404, 2);
+  consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(400);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   let attempts = 0;
@@ -1390,7 +1390,7 @@ test("@focused prevents duplicate pending requests and does not abandon a pendin
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(404);
 
   let evaluateAttempts = 0;
   let startEvaluate!: () => void;
@@ -1554,8 +1554,8 @@ test("@focused surfaces a rejection when a pending navigation dialog is open", a
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 503/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(503);
 
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("catalog-api", "dev"));
@@ -1609,10 +1609,10 @@ test("@focused explains capacity, timeout, request-size and uncertain outcomes w
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 503/, 3);
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/status of 413/);
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(503, 3);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowHttpError(413);
+  consoleGuard.allowHttpError(500);
 
   let evaluateAttempts = 0;
   await page.route("**/v1/jobs/evaluate", async (route) => {
@@ -1777,8 +1777,8 @@ test("@focused warns after a lost response and requires confirmation before resu
   request,
   context,
 }) => {
-  consoleGuard.allowError(/status of 404/);
-  consoleGuard.allowError(/Failed to load resource/);
+  consoleGuard.allowHttpError(404);
+  consoleGuard.allowNetworkError();
 
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("catalog-api", "dev"));
@@ -1884,7 +1884,7 @@ test("@focused keeps registration layouts usable on narrow screens", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 404/);
+  consoleGuard.allowHttpError(404);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
   await page.setViewportSize({ width: 390, height: 844 });

@@ -802,6 +802,101 @@ it.each([
   },
 );
 
+it("keeps the removal destination when an unrelated navigation races the successful response", async () => {
+  const user = userEvent.setup();
+  const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  store.setDeleteOverride(async () => {
+    started();
+    await gate;
+    return undefined;
+  });
+  vi.stubGlobal("fetch", store.send);
+  const router = renderApp(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+
+  const { dialog } = await openUnregister(user);
+  await waitForEligible(dialog);
+  await user.click(
+    within(dialog).getByRole("button", { name: "Unregister job" }),
+  );
+  await requestStarted;
+
+  await act(async () => {
+    release();
+    for (let index = 0; index < 20; index += 1) await Promise.resolve();
+    void router.navigate("/ui/register");
+  });
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat"),
+  );
+  expect(
+    await screen.findByText(/catalog-api was removed from namespace dev\./),
+  ).toBeTruthy();
+  expect(store.deletes).toHaveLength(1);
+});
+
+it("returns to Jobs after staying on a blocked removal and then completing the write", async () => {
+  const user = userEvent.setup();
+  const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  store.setDeleteOverride(async () => {
+    started();
+    await gate;
+    return undefined;
+  });
+  vi.stubGlobal("fetch", store.send);
+  const router = renderApp(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+
+  const { dialog } = await openUnregister(user);
+  await waitForEligible(dialog);
+  await user.click(
+    within(dialog).getByRole("button", { name: "Unregister job" }),
+  );
+  await requestStarted;
+  await act(async () => {
+    void router.navigate("/ui/jobs/catalog-api?namespace=dev&q=cat");
+  });
+  expect(
+    await screen.findByRole("dialog", { name: "Removal in progress" }),
+  ).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Stay here" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Unregister job?" }),
+  ).toBeTruthy();
+  expect(locationNow()).toBe(
+    "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
+  );
+
+  release();
+  await waitFor(() =>
+    expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat"),
+  );
+  expect(
+    await screen.findByText(/catalog-api was removed from namespace dev\./),
+  ).toBeTruthy();
+  expect(store.deletes).toHaveLength(1);
+});
+
 it("keeps an unknown removal on the version route with a focused warning, retry and navigation recovery", async () => {
   const user = userEvent.setup();
   const store = fixture({ jobs: [job("catalog-api", "dev", 2, 2, 2)] });

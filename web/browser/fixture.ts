@@ -158,39 +158,7 @@ export async function startLoom(
   }
 }
 
-type AllowedConsoleError = {
-  pattern: string | RegExp;
-  remaining: number;
-};
-
-type UnexpectedConsoleError = {
-  channel: "error" | "pageerror";
-  message: string;
-};
-
-export interface ConsoleGuard {
-  allowError(pattern: string | RegExp, times?: number): void;
-}
-
-function matchesConsolePattern(pattern: string | RegExp, text: string) {
-  return typeof pattern === "string"
-    ? text.includes(pattern)
-    : pattern.test(text);
-}
-
-function addConsoleAllowance(
-  allowed: AllowedConsoleError[],
-  pattern: string | RegExp,
-  times: number,
-) {
-  if (typeof pattern === "string" && pattern.length === 0)
-    throw new Error("Console allowances require a non-empty pattern.");
-  if (typeof pattern !== "string" && pattern.source.length === 0)
-    throw new Error("Console allowances require a non-empty pattern.");
-  if (!Number.isInteger(times) || times < 1)
-    throw new Error("Console allowance count must be a positive integer.");
-  allowed.push({ pattern, remaining: times });
-}
+import { createConsoleGuard, type ConsoleGuard } from "./consoleGuard";
 
 export const test = base.extend<{
   loom: Loom;
@@ -233,30 +201,17 @@ export const test = base.extend<{
     }
   },
   consoleGuard: [
-    async ({ page, context }, use) => {
-      const allowed: AllowedConsoleError[] = [];
-      const unexpected: UnexpectedConsoleError[] = [];
+    async ({ page, context, browserName }, use) => {
+      const guard = createConsoleGuard({
+        reportsHttpErrors: browserName !== "firefox",
+        reportsNetworkErrors: browserName === "chromium",
+      });
       const attached = new Set<Page>();
-      const onPageError = (error: Error) => {
-        unexpected.push({ channel: "pageerror", message: error.message });
-      };
+      const onPageError = (error: Error) =>
+        guard.recordPageError(error.message);
       const onConsole = (message: ConsoleMessage) => {
         if (message.type() !== "error") return;
-        const text = message.text();
-        const allowance = allowed.find(
-          (candidate) =>
-            candidate.remaining > 0 &&
-            matchesConsolePattern(candidate.pattern, text),
-        );
-        if (allowance) {
-          allowance.remaining -= 1;
-          return;
-        }
-        const location = message.location().url;
-        unexpected.push({
-          channel: "error",
-          message: location ? `${text} (${location})` : text,
-        });
+        guard.recordError(message.text(), message.location().url);
       };
       const attach = (target: Page) => {
         if (attached.has(target)) return;
@@ -269,8 +224,9 @@ export const test = base.extend<{
       context.on("page", onNewPage);
 
       await use({
-        allowError: (pattern, times = 1) =>
-          addConsoleAllowance(allowed, pattern, times),
+        allowError: guard.allowError,
+        allowHttpError: guard.allowHttpError,
+        allowNetworkError: guard.allowNetworkError,
       });
 
       context.off("page", onNewPage);
@@ -278,15 +234,18 @@ export const test = base.extend<{
         target.off("pageerror", onPageError);
         target.off("console", onConsole);
       }
-      if (unexpected.length > 0) {
-        throw new Error(
-          [
-            "Browser console and uncaught page errors must be clean unless explicitly expected.",
-            ...unexpected.map(
-              (entry) => `  ${entry.channel}: ${entry.message}`,
-            ),
-          ].join("\n"),
-        );
+      const { unexpected, unused } = guard.finish();
+      if (unexpected.length > 0 || unused.length > 0) {
+        const lines = [
+          "Browser console and uncaught page errors must be clean unless explicitly expected.",
+        ];
+        for (const entry of unexpected)
+          lines.push(`  ${entry.channel}: ${entry.message}`);
+        for (const entry of unused)
+          lines.push(
+            `  unused allowance: ${entry.pattern} (${entry.remaining} remaining)`,
+          );
+        throw new Error(lines.join("\n"));
       }
     },
     { auto: true },

@@ -89,8 +89,8 @@ test("@focused completes the registry workflow across a Loom restart", async ({
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 404/, 3);
-  consoleGuard.allowError(/status of 400/);
+  consoleGuard.allowHttpError(404, 3);
+  consoleGuard.allowHttpError(400);
 
   const namespace = "development";
   const databaseJobspec = [

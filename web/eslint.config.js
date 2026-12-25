@@ -15,11 +15,43 @@ const blockerSyntax = [
     message: blockerMessage,
   },
   {
+    selector: "ImportSpecifier[imported.value='useBlocker']",
+    message: blockerMessage,
+  },
+  {
+    selector: "ExportSpecifier[local.name='useBlocker']",
+    message: blockerMessage,
+  },
+  {
+    selector: "ExportSpecifier[exported.name='useBlocker']",
+    message: blockerMessage,
+  },
+  {
+    selector: "ExportSpecifier[local.value='useBlocker']",
+    message: blockerMessage,
+  },
+  {
+    selector: "ExportSpecifier[exported.value='useBlocker']",
+    message: blockerMessage,
+  },
+  {
+    selector: "ExportAllDeclaration[source.value='react-router']",
+    message: blockerMessage,
+  },
+  {
     selector: "ObjectPattern > Property[key.name='useBlocker']",
     message: blockerMessage,
   },
   {
+    selector: "ObjectPattern > Property[computed=true][key.value='useBlocker']",
+    message: blockerMessage,
+  },
+  {
     selector: "MemberExpression[property.name='useBlocker']",
+    message: blockerMessage,
+  },
+  {
+    selector: "MemberExpression[computed=true][property.value='useBlocker']",
     message: blockerMessage,
   },
   {

@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -93,7 +94,7 @@ function InspectionWriteGuard({ children }: { children: ReactNode }) {
   const destinationRef = useRef<InspectionWriteDestination | null>(null);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      pending.current.size > 0 &&
+      (pending.current.size > 0 || destinationRef.current !== null) &&
       (currentLocation.pathname !== nextLocation.pathname ||
         currentLocation.search !== nextLocation.search),
   );
@@ -119,19 +120,23 @@ function InspectionWriteGuard({ children }: { children: ReactNode }) {
       token: InspectionWriteToken,
       nextDestination?: InspectionWriteDestination,
     ) => {
-      if (!pending.current.delete(token)) return;
+      if (!pending.current.has(token)) return;
+      if (nextDestination) {
+        destinationRef.current = nextDestination;
+        setDestination(nextDestination);
+      }
+      pending.current.delete(token);
       setPendingKinds([...pending.current.values()]);
-      if (nextDestination) navigateAfterWrite(nextDestination);
     },
-    [navigateAfterWrite],
+    [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pendingKinds.length > 0 || blocker.state !== "blocked") return;
     blocker.reset?.();
   }, [pendingKinds.length, blocker]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       !destination ||
       !destinationRef.current ||

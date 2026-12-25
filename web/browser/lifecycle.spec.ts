@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { createConsoleGuard } from "./consoleGuard";
 import { resolveExecutable, startLoom } from "./fixture";
 
 test("fixture rejects unusable executables and hung startups", async () => {
@@ -32,4 +33,56 @@ test("fixture rejects unusable executables and hung startups", async () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("console guard reports unexpected output and unused allowances", () => {
+  const guard = createConsoleGuard();
+  guard.allowHttpError(404, 2);
+  guard.recordError(
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "http://localhost/a",
+  );
+  guard.recordError("Unexpected console error", "http://localhost/b");
+  guard.allowNetworkError();
+  guard.recordPageError("Uncaught failure");
+
+  expect(guard.finish()).toEqual({
+    unexpected: [
+      {
+        channel: "error",
+        message: "Unexpected console error (http://localhost/b)",
+      },
+      { channel: "pageerror", message: "Uncaught failure" },
+    ],
+    unused: [
+      { pattern: "/status of 404/", remaining: 1 },
+      {
+        pattern: "/Failed to load resource: net::ERR_FAILED/",
+        remaining: 1,
+      },
+    ],
+  });
+});
+
+test("console guard consumes matching allowances cleanly", () => {
+  const guard = createConsoleGuard();
+  guard.allowHttpError(500);
+  guard.recordError(
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  );
+  guard.allowNetworkError();
+  guard.recordError("Failed to load resource: net::ERR_FAILED");
+
+  expect(guard.finish()).toEqual({ unexpected: [], unused: [] });
+});
+
+test("console guard skips allowances for engines that omit failed network requests", () => {
+  const guard = createConsoleGuard({
+    reportsHttpErrors: false,
+    reportsNetworkErrors: false,
+  });
+  guard.allowHttpError(404);
+  guard.allowNetworkError();
+
+  expect(guard.finish()).toEqual({ unexpected: [], unused: [] });
 });

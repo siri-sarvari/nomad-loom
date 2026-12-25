@@ -329,7 +329,7 @@ test("@focused keeps narrow tables and alert actions readable", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/, 2);
+  consoleGuard.allowHttpError(500, 2);
 
   await registerVersion(request, loom.origin, "default", "catalog-api");
   await registerVersion(
@@ -647,7 +647,7 @@ test("@focused retries only the failed namespace read", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   let jobsRequests = 0;
@@ -739,7 +739,7 @@ test("@focused retries only the failed jobs read", async ({
   loom,
   request,
 }) => {
-  consoleGuard.allowError(/status of 500/);
+  consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "catalog-api");
   let namespaceRequests = 0;
@@ -787,7 +787,7 @@ test("failed jobs and namespace alerts have no automated accessibility violation
   consoleGuard,
   loom,
 }) => {
-  consoleGuard.allowError(/status of 500/, 2);
+  consoleGuard.allowHttpError(500, 2);
 
   await page.route("**/v1/namespaces", (route) =>
     route.fulfill({
