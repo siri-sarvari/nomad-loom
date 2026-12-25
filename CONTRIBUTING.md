@@ -24,7 +24,15 @@ Go development and scoped Go verification work without Node.js.
 Both repository-wide [verification profiles](docs/development/verification.md#run-loomdev)
 require Git and the [frontend prerequisites](#develop-the-browser-application);
 full verification and browser checks also need installed Playwright browsers.
+No running server or cluster is needed. Use the Go version in
+[go.mod](go.mod) or later with a writable Go build cache, temporary files and
+loopback listeners. Use a Unix environment such as Linux, macOS or WSL for
+process group cancellation. Full Go verification and doctor also need cgo and
+a working C compiler on a race-supported platform.
+
 After installing those tools, run these commands from the repository root.
+Repeat `go mod download` when Go dependencies change and `npm ci` when the web
+lockfile changes.
 
 ```sh
 go mod download
@@ -34,21 +42,21 @@ go run ./tools/loomdev doctor
 go run ./tools/loomdev verify quick
 ```
 
-Doctor and full verification also require cgo and a working C compiler
-on a race-supported platform. Doctor reports browser packages, browser
-binaries and host prerequisites separately. Install browser binaries only
-with the explicit command above; loomdev and doctor never install them.
-On Linux, install host libraries with
+Install browser binaries only with the explicit command above; loomdev and
+doctor never install them. On Linux, install host libraries with
 `(cd web && npx playwright install-deps chromium firefox webkit)`.
-`verify web`, `verify quick` and Go checks work without browsers.
+`verify web`, `verify quick` and Go checks need no browsers. Run
+`go run ./tools/loomdev doctor` to check the setup; see
+[run loomdev](docs/development/verification.md#run-loomdev) for doctor
+results and troubleshooting.
 
 ## Develop the browser application
 
 Default Go builds and tests run independently of Node and frontend assets.
-The [browser application](docs/architecture/frontend.md) currently
-provides navigation, appearance controls and job browsing with namespace
-selection and local search, plus inspection of registered job versions.
-Other registry screens are planned.
+The [web interface specification](docs/product/web-interface.md) describes
+the browser screens, and the
+[frontend architecture](docs/architecture/frontend.md) describes component
+boundaries, state ownership and data flow.
 
 Use Node.js 24 and npm 11 for frontend development and verification.
 Run `go mod download` for the Go-backed integration test. The
@@ -75,7 +83,7 @@ from [OpenAPI](api/openapi.yaml). Run `npm run generate` after contract
 edits during development. See [frontend checks](docs/development/verification.md#verify-the-frontend)
 for the full verification sequence.
 
-### Run Playwright smoke tests
+### Run Playwright tests
 
 Build the embedded executable first with `go run ./tools/loomdev build`
 (or run `go run ./tools/loomdev verify browser`, which builds it). Playwright
@@ -89,8 +97,10 @@ npm run browser
 Native tests start `./nomad-loom`, or `LOOM_BROWSER_EXECUTABLE` when set,
 in an isolated temporary directory and SQLite store; see
 [browser verification](docs/development/verification.md#verify-in-browsers)
-for fixture lifecycle, restart and reuse rules. Traces and screenshots on
-failure go to `web/test-results/playwright-results`.
+for fixture lifecycle and restart behavior, and
+[build artifacts](docs/development/loomdev.md#build-artifacts) for bundle
+reuse rules. Traces and screenshots on failure go to
+`web/test-results/playwright-results`.
 
 For native debugging, run the same tests directly from `web/`:
 
@@ -104,8 +114,7 @@ npx playwright show-trace test-results/playwright-results/PATH/trace.zip
 Use `npx playwright test --help` for project, line and UI controls. Native
 commands use the repository Playwright projects; see
 [browser verification](docs/development/verification.md#verify-in-browsers)
-for project coverage, required-project rules and standalone/reused-bundle
-behavior.
+for project coverage and required-project rules.
 
 ## Build the embedded executable
 
@@ -118,13 +127,10 @@ go run ./tools/loomdev build
 ./nomad-loom
 ```
 
-The build checks Go, Node.js and npm, runs a fresh locked `npm ci`, generates
-OpenAPI TypeScript declarations, type-checks, bundles the production Vite
-application and compiles Loom with the `embedded` tag. It reports the
-resulting executable at `./nomad-loom` and writes the production bundle and
-its reusable manifest to `web/dist`. See
-[build manifests](docs/development/verification.md#build-the-embedded-executable)
-for manifest contents, dirty-state rules and failure behavior.
+The build reports the resulting executable at `./nomad-loom` and writes the
+production bundle and manifest to `web/dist`. See
+[build artifacts](docs/development/loomdev.md#build-artifacts) for build
+stages, manifest contents, failure behavior and reuse rules.
 
 The direct equivalent, which skips the orchestrator and bundle manifest, is:
 

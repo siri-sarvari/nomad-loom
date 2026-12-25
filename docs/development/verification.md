@@ -3,8 +3,9 @@
 ## Verification map
 
 Use the linked sections to select applicable checks; several may apply to
-one change. Each section owns its requirements, and the
-[loomdev commands](#run-loomdev) apply to every change.
+one change. Each section owns its requirements, the linked test files own
+individual scenarios, and the [loomdev commands](#run-loomdev) apply to
+every change.
 
 | If the change affects... | Relevant sections |
 | --- | --- |
@@ -21,17 +22,14 @@ one change. Each section owns its requirements, and the
 This guide covers the commands available in this checkout. When extending
 the tool, follow the [loomdev interface design](loomdev.md).
 
-Run [loomdev](../../tools/loomdev/) from the repository root with the
-Go version in [go.mod](../../go.mod) or later. Use a Unix environment
-such as Linux, macOS or WSL for process group cancellation. Allow a
-writable Go build cache, temporary files and loopback listeners. Full Go
-verification and doctor also need a race-supported platform, cgo and a
-working C compiler. Browser verification and doctor also need the
-[Playwright browser prerequisites](#verify-in-browsers). No running server
-or cluster is needed.
+Run [loomdev](../../tools/loomdev/) from the repository root with the Go
+version in [go.mod](../../go.mod) or later. See
+[prepare for verification](../../CONTRIBUTING.md#prepare-for-verification)
+for required Git, frontend, browser, cgo and host prerequisites. No running
+server or cluster is needed. Provision module dependencies with
+`go mod download` and repeat when dependencies change.
 
-Provision module dependencies once with `go mod download` and repeat
-when dependencies change. From the repository root, use
+From the repository root, use
 `go run ./tools/loomdev <command>` with one command from the table.
 
 | Command | When to use |
@@ -50,43 +48,24 @@ when dependencies change. From the repository root, use
 | `coverage go` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
 | `test go PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
-Use `--help` to list commands. Profiles run their checks in order and
-stop on the first failure. `verify quick` runs quick Go, quick web and
-docs. `verify all` runs full Go, full web, docs, `build` and
-`verify browser`. Both profiles need [frontend tools](#verify-the-frontend)
-and a Git checkout. Quick reuses installed web dependencies; full
-replaces them with `npm ci`. Quick and web verification need no browsers.
-`verify all` reuses the fresh production bundle from `verify web` without
-repeating installation, generation or bundling, and reuses the executable
-from `build` without compiling it again. Full web verification builds and
-runs the [embedded executable](../../CONTRIBUTING.md#build-the-embedded-executable)
-and records the production bundle manifest.
+Use `--help` to list commands. See
+[verification profiles](loomdev.md#verification-profiles) for profile
+composition and [build artifacts](loomdev.md#build-artifacts) for reuse of
+the fresh bundle and executable. Quick and web verification need no browsers.
 
-Doctor checks offline Go dependency resolution and a race build that
-compiles fresh C code with the configured compiler. It checks Node.js,
-npm, installed dependencies against the lock and Go prerequisites for
-integration. It reports browser packages, browser binaries and host
-prerequisites separately. For build manifests it checks that Git resolves
-a source commit. For docs it checks Git discovery of tracked Markdown.
-It reports each scope even after failures and installs nothing.
-Missing web tools leave both Go commands and `verify docs` available.
-Missing browser prerequisites fail doctor but leave `verify web` and
-`verify quick` available.
-If Go cannot launch loomdev,
-check `go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions.
-A blocked cache write can resemble a build error.
+`doctor` checks Go dependency resolution and compiled race support, locked
+frontend dependencies, integration prerequisites, browser packages and
+binaries, Git resolution and tracked Markdown discovery. It reports readiness
+by scope even after failures and installs nothing. Missing web tools leave Go
+checks and `verify docs` available; missing browser prerequisites leave
+`verify web` and `verify quick` available. If Go cannot launch loomdev, check
+`go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions for blocked
+cache writes.
 
 [Pull request CI](../../.github/workflows/ci.yml) runs `verify go`,
-`verify web`, `verify browser --reuse` and `verify docs` in separate
-jobs. The Go job remains independent. The browser job depends on the
-frontend job in the same workflow run: the frontend job publishes its
-fresh `web/dist` bundle and manifest from `verify web`, and the browser
-job downloads that bundle, installs the locked frontend dependencies and
-Playwright browsers explicitly, and runs `verify browser --reuse`.
-Together the jobs cover `verify all`, including production compilation
-and browser verification, without repeating the aggregate. The Go job
-also runs the toolkit race tests separately. For formatting failures,
-format the listed files and retry.
+`verify web`, `verify docs` and `verify browser --reuse` in separate jobs,
+covering `verify all` without repeating the aggregate; the workflow file is
+authoritative. For formatting failures, format the listed files and retry.
 
 Read the final verdict on stderr, such as `PASS verify all` or `FAIL test go`.
 When stderr is a terminal, loomdev colors the `RUN`, `PASS`, `FAIL` and
@@ -184,60 +163,33 @@ parameters.
 
 ## Reproduce the registry restart workflow
 
-### Through the registry API
+This representative end-to-end check exercises the registry API and browser
+application across a Loom restart with synthetic data and a temporary SQLite
+store. The linked API and browser test files define the scenarios it covers.
 
 From the repository root, run the [integration test](../../registry_restart_test.go)
-without starting Loom or Nomad first.
+without starting Loom or Nomad first:
 
 ```sh
 go run ./tools/loomdev test go . TestRegistryRestart
 ```
 
-The test starts Loom on a loopback port with a temporary SQLite database.
-It pins Catalog API v1 to Database v1, registers Database v2, selects it
-as the default and edits its label. It verifies that switching from
-`east` to `west` prevents startup. After restarting in `east` with the
-same database, it compares the job and version listings, modification indexes,
-defaults, labels, dependencies, original HCL and supplied variables over HTTP.
-
-Catalog API v2 becomes the default without a dependency. The test checks
-that v1 still blocks Database removal, removes Catalog API followed by
-Database, then re-registers Database and checks both counters advance.
-The coverage and race checks in [CI](../../.github/workflows/ci.yml) both run
-this test.
-
-### Through the browser
-
-Run [browser verification](#verify-in-browsers) to exercise the restart
-workflow through the embedded production application. The
-[restart workflow test](../../web/browser/restart.spec.ts) shares the
-fixture lifecycle and runs locally through `loomdev verify browser` and in
-the [browser CI job](../../.github/workflows/ci.yml). To reproduce only this
-scenario, build the executable with `go run ./tools/loomdev build`, then run
-`(cd web && npx playwright test browser/restart.spec.ts)`.
-
-From an empty installation, the test registers Database v1 from an uploaded
-CRLF jobspec with variables and Catalog API v1 pinned to Database v1. It
-registers Database v2, makes it the default and edits its label. It searches
-across namespace selections, inspects both sides of the unchanged pin and
-downloads the historical version's original jobspec and variables. It
-rejects an invalid registration and verifies that the historical pin blocks
-Database removal. After restarting Loom with the same SQLite store, it
-confirms that definitions, defaults, labels, relationships and exact source
-survive. It then removes Catalog API followed by Database, checks that the
-newly empty namespace remains selected with the empty registry state, and
-re-registers Database to confirm version counters continue.
+The API test starts Loom on a loopback port and restarts it on the same
+database; the coverage and race checks in CI both run it. To exercise the
+workflow through the browser, run [browser verification](#verify-in-browsers),
+or build the executable with `go run ./tools/loomdev build` and run
+`(cd web && npx playwright test browser/restart.spec.ts)`. The
+[restart workflow test](../../web/browser/restart.spec.ts) uses the shared
+Playwright fixture lifecycle and runs in the browser CI job.
 
 The browser workflow is a development check, not a release acceptance
 substitute. It shares the limits of the
 [initial registry interface](../product/web-interface.md): there is no Nomad
 connection, so it cannot verify running state, workload actions or runtime
 indicators, and the development build offers no access control guarantees.
-The fixture uses an isolated temporary SQLite store on an ephemeral loopback
-port and removes it during teardown. Restarting the process with that store
-does not cover backups, storage loss or restore, which remain the separate
-Phase 7 check, or schema upgrades, which the
-[pre-MVP schema policy](../architecture/decisions/0012-pre-mvp-schema.md)
+Restarting with the temporary SQLite store does not cover backups, storage
+loss or restore, which remain the separate Phase 7 check, or schema upgrades,
+which the [pre-MVP schema policy](../architecture/decisions/0012-pre-mvp-schema.md)
 excludes.
 
 ## Inspect test coverage
@@ -283,38 +235,12 @@ rejects incompatible files without modifying them.
 
 ## Build the embedded executable
 
-Run `go run ./tools/loomdev build` from the repository root using the
-[local build setup and direct equivalent](../../CONTRIBUTING.md#build-the-embedded-executable).
-The command checks Go, Node.js, npm and a Git checkout with a commit without
-requiring race support or browsers. It clears `web/dist`, runs `npm ci` and
-`npm run build` (OpenAPI declaration generation, strict type checking and
-the Vite production bundle), verifies the fresh `index.html` entry point and
-every local `/ui/assets/` reference, writes the bundle manifest, and
-compiles the server with `go build -tags embedded -o nomad-loom .`. Success
-reports `./nomad-loom`.
-
-The production bundle in `web/dist` is the reusable artifact format for CI
-and browser verification. `web/dist/manifest.json` contains `format` set to
-`loom-web-bundle/v1`, entry point `index.html`, source `commit`, a `dirty`
-flag and sorted `files` entries with each relative path and SHA-256 digest.
-The manifest does not list itself. Builds with local changes remain usable
-and record `dirty: true`; only a clean checkout records a clean source
-revision.
-
-Once prerequisite checks pass, the build removes any previous executable and
-clears `web/dist` before installing. An install, generation, type-checking,
-bundling or bundle-verification failure stops at that stage and leaves
-neither a fresh manifest nor a stale executable. A Go compilation failure
-leaves the verified bundle and manifest in `web/dist` but no executable.
-Nested `npm run build` failures report the combined build stage rather than
-guessing which inner command failed.
-
-`verify all` runs `verify go`, `verify web`, `verify docs`, `build` and
-`verify browser`. Its build step reuses the fresh bundle produced by
-`verify web` without repeating installation, generation or bundling, then
-validates the bundle, writes the manifest and compiles the executable.
-`verify browser` then reuses that executable without a second build.
-`verify quick` omits `build` and `verify browser`.
+Follow the [local build instructions](../../CONTRIBUTING.md#build-the-embedded-executable)
+to run `go run ./tools/loomdev build` or the direct equivalent from the
+repository root. The command checks the production bundle and embedded
+executable and reports `./nomad-loom` and the bundle revision. See
+[build artifacts](loomdev.md#build-artifacts) for prerequisites, build
+stages, manifest format, dirty revisions, failure behavior and reuse rules.
 
 ## Verify the frontend
 
@@ -330,19 +256,20 @@ go run ./tools/loomdev verify web --quick
 go run ./tools/loomdev test web eslint.test.js 'ts source > rejects conditional Hooks'
 ```
 
-Full web verification and the frontend CI job use the same command. It replaces
-`web/node_modules` with a clean `npm ci` installation, runs `npm run check`,
-verifies the fresh bundle and writes its manifest, and then runs `npm run integration`. Allow registry access for uncached packages.
+Full web verification and the frontend CI job use the same command. It
+replaces `web/node_modules` with a clean `npm ci` installation, runs
+`npm run check`, verifies the fresh bundle and writes its manifest, and then
+runs `npm run integration`. Allow registry access for uncached packages.
 Each Vitest suite must report at least one pass independently.
 
-Quick (`npm run check:quick`) and focused runs reuse installed dependencies. Run `npm ci` in
-`web/` first or after lock changes. Both verification modes check Prettier
-formatting, run ESLint with zero warnings allowed, run ordinary Vitest
-tests including ESLint configuration and React Testing Library tests,
-and regenerate OpenAPI declarations before strict type checking. Only
-full verification clears `web/dist`, bundles production assets with Vite,
-verifies the entry point and assets, writes the bundle manifest and runs
-integration.
+Quick (`npm run check:quick`) and focused runs reuse installed dependencies.
+Run `npm ci` in `web/` first or after lock changes. Both verification modes
+check Prettier formatting, run ESLint with zero warnings allowed, run
+ordinary Vitest tests including ESLint configuration and React Testing
+Library tests, and regenerate OpenAPI declarations before strict type
+checking. Only full verification clears `web/dist`, bundles production
+assets with Vite, verifies the entry point and assets, writes the bundle
+manifest and runs integration.
 
 For a focused test, give the path relative to `web/` and the literal,
 case-sensitive test title including enclosing suite names separated by
@@ -377,78 +304,30 @@ Router tests exercise links and history in jsdom.
 
 Run `go run ./tools/loomdev verify browser` from the repository root. It
 exercises the production executable with embedded assets and never uses the
-Vite development server. It needs downloaded Go modules, a Git checkout
-with a commit, locked frontend dependencies, Playwright packages, browser
-binaries and host prerequisites. [Install those prerequisites explicitly](../../CONTRIBUTING.md#prepare-for-verification);
-loomdev and doctor never install Playwright browser binaries or system
-libraries. Standalone `verify web`, `verify browser` and `build` provision
-locked npm packages with `npm ci`.
+Vite development server. Use
+[prepare for verification](../../CONTRIBUTING.md#prepare-for-verification)
+for setup, including downloaded Go modules, a Git checkout with a commit,
+locked frontend dependencies, Playwright packages and browser binaries, and
+host prerequisites. Loomdev and doctor never install Playwright browser
+binaries or system libraries.
 
-A standalone run provisions locked dependencies with `npm ci`, checks
-browser prerequisites, then removes any previous executable and clears
-`web/dist`. It generates OpenAPI declarations, type-checks and builds a
-fresh Vite production bundle (`npm run build`), verifies the entry point
-and assets, and writes the bundle manifest. It then compiles Go with
-`-tags embedded`, runs the tagged serving checks in `web/embedded_test.go`,
-and runs the Playwright smoke suite against the executable. The final
-artifact report names `./nomad-loom` and the web bundle revision. A dirty
-checkout builds and tests fresh local changes and reports them without
-claiming a clean revision. Missing browser prerequisites leave existing
-artifacts untouched; once preparation starts, build, bundle or compile
-failures do not leave a stale executable alongside a cleared or unverified
-bundle.
-
-`verify browser --reuse` reuses the bundle already in `web/dist` and the
-installed locked dependencies. It requires a clean checkout whose commit
-matches the manifest `commit` with `dirty: false`. Before embedding it
-verifies that the bundle matches the manifest's exact file list and
-SHA-256 digests, and verifies the entry point and referenced assets.
-Missing, extra, modified or mismatched files, invalid manifests, dirty
-bundles and mismatched revisions fail before compilation. CI uses this mode
-after the frontend job publishes the `web/dist` bundle.
-
-`verify all` uses the executable already produced by `build`. Its browser
-step repeats no installation, generation, bundling or Go compilation, but
-still runs the tagged serving checks and Playwright suite.
+Every browser verification runs the tagged serving checks in
+`web/embedded_test.go` and the Playwright suite. A standalone run provisions
+locked dependencies with `npm ci`, checks browser prerequisites, and rebuilds
+the bundle and embedded executable. The final artifact report names
+`./nomad-loom` and the web bundle revision. A dirty checkout tests local
+changes without claiming a clean revision. Reuse of existing artifacts by
+`verify browser --reuse` and `verify all` follows
+[build artifacts](loomdev.md#build-artifacts).
 
 [Playwright fixtures](../../web/browser/fixture.ts) own each test's
-ephemeral port, isolated SQLite store and temporary configuration
-directory. The fixture starts the tested executable with `http { port = 0 }`,
-reads the assigned port from structured stderr, supports restart on the
-same store, stops the child process and removes the directory during
-teardown. [Smoke tests](../../web/browser/smoke.spec.ts) cover the existing
-shell, navigation controls, a direct route reload, an axe-core accessibility
-scan and restart without registry features or a Nomad server.
-[Job browsing browser tests](../../web/browser/jobs.spec.ts) register
-identical job IDs in different namespaces and verify namespace selection,
-local search, job links, manual namespace entry and history restoration.
-[Job inspection browser tests](../../web/browser/inspection.spec.ts) verify
-default and historical version inspection, exact prerequisites and dependents
-across historical versions, escaped job identities, missing jobs and versions,
-metadata-only requests, scoped retries, narrow history navigation and
-relationship layout, pending feedback, default changes, inline label editing,
-stale two-tab label conflicts that preserve newer changes and registered
-inputs, and job unregistration with cancellation, blockers from non-default
-consumer versions, stale-index refresh, preserved namespace and search,
-removal notices and advancing version counters after re-registration.
-[Registration browser tests](../../web/browser/registration.spec.ts) verify
-uploaded and pasted jobspecs, exact variable values, standalone and dependent
-registrations, subsequent versions, prerequisite conflicts and missing pins,
-concurrent edits, validation, pending duplicate prevention, capacity, timeout,
-request-size and uncertain outcomes, discard warnings and narrow registration
-layouts.
-[Source browser tests](../../web/browser/source.spec.ts) verify explicit source
-retrieval, separate read-only HCL and variable views, byte-exact HCL and
-lossless JSON downloads, exact escaped download filenames for colliding job
-identities, omitted variables, local source failures with retry, close and
-navigation cleanup, and browser storage, URL and console hygiene. Exact
-filename escaping is also covered by the source viewer component tests.
-[Restart workflow browser tests](../../web/browser/restart.spec.ts) drive the
-complete registry workflow through browser controls from an empty
-installation, including registration, exact pins, default and label changes,
-namespace search, historical source and variable downloads, invalid
-registration, blocked removal, persistence across a Loom restart, removal
-order and advancing version counters.
+ephemeral port, isolated SQLite store and temporary configuration directory.
+The fixture starts the tested executable with `http { port = 0 }`, reads the
+assigned port from structured stderr, supports restart on the same store,
+stops the child process and removes the directory during teardown. Suites
+under [web/browser](../../web/browser) define the interface scenarios and
+own their details; update the tests rather than maintaining a scenario list
+here.
 
 The repository-pinned Playwright projects run full Chromium coverage,
 including axe-core checks, and focused `@focused` checks in Firefox and
@@ -461,7 +340,7 @@ It propagates cancellation to child process groups and removes temporary
 files.
 
 For native debugging, run the same tests directly from `web/`; see
-[run Playwright smoke tests](../../CONTRIBUTING.md#run-playwright-smoke-tests)
+[run Playwright tests](../../CONTRIBUTING.md#run-playwright-tests)
 for commands. To check navigation manually, start the embedded executable
 with Vite stopped, visit
 `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm

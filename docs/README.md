@@ -57,7 +57,7 @@ These documents orient readers and direct them to the relevant project resources
 | Document | Responsibility | Exclusions |
 | --- | --- | --- |
 | [README](../README.md) | Project purpose, overall release status and links | Local setup, API details and configuration instructions |
-| [Contributing](../CONTRIBUTING.md) | Prerequisites and commands to build and run Loom locally | Workflows and verification procedures covered under [Development](#development) |
+| [Contributing](../CONTRIBUTING.md) | Prerequisites and commands to build, run and debug Loom locally | Workflows, current feature status and verification procedures covered under [Development](#development) |
 | [Security policy](../SECURITY.md) | How to report suspected vulnerabilities privately | Sensitive details of individual reports |
 | [Agent instructions](../AGENTS.md) | Rules across agent tasks and when to consult other documents | Specialized workflows maintained in [skills](../.agents/skills/) |
 | [Documentation guide](README.md) | Documentation principles and placement rules | Migration plans and copies of rules owned by other documents |
@@ -106,8 +106,8 @@ test, verify and deliver changes to Loom.
 | --- | --- | --- |
 | [Workflow](development/workflow.md) | Issues, branches, commits, pull requests and releases | Test design and commands for individual checks |
 | [Testing principles](development/testing-principles.md) | What to test, which component owns the behavior and when to use test doubles | Test commands and component-specific verification scenarios |
-| [Loomdev interface design](development/loomdev.md) | Command structure, profile composition and success guarantees for contributors extending loomdev | Setup, invocation instructions and component-specific scenarios |
-| [Verification](development/verification.md) | Required checks, component-specific scenarios and how to interpret results | General test design, loomdev interface design and release scope |
+| [Loomdev interface design](development/loomdev.md) | Command structure, profile composition, build artifact format and success guarantees for contributors extending loomdev | Setup, invocation instructions and component-specific scenarios |
+| [Verification](development/verification.md) | Required checks, how to select and interpret verification, and manual and visual verification guidance | General test design, test scenario catalogs, loomdev interface design and release scope |
 | [Agent skills](../.agents/skills/) | Specialized agent workflows and their supporting instructions | Repository-wide agent rules and copies of engineering standards |
 
 ### Contracts and configuration
