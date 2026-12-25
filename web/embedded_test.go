@@ -79,6 +79,17 @@ func TestEmbeddedServing(t *testing.T) {
 		t.Errorf("HEAD asset: status %d, body %q", assetHead.Code, assetHead.Body.String())
 	}
 
+	iconTag := regexp.MustCompile(`(?is)<link[^>]*rel="icon"[^>]*>`).FindString(html)
+	iconHref := regexp.MustCompile(`(?is)href="([^"]+)"`).FindStringSubmatch(iconTag)
+	if len(iconHref) != 2 || !strings.HasPrefix(iconHref[1], "/ui/assets/") || !strings.HasSuffix(iconHref[1], ".svg") {
+		t.Fatalf("application route references no local SVG icon in %q", html)
+	}
+	icon := serve(http.MethodGet, iconHref[1], nil)
+	if icon.Code != http.StatusOK || !strings.Contains(icon.Header().Get("Content-Type"), "image/svg+xml") ||
+		icon.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || icon.Body.Len() == 0 {
+		t.Errorf("icon %s: status %d, headers %v", iconHref[1], icon.Code, icon.Header())
+	}
+
 	for _, target := range []string{"/unknown", "/ui/missing", "/ui/assets/missing.js", "/ui/jobs/a/extra", "/ui/jobs/..."} {
 		response := serve(http.MethodGet, target, nil)
 		if response.Code != http.StatusNotFound {

@@ -218,9 +218,16 @@ between standard controls and shared Loom behavior.
   read-only previews and diagnostics. Local syntax feedback cannot certify
   a jobspec. Keep syntax extensions and editor styling inside this boundary.
 - Define semantic colors, spacing, typography, focus and control defaults
-  in one theme. Restrict feature-level styling to layout using theme values.
-  Put repeated styles in shared controls or the theme. Derive editor colors
-  from the active scheme. Use the same components and state at every width.
+  in one theme, following the [visual identity](visual-identity.md) and
+  [ADR-0020](decisions/0020-visual-identity-and-design-tokens.md). Palette
+  and font tokens live in `web/src/theme/tokens.ts`; Material UI color
+  schemes and CSS variables are built from them in `web/src/theme/index.ts`.
+  Restrict feature-level styling to layout using theme values and do not add
+  literal colors outside the theme module. Put repeated styles in shared
+  controls or the theme. Derive editor colors from the active scheme through
+  theme variables. Keep brand marks in shared components and serve browser
+  assets through the Vite `/ui/assets/` pipeline. Use the same components
+  and state at every width.
 
 ## Serving and verification boundaries
 

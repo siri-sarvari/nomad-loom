@@ -1,3 +1,5 @@
+![Nomad Loom](docs/assets/visual-identity/readme-banner.png)
+
 # Nomad Loom
 
 Nomad Loom is an open-source project designed to let operators start and
@@ -14,7 +16,9 @@ Until the MVP ships, all builds are **for development only**.
 
 See the [product overview](docs/product/overview.md) for Loom’s goals and
 scope, or browse the [document map](docs/README.md#document-map) for
-product, architecture and development documentation.
+product, architecture and development documentation. The
+[visual identity guide](docs/architecture/visual-identity.md) describes the
+marks, palette and brand usage.
 
 ## Contributing
 

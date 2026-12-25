@@ -14,6 +14,7 @@ every change.
 | Configuration, startup, shutdown or health | [Check configuration and server lifecycle](#check-configuration-and-server-lifecycle) |
 | SQLite schema or storage behavior | [Verify SQLite schema changes](#verify-sqlite-schema-changes), [Reproduce the registry restart workflow](#reproduce-the-registry-restart-workflow) |
 | Frontend behavior, browser state or layout | [Verify the frontend](#verify-the-frontend), [Verify in browsers](#verify-in-browsers), [Verify interface changes visually](#verify-interface-changes-visually) |
+| Theme, palette or brand assets | [Verify the frontend](#verify-the-frontend), [Verify in browsers](#verify-in-browsers), [Verify interface changes visually](#verify-interface-changes-visually) |
 | Embedded executable or browser bundle | [Build the embedded executable](#build-the-embedded-executable), [Verify in browsers](#verify-in-browsers) |
 | Test coverage investigation | [Inspect test coverage](#inspect-test-coverage) |
 
@@ -269,7 +270,9 @@ ordinary Vitest tests including ESLint configuration and React Testing
 Library tests, and regenerate OpenAPI declarations before strict type
 checking. Only full verification clears `web/dist`, bundles production
 assets with Vite, verifies the entry point and assets, writes the bundle
-manifest and runs integration.
+manifest and runs integration. Palette completeness and contrast checks run
+with the ordinary tests in `web/src/theme/tokens.test.ts`; ESLint rejects
+literal colors outside the theme module.
 
 Frontend tests fail by default on unexpected `console.error` and
 `console.warn` output. A deliberate case must declare its exact message
@@ -388,6 +391,10 @@ checks](#verify-in-browsers); it does not replace them.
   scan or DOM assertion does not replace this inspection. Inspect live
   interaction or a trace where motion, timed feedback or transient states
   make a still image insufficient.
+- For theme, palette or brand changes, also check the header mark and
+  wordmark, favicon, alerts, editor colors and disabled controls in both
+  light and dark appearance against the [visual identity
+  guide](../architecture/visual-identity.md).
 - Iterate with the [Vite development server](../../CONTRIBUTING.md#develop-the-browser-application)
   and perform the final inspection against the
   [production executable](../../CONTRIBUTING.md#build-the-embedded-executable).

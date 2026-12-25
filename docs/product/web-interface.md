@@ -307,8 +307,9 @@ this view. Omit it from subsequent populated lists unless it is `default`.
 - **Appearance.** Offer System, Light and Dark in the header. Start with
   System and remember the choice across visits and tabs. Only System
   follows OS changes. Apply the scheme to editors and dialogs too. Use
-  compact neutral surfaces, subtle dividers, one accent for primary
-  actions and selection, and text alongside status colors.
+  compact neutral surfaces, subtle dividers, the primary color for primary
+  actions and selection, the amber thread accent for brand and active or
+  in-flight emphasis, and text alongside status colors.
 - **Accessibility.** Target WCAG 2.2 AA. Provide persistent labels,
   associated errors, accessible names for icon controls and adequate
   contrast. Respect reduced motion and zoom. Maintain comfortable touch

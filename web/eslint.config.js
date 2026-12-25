@@ -51,6 +51,36 @@ function withBlockerRestriction(rules) {
   };
 }
 
+const colorMessage = "Use theme palette tokens instead of literal colors.";
+const colorSyntax = [
+  {
+    selector:
+      "Literal[value=/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/]",
+    message: colorMessage,
+  },
+  {
+    selector: "Literal[value=/^(?:rgb|rgba|hsl|hsla)\\(/]",
+    message: colorMessage,
+  },
+  {
+    selector:
+      "TemplateLiteral[expressions.length=0] > TemplateElement[value.cooked=/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/]",
+    message: colorMessage,
+  },
+  {
+    selector:
+      "TemplateLiteral[expressions.length=0] > TemplateElement[value.cooked=/^(?:rgb|rgba|hsl|hsla)\\(/]",
+    message: colorMessage,
+  },
+];
+
+function withColorRestriction(rules) {
+  return {
+    ...rules,
+    "no-restricted-syntax": [...rules["no-restricted-syntax"], ...colorSyntax],
+  };
+}
+
 const appImportRules = restrictImports(transport, {
   regex: /(^|\/)api\/.+/.source,
   message: "Import the public API entry point.",
@@ -74,7 +104,7 @@ export default [
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/api/**"],
+    ignores: ["src/api/**", "src/theme/**"],
     languageOptions: {
       globals: { window: "readonly", self: "readonly", globalThis: "readonly" },
     },
@@ -88,7 +118,7 @@ export default [
           checkGlobalObject: true,
         },
       ],
-      ...withBlockerRestriction(appImportRules),
+      ...withColorRestriction(withBlockerRestriction(appImportRules)),
     },
   },
   {
@@ -99,34 +129,45 @@ export default [
       "src/features/inspection/InspectionPage.tsx",
       "src/features/registration/RegistrationPage.tsx",
     ],
-    rules: appImportRules,
+    rules: withColorRestriction(appImportRules),
   },
   {
     files: ["src/api/**/*.{ts,tsx}"],
-    rules: restrictImports(
-      {
-        regex:
-          /(^|\/)(App|main|theme|urls|loaders|reads|resources|scopedReads|snapshotReads|router|shared|features)([./]|$)/
+    rules: withColorRestriction(
+      restrictImports(
+        {
+          regex:
+            /(^|\/)(App|main|theme|urls|loaders|reads|resources|scopedReads|snapshotReads|router|shared|features)([./]|$)/
+              .source,
+          message:
+            "Keep the API independent of the application shell, navigation and UI.",
+        },
+        {
+          regex: /(^|\/)(react(-router)?(-dom)?)(\/|$)|^@(mui|emotion)\//
             .source,
-        message:
-          "Keep the API independent of the application shell, navigation and UI.",
-      },
-      {
-        regex: /(^|\/)(react(-router)?(-dom)?)(\/|$)|^@(mui|emotion)\//.source,
-        message: "Rendering and navigation belong outside the API.",
-      },
+          message: "Rendering and navigation belong outside the API.",
+        },
+      ),
     ),
   },
   {
     files: ["src/shared/**"],
-    rules: withBlockerRestriction(
-      restrictImports(transport, {
-        regex:
-          /(^|\/)(api|loaders|reads|resources|scopedReads|snapshotReads)(\/|$)|(^|\/)features\/.+/
-            .source,
-        message:
-          "Keep shared controls independent of the API, features and registry reads.",
-      }),
+    rules: withColorRestriction(
+      withBlockerRestriction(
+        restrictImports(transport, {
+          regex:
+            /(^|\/)(api|loaders|reads|resources|scopedReads|snapshotReads)(\/|$)|(^|\/)features\/.+/
+              .source,
+          message:
+            "Keep shared controls independent of the API, features and registry reads.",
+        }),
+      ),
     ),
+  },
+  {
+    files: ["browser/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": ["error", ...colorSyntax],
+    },
   },
 ];

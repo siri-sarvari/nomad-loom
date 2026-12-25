@@ -18,7 +18,9 @@ import {
 } from "react-router";
 import { jobsUrl, readRoute, registerUrl } from "./urls";
 import { theme } from "./theme";
+import { borderVars } from "./theme/cssVariables";
 import { invalidateDependentsResources } from "./resources";
+import { BrandMark } from "./shared/BrandMark";
 
 type AppRouter = Parameters<typeof RouterProvider>[0]["router"];
 
@@ -42,7 +44,7 @@ function Appearance() {
           font: "inherit",
           fontSize: "0.875rem",
           border: 1,
-          borderColor: "divider",
+          borderColor: borderVars.control,
           borderRadius: 1,
           p: 1,
           minHeight: 40,
@@ -108,26 +110,16 @@ export function Shell() {
             sx={{ alignItems: "center", flexWrap: "wrap", gap: 2, py: 1.5 }}
           >
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              <Box
-                component="svg"
-                aria-hidden="true"
-                viewBox="0 0 32 32"
-                sx={{ width: 32, color: "primary.main" }}
-              >
-                <path
-                  d="M3 27V5l14 14m12-14v22L15 13M11 27v-8M21 5v8"
-                  stroke="currentColor"
-                  fill="none"
-                  strokeWidth="4"
-                  strokeLinejoin="round"
-                />
-              </Box>
+              <BrandMark size={40} />
               <Typography
                 variant="h6"
                 component="span"
                 sx={{ fontWeight: 700 }}
               >
-                Nomad Loom
+                Nomad{" "}
+                <Box component="span" sx={{ color: "primary.main" }}>
+                  Loom
+                </Box>
               </Typography>
             </Stack>
             <Stack

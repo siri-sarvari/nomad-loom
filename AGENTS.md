@@ -68,6 +68,9 @@ definitions. Jobs can be operated independently.
   expected behavior and the
   [frontend architecture](docs/architecture/frontend.md) for component
   boundaries, data flow and state ownership.
+- Consult the [visual identity guide](docs/architecture/visual-identity.md)
+  for palette, typography, logo usage and brand assets when changing browser
+  appearance or repository brand assets.
 - Consult the [HTTP API conventions](docs/architecture/api-conventions.md)
   and [OpenAPI contract](api/openapi.yaml) when implementing or consuming
   registry endpoints. Follow the

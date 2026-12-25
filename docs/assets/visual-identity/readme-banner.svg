@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 240" width="1280" height="240" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <mask id="weave" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="white"/>
+      <rect x="33" y="17.5" width="16" height="11" fill="black"/>
+      <rect x="15" y="35.5" width="16" height="11" fill="black"/>
+    </mask>
+  </defs>
+  <rect x="1" y="1" width="1278" height="238" rx="24" fill="#0F172A" stroke="#475569" stroke-width="2"/>
+  <g transform="translate(92 48) scale(2.25)">
+    <g fill="none" stroke="#FBBF24" stroke-width="7" stroke-linecap="round">
+      <line x1="10" y1="23" x2="54" y2="23"/>
+      <line x1="10" y1="41" x2="54" y2="41"/>
+    </g>
+    <g mask="url(#weave)" fill="none" stroke="#AABDFF" stroke-width="7" stroke-linecap="round">
+      <line x1="23" y1="10" x2="23" y2="54"/>
+      <line x1="41" y1="10" x2="41" y2="54"/>
+    </g>
+  </g>
+  <text x="296" y="150" font-size="72" font-weight="700" letter-spacing="-1.5" fill="#F8FAFC">Nomad <tspan fill="#AABDFF">Loom</tspan></text>
+</svg>

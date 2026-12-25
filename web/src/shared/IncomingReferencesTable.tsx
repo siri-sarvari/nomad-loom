@@ -6,6 +6,7 @@ import {
   TableHead,
   TableRow,
 } from "@mui/material";
+import { borderVars } from "../theme/cssVariables";
 import { VersionLink } from "./VersionLink";
 
 export type IncomingReference = {
@@ -26,7 +27,13 @@ export function IncomingReferencesTable({
   references: IncomingReference[];
 }) {
   return (
-    <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}>
+    <TableContainer
+      sx={{
+        border: 1,
+        borderColor: borderVars.strong,
+        borderRadius: 1,
+      }}
+    >
       <Table size="small" aria-label="Incoming references">
         <TableHead>
           <TableRow>
