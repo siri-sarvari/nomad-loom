@@ -18,10 +18,13 @@ export type LoadState<T> =
   | { status: "ready"; value: T }
   | { status: "failed"; message: string };
 
+export type DependencyVersionSource = "auto" | "explicit";
+
 export type DependencyRow = {
   rowId: number;
   jobId: string;
   version: number | null;
+  versionSource: DependencyVersionSource;
   versions: LoadState<VersionSummary[]>;
   missingJob: boolean;
   missingVersion: boolean;
@@ -156,6 +159,21 @@ function updateRow(
     dependencies: review.dependencies.map((row) =>
       row.rowId === rowId ? change(row) : row,
     ),
+  };
+}
+
+function reconcileVersion(
+  row: DependencyRow,
+  versions: VersionSummary[],
+): Pick<DependencyRow, "version" | "missingVersion"> {
+  const version =
+    row.versionSource === "auto"
+      ? (versions.find((item) => item.is_default)?.version ?? row.version)
+      : row.version;
+  return {
+    version,
+    missingVersion:
+      version !== null && !versions.some((item) => item.version === version),
   };
 }
 
@@ -449,6 +467,7 @@ export function draftReducer(
             rowId: review.nextRowId,
             jobId: "",
             version: null,
+            versionSource: "auto",
             versions: { status: "idle" },
             missingJob: false,
             missingVersion: false,
@@ -474,6 +493,7 @@ export function draftReducer(
           ...row,
           jobId: action.jobId,
           version: action.defaultVersion,
+          versionSource: "auto",
           versions: action.jobId ? { status: "pending" } : { status: "idle" },
           missingJob: false,
           missingVersion: false,
@@ -485,6 +505,7 @@ export function draftReducer(
         updateRow(review, action.rowId, (row) => ({
           ...row,
           version: action.version,
+          versionSource: "explicit",
           missingVersion: false,
         })),
       );
@@ -506,13 +527,9 @@ export function draftReducer(
           row.rowId === action.rowId && row.jobId === action.jobId
             ? {
                 ...row,
+                ...reconcileVersion(row, action.versions),
                 versions: { status: "ready", value: action.versions },
                 missingJob: false,
-                missingVersion:
-                  row.version !== null &&
-                  !action.versions.some(
-                    (version) => version.version === row.version,
-                  ),
               }
             : row,
         ),
@@ -581,11 +598,9 @@ export function draftReducer(
             }
             return {
               ...row,
+              ...reconcileVersion(row, versions),
               versions: { status: "ready", value: versions },
               missingJob: false,
-              missingVersion:
-                row.version !== null &&
-                !versions.some((version) => version.version === row.version),
             };
           }),
         };

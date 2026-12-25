@@ -125,7 +125,10 @@ The [registration workflow](../product/web-interface.md#register-a-version)
 uses one draft across both steps. Track which revision of the active HCL
 and variables produced the reviewed identity. Edits invalidate that result.
 A late evaluation cannot advance a newer draft. Label and dependency edits
-do not affect evaluation.
+do not affect evaluation. Dependency pins record whether the selected
+version was derived from metadata or explicitly chosen by the developer.
+Metadata refreshes may update only derived auto-selected values, never
+explicit developer choices.
 
 1. Evaluate the active inputs. On success, use the returned target for
    lookup and prerequisite selection. Only a confirmed job-not-found

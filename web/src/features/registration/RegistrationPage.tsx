@@ -297,7 +297,6 @@ function DependencyRowEditor({
   const options = [...optionIds].sort((a, b) =>
     a.localeCompare(b, undefined, { sensitivity: "base" }),
   );
-  const candidate = byId.get(row.jobId);
   const loaded = row.versions.status === "ready" ? row.versions.value : [];
   const choices: VersionChoice[] = loaded.map((version) => ({
     version: version.version,
@@ -306,17 +305,24 @@ function DependencyRowEditor({
     unavailable: false,
   }));
   if (
+    row.versions.status === "ready" &&
     row.version !== null &&
     !choices.some((item) => item.version === row.version)
   ) {
-    const unavailable = row.versions.status === "ready";
     choices.push({
       version: row.version,
       label: null,
-      isDefault: !unavailable && candidate?.default_version === row.version,
-      unavailable,
+      isDefault: false,
+      unavailable: true,
     });
   }
+  const versionPlaceholder = !row.jobId
+    ? "Choose a job first"
+    : row.versions.status === "failed"
+      ? "Versions unavailable"
+      : row.versions.status === "ready"
+        ? "No versions available"
+        : "Loading versions…";
   const invalidField = incomplete && (!row.jobId || row.version === null);
   return (
     <Box
@@ -419,7 +425,7 @@ function DependencyRowEditor({
               onVersionChange(row.rowId, next);
             }
           }}
-          disabled={disabled || !row.jobId}
+          disabled={disabled || !row.jobId || row.versions.status !== "ready"}
           error={invalidField && Boolean(row.jobId)}
           sx={{
             flex: narrow ? undefined : "1 1 150px",
@@ -428,7 +434,7 @@ function DependencyRowEditor({
         >
           {choices.length === 0 && (
             <MenuItem value="" disabled>
-              {row.jobId ? "Loading versions…" : "Choose a job first"}
+              {versionPlaceholder}
             </MenuItem>
           )}
           {choices.map((choice) => (
@@ -940,7 +946,7 @@ export function RegistrationPage() {
       jobId,
       defaultVersion,
     });
-    if (jobId && defaultVersion !== null) {
+    if (jobId) {
       loadDependencyVersions(rowId, jobId, target, false);
     }
   }

@@ -371,6 +371,7 @@ it("loads dependency choices, marks duplicates unavailable and preserves exact s
     version: 1,
   });
   expect(state.review?.dependencies[0].version).toBe(1);
+  expect(state.review?.dependencies[0].versionSource).toBe("explicit");
   state = draftReducer(state, {
     type: "dependencyVersionsSucceeded",
     rowId: first.rowId,
@@ -399,6 +400,167 @@ it("loads dependency choices, marks duplicates unavailable and preserves exact s
   expect(state.review?.dependencies).toHaveLength(1);
 });
 
+it("aligns an auto-selected dependency with the fresh default and preserves an explicit choice", () => {
+  let state = evaluatedState();
+  state = draftReducer(state, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  state = draftReducer(state, { type: "addDependency" });
+  const row = state.review!.dependencies[0];
+  state = draftReducer(state, {
+    type: "dependencyJobChanged",
+    rowId: row.rowId,
+    jobId: "postgres",
+    defaultVersion: 1,
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 1,
+    versionSource: "auto",
+    versions: { status: "pending" },
+  });
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: row.rowId,
+    jobId: "postgres",
+    versions: [summary(2, true), summary(1)],
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 2,
+    versionSource: "auto",
+    missingVersion: false,
+    missingJob: false,
+  });
+  expect(buildRegistrationPayload(state)).toEqual({
+    jobspec: 'job "catalog-api" {}',
+    dependencies: [{ job_id: "postgres", version: 2 }],
+    reviewed_target: target,
+  });
+
+  state = draftReducer(state, {
+    type: "dependencyVersionChanged",
+    rowId: row.rowId,
+    version: 1,
+  });
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: row.rowId,
+    jobId: "postgres",
+    versions: [summary(3, true), summary(2), summary(1)],
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 1,
+    versionSource: "explicit",
+    missingVersion: false,
+  });
+
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: row.rowId,
+    jobId: "postgres",
+    versions: [summary(3, true), summary(2)],
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 1,
+    versionSource: "explicit",
+    missingVersion: true,
+  });
+  expect(incompleteDependency(state.review!)?.rowId).toBe(row.rowId);
+});
+
+it("aligns only auto-selected dependency rows on prerequisite refresh", () => {
+  let state = evaluatedState();
+  state = draftReducer(state, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  state = draftReducer(state, {
+    type: "candidatesSucceeded",
+    target,
+    jobs: [job("postgres"), job("worker")],
+  });
+  state = draftReducer(state, { type: "addDependency" });
+  state = draftReducer(state, { type: "addDependency" });
+  const [autoRow, explicitRow] = state.review!.dependencies;
+  state = draftReducer(state, {
+    type: "dependencyJobChanged",
+    rowId: autoRow.rowId,
+    jobId: "postgres",
+    defaultVersion: 1,
+  });
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: autoRow.rowId,
+    jobId: "postgres",
+    versions: [summary(2, true), summary(1)],
+  });
+  state = draftReducer(state, {
+    type: "dependencyJobChanged",
+    rowId: explicitRow.rowId,
+    jobId: "worker",
+    defaultVersion: 2,
+  });
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: explicitRow.rowId,
+    jobId: "worker",
+    versions: [summary(2, true), summary(1)],
+  });
+  state = draftReducer(state, {
+    type: "dependencyVersionChanged",
+    rowId: explicitRow.rowId,
+    version: 1,
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 2,
+    versionSource: "auto",
+  });
+  expect(state.review?.dependencies[1]).toMatchObject({
+    version: 1,
+    versionSource: "explicit",
+  });
+
+  state = draftReducer(state, { type: "prerequisiteRefreshStarted" });
+  state = draftReducer(state, {
+    type: "prerequisiteRefreshSucceeded",
+    target,
+    jobs: [job("postgres", "dev", 3, 3, 4), job("worker", "dev", 2, 2, 3)],
+    versions: {
+      postgres: [summary(3, true), summary(2), summary(1)],
+      worker: [summary(2, true), summary(1)],
+    },
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 3,
+    versionSource: "auto",
+    missingVersion: false,
+  });
+  expect(state.review?.dependencies[1]).toMatchObject({
+    version: 1,
+    versionSource: "explicit",
+    missingVersion: false,
+  });
+
+  state = draftReducer(state, { type: "prerequisiteRefreshStarted" });
+  state = draftReducer(state, {
+    type: "prerequisiteRefreshSucceeded",
+    target,
+    jobs: [job("postgres", "dev", 3, 3, 4), job("worker", "dev", 2, 2, 3)],
+    versions: {
+      postgres: [summary(3, true)],
+      worker: [summary(2, true)],
+    },
+  });
+  expect(state.review?.dependencies[1]).toMatchObject({
+    version: 1,
+    versionSource: "explicit",
+    missingVersion: true,
+  });
+  expect(incompleteDependency(state.review!)?.rowId).toBe(explicitRow.rowId);
+});
+
 it("refreshes missing prerequisites but keeps pins when lookup fails", () => {
   let state = evaluatedState();
   state = draftReducer(state, {
@@ -425,6 +587,12 @@ it("refreshes missing prerequisites but keeps pins when lookup fails", () => {
     jobId: "postgres",
     versions: [summary(2, true), summary(1)],
   });
+  state = draftReducer(state, {
+    type: "dependencyVersionChanged",
+    rowId: row.rowId,
+    version: 2,
+  });
+  expect(state.review?.dependencies[0].versionSource).toBe("explicit");
   const before = state;
   state = draftReducer(state, { type: "prerequisiteRefreshStarted" });
   expect(buildRegistrationPayload(state)).toBeNull();
@@ -449,6 +617,7 @@ it("refreshes missing prerequisites but keeps pins when lookup fails", () => {
   });
   expect(refreshed.review?.dependencies[0]).toMatchObject({
     version: 2,
+    versionSource: "explicit",
     missingVersion: true,
     missingJob: false,
   });

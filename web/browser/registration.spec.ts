@@ -763,6 +763,53 @@ test("@focused registers a dependent subsequent version with exact pins", async 
   expect(ids).not.toContain("uploaded-job");
 });
 
+test("@focused selects the fresh default when candidate metadata is stale", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(404);
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await makeDefault(request, loom.origin, "dev", "postgres", 2);
+
+  await page.route(/\/v1\/jobs\?namespace=dev$/, async (route) => {
+    const response = await route.fetch();
+    const jobs = (await response.json()) as Array<Record<string, unknown>>;
+    await route.fulfill({
+      status: response.status(),
+      contentType: "application/json",
+      body: JSON.stringify(
+        jobs.map((job) =>
+          job.job_id === "postgres" ? { ...job, default_version: 1 } : job,
+        ),
+      ),
+    });
+  });
+
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("newapp", "dev"));
+  await evaluateToReview(page);
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+
+  await expect(row.getByRole("combobox", { name: "Version" })).toContainText(
+    "v2 (Default)",
+  );
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/newapp/versions/1?namespace=dev",
+  );
+  const detailResponse = await request.get(
+    loom.origin + "/v1/jobs/newapp/versions/1?namespace=dev",
+  );
+  expect(await detailResponse.json()).toMatchObject({
+    dependencies: [{ job_id: "postgres", version: 2 }],
+  });
+});
+
 test("@focused refreshes a stale modification index and requires fresh promotion review", async ({
   page,
   consoleGuard,
