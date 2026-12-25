@@ -101,12 +101,12 @@ At most one component in the active route tree owns the router navigation
 blocker. Features own and expose their pending-write state and disable
 conflicting actions; the route owner combines those states, presents
 progress and handles post-response navigation or recovery. Do not register
-independent blockers in sibling feature components. On the inspection routes one route owner covers unregister, label and
-default writes across both tabs; the registration page is the sole blocker
-owner for its route because it owns both dirty-draft navigation protection
-and in-flight submission guarding with no sibling write features. The
-frontend lint configuration restricts blocker registration to these
-route-owner modules.
+independent blockers in sibling feature components. On the inspection
+routes, one route owner covers unregister, label and default writes across
+both tabs; the registration page is the sole blocker owner for its route
+because it owns both dirty-draft navigation protection and in-flight
+submission guarding with no sibling write features. The frontend lint
+configuration restricts blocker registration to these route-owner modules.
 
 The [registration workflow](../product/web-interface.md#register-a-version)
 uses one draft across both steps. Track which revision of the active HCL
