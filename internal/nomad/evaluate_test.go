@@ -253,6 +253,11 @@ job "catalog" {
 			"variables must be a JSON object", "variables", 3, 8,
 		},
 		{
+			"invalid JSON after CRLF line endings",
+			job(group), "\r\n {\r\n  \"x\": }", false,
+			"variables must be a JSON object", "variables", 3, 8,
+		},
+		{
 			"non-object variables",
 			job(group), `[]`, false,
 			"variables must be a JSON object", "variables", 0, 0,

@@ -416,10 +416,11 @@ function lineAndColumn(text: string, position: number) {
   const before = text.slice(0, Math.max(0, Math.min(position, text.length)));
   const lines = before.split(/\r\n|\r|\n/);
   const currentLine = lines[lines.length - 1];
-  return {
-    line: lines.length,
-    column: [...graphemeSegmenter.segment(currentLine)].length + 1,
-  };
+  let column = 1;
+  for (const { segment } of graphemeSegmenter.segment(currentLine)) {
+    if (segment.length > 0) column += 1;
+  }
+  return { line: lines.length, column };
 }
 
 export function validateVariables(text: string): VariablesValidation {

@@ -213,6 +213,12 @@ it("validates variables losslessly without exposing parser output", () => {
     line: 1,
     column: 14,
   });
+  expect(validateVariables('{\r\n  "e\u0301": "😀",\r\n  "x": }')).toEqual({
+    ok: false,
+    message: "Variables must be valid JSON.",
+    line: 3,
+    column: 8,
+  });
 });
 
 it.each([

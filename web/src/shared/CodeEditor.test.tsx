@@ -95,6 +95,7 @@ it("maps Unicode grapheme columns to complete UTF-16 ranges", () => {
     from: 2,
     to: 4,
   });
+  expect(documentedRange("a\r\nb", 2, 1).text).toBe("b");
 });
 
 it("renders CodeMirror diagnostic decorations at the reported graphemes", async () => {
@@ -117,5 +118,21 @@ it("renders CodeMirror diagnostic decorations at the reported graphemes", async 
         (element) => element.textContent,
       ),
     ).toEqual(["😀", "}"]);
+  });
+});
+
+it("renders an empty-line diagnostic as a point without an invalid range", async () => {
+  const { container } = render(
+    <CodeEditor
+      label="HCL jobspec"
+      value={"ab\n\nxyz"}
+      diagnostics={[{ line: 2, column: 1, message: "Check this line." }]}
+    />,
+  );
+
+  await waitFor(() => {
+    const lines = container.querySelectorAll(".cm-line");
+    expect(lines[1]?.querySelector(".cm-lintPoint-error")).not.toBeNull();
+    expect(container.querySelector(".cm-lintRange-error")).toBeNull();
   });
 });
