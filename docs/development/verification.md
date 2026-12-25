@@ -165,9 +165,7 @@ parameters.
 
 This representative end-to-end check exercises the registry API and browser
 application across a Loom restart with synthetic data and a temporary SQLite
-store. It verifies registration, exact pins, defaults, labels, historical
-source and variables, removal rules and advancing version counters. The
-linked test files own the exact scenarios covered.
+store. The linked API and browser test files define the scenarios it covers.
 
 From the repository root, run the [integration test](../../registry_restart_test.go)
 without starting Loom or Nomad first:
@@ -327,10 +325,8 @@ ephemeral port, isolated SQLite store and temporary configuration directory.
 The fixture starts the tested executable with `http { port = 0 }`, reads the
 assigned port from structured stderr, supports restart on the same store,
 stops the child process and removes the directory during teardown. Suites
-under [web/browser](../../web/browser) cover the shell, navigation,
-accessibility smoke path, job browsing, inspection, registration, source
-downloads, unregistration and the restart workflow. The test files own
-individual scenarios; update tests rather than maintaining a scenario list
+under [web/browser](../../web/browser) define the interface scenarios and
+own their details; update the tests rather than maintaining a scenario list
 here.
 
 The repository-pinned Playwright projects run full Chromium coverage,
@@ -344,7 +340,7 @@ It propagates cancellation to child process groups and removes temporary
 files.
 
 For native debugging, run the same tests directly from `web/`; see
-[run Playwright smoke tests](../../CONTRIBUTING.md#run-playwright-smoke-tests)
+[run Playwright tests](../../CONTRIBUTING.md#run-playwright-tests)
 for commands. To check navigation manually, start the embedded executable
 with Vite stopped, visit
 `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm

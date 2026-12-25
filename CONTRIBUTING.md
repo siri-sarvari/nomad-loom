@@ -83,7 +83,7 @@ from [OpenAPI](api/openapi.yaml). Run `npm run generate` after contract
 edits during development. See [frontend checks](docs/development/verification.md#verify-the-frontend)
 for the full verification sequence.
 
-### Run Playwright smoke tests
+### Run Playwright tests
 
 Build the embedded executable first with `go run ./tools/loomdev build`
 (or run `go run ./tools/loomdev verify browser`, which builds it). Playwright
