@@ -90,7 +90,7 @@ export const themeTokens = {
     },
     action: {
       hover: lightSurface.raised,
-      selected: "#C7D4FF",
+      selected: "#DDE7FF",
       disabled: "#64748B",
       disabledBackground: "#E2E8F0",
     },

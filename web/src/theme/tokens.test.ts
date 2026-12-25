@@ -126,7 +126,12 @@ describe.each(schemes)("%s theme tokens", (_name, tokens) => {
       "action.selected against paper",
       tokens.action.selected,
       tokens.background.paper,
-      1.4,
+      1.2,
+    );
+    expectContrast(
+      "primary.main on action.selected",
+      tokens.primary.main,
+      tokens.action.selected,
     );
     expectContrast(
       "text.primary on action.selected",

@@ -59,7 +59,7 @@ maps those tokens into Material UI color schemes and CSS variables.
 | `text.secondary` | `#475569` | `#CBD5E1` | Secondary text |
 | `text.disabled` | `#64748B` | `#94A3B8` | Disabled controls |
 | `action.hover` (from `surface.raised`) | `#F1F5F9` | `#334155` | Hover fill |
-| `action.selected` | `#C7D4FF` | `#3D4C78` | Selected fill and text selection |
+| `action.selected` | `#DDE7FF` | `#3D4C78` | Selected fill and text selection |
 
 ### Primary, accent and status
 
