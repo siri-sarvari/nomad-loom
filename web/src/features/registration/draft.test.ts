@@ -420,6 +420,8 @@ it("aligns an auto-selected dependency with the fresh default and preserves an e
     versionSource: "auto",
     versions: { status: "pending" },
   });
+  expect(incompleteDependency(state.review!)?.rowId).toBe(row.rowId);
+  expect(buildRegistrationPayload(state)).toBeNull();
   state = draftReducer(state, {
     type: "dependencyVersionsSucceeded",
     rowId: row.rowId,
@@ -432,6 +434,7 @@ it("aligns an auto-selected dependency with the fresh default and preserves an e
     missingVersion: false,
     missingJob: false,
   });
+  expect(incompleteDependency(state.review!)).toBeNull();
   expect(buildRegistrationPayload(state)).toEqual({
     jobspec: 'job "catalog-api" {}',
     dependencies: [{ job_id: "postgres", version: 2 }],
@@ -467,6 +470,58 @@ it("aligns an auto-selected dependency with the fresh default and preserves an e
     missingVersion: true,
   });
   expect(incompleteDependency(state.review!)?.rowId).toBe(row.rowId);
+});
+
+it("blocks submission while dependency versions are pending or failed", () => {
+  let state = evaluatedState();
+  state = draftReducer(state, {
+    type: "jobLookupSucceeded",
+    target,
+    job: null,
+  });
+  state = draftReducer(state, { type: "addDependency" });
+  const row = state.review!.dependencies[0];
+  state = draftReducer(state, {
+    type: "dependencyJobChanged",
+    rowId: row.rowId,
+    jobId: "postgres",
+    defaultVersion: 1,
+  });
+  state = draftReducer(state, {
+    type: "incompleteDependency",
+    rowId: row.rowId,
+  });
+  expect(state.review?.incompleteRow).toBe(row.rowId);
+  expect(incompleteDependency(state.review!)?.rowId).toBe(row.rowId);
+  expect(buildRegistrationPayload(state)).toBeNull();
+
+  state = draftReducer(state, {
+    type: "dependencyVersionsFailed",
+    rowId: row.rowId,
+    jobId: "postgres",
+    message: "Lookup failed.",
+  });
+  expect(incompleteDependency(state.review!)?.rowId).toBe(row.rowId);
+  expect(buildRegistrationPayload(state)).toBeNull();
+
+  state = draftReducer(state, {
+    type: "dependencyVersionsSucceeded",
+    rowId: row.rowId,
+    jobId: "postgres",
+    versions: [summary(2, true), summary(1)],
+  });
+  expect(state.review?.dependencies[0]).toMatchObject({
+    version: 2,
+    versionSource: "auto",
+    missingVersion: false,
+  });
+  expect(state.review?.incompleteRow).toBeNull();
+  expect(incompleteDependency(state.review!)).toBeNull();
+  expect(buildRegistrationPayload(state)).toEqual({
+    jobspec: 'job "catalog-api" {}',
+    dependencies: [{ job_id: "postgres", version: 2 }],
+    reviewed_target: target,
+  });
 });
 
 it("aligns only auto-selected dependency rows on prerequisite refresh", () => {

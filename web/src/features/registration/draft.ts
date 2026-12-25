@@ -177,6 +177,31 @@ function reconcileVersion(
   };
 }
 
+function isIncompleteDependency(row: DependencyRow): boolean {
+  return (
+    !row.jobId ||
+    row.version === null ||
+    row.versions.status !== "ready" ||
+    row.missingJob ||
+    row.missingVersion
+  );
+}
+
+function withDependencies(
+  review: ReviewState,
+  dependencies: DependencyRow[],
+): ReviewState {
+  const incompleteRow =
+    review.incompleteRow !== null &&
+    dependencies.some(
+      (row) =>
+        row.rowId === review.incompleteRow && isIncompleteDependency(row),
+    )
+      ? review.incompleteRow
+      : null;
+  return { ...review, dependencies, incompleteRow };
+}
+
 export type DraftAction =
   | { type: "modeChanged"; mode: DraftState["mode"] }
   | { type: "uploadStarted" }
@@ -521,19 +546,21 @@ export function draftReducer(
       }));
     }
     case "dependencyVersionsSucceeded": {
-      return withReview(state, (review) => ({
-        ...review,
-        dependencies: review.dependencies.map((row) =>
-          row.rowId === action.rowId && row.jobId === action.jobId
-            ? {
-                ...row,
-                ...reconcileVersion(row, action.versions),
-                versions: { status: "ready", value: action.versions },
-                missingJob: false,
-              }
-            : row,
+      return withReview(state, (review) =>
+        withDependencies(
+          review,
+          review.dependencies.map((row) =>
+            row.rowId === action.rowId && row.jobId === action.jobId
+              ? {
+                  ...row,
+                  ...reconcileVersion(row, action.versions),
+                  versions: { status: "ready", value: action.versions },
+                  missingJob: false,
+                }
+              : row,
+          ),
         ),
-      }));
+      );
     }
     case "dependencyVersionsFailed": {
       return withReview(state, (review) => ({
@@ -580,11 +607,13 @@ export function draftReducer(
             }),
           );
         const candidatesById = new Map(jobs.map((job) => [job.job_id, job]));
-        return {
-          ...review,
-          candidates: { status: "ready", value: jobs },
-          dependencyRefresh: { status: "idle" },
-          dependencies: review.dependencies.map((row) => {
+        return withDependencies(
+          {
+            ...review,
+            candidates: { status: "ready", value: jobs },
+            dependencyRefresh: { status: "idle" },
+          },
+          review.dependencies.map((row) => {
             if (!row.jobId) return row;
             const job = candidatesById.get(row.jobId);
             const versions = action.versions[row.jobId] ?? null;
@@ -603,7 +632,7 @@ export function draftReducer(
               missingJob: false,
             };
           }),
-        };
+        );
       });
     }
     case "prerequisiteRefreshFailed": {
@@ -747,15 +776,7 @@ export function draftReducer(
 export function incompleteDependency(
   review: ReviewState,
 ): DependencyRow | null {
-  return (
-    review.dependencies.find(
-      (row) =>
-        !row.jobId ||
-        row.version === null ||
-        row.missingJob ||
-        row.missingVersion,
-    ) ?? null
-  );
+  return review.dependencies.find(isIncompleteDependency) ?? null;
 }
 
 export function buildRegistrationPayload(
@@ -773,6 +794,7 @@ export function buildRegistrationPayload(
   if (!targetMatches(state.evaluation.target, review.target)) return null;
   if (review.conflictRefresh.status !== "idle") return null;
   if (review.dependencyRefresh.status !== "idle") return null;
+  if (incompleteDependency(review)) return null;
   const payload: RegistrationInput = {
     jobspec,
     dependencies: review.dependencies.map((row) => ({

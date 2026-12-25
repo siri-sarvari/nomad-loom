@@ -491,6 +491,13 @@ function DependencyRowEditor({
           Loading versions for “{row.jobId}”…
         </Typography>
       ) : null}
+      {incomplete && row.jobId && row.versions.status !== "ready" && (
+        <Typography variant="body2" color="error.main" sx={{ mt: 1 }}>
+          {row.versions.status === "failed"
+            ? `Retry loading versions for “${row.jobId}”, or remove this dependency.`
+            : `Wait for the versions for “${row.jobId}” to load, or remove this dependency.`}
+        </Typography>
+      )}
       {invalidField && (
         <Typography variant="body2" color="error.main" sx={{ mt: 1 }}>
           Choose a job and an exact version, or remove this dependency.
