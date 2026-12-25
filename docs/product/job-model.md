@@ -91,8 +91,10 @@ transitions during deployments.
 
 ## Reproducible definitions and dependencies
 
-Each version preserves the original HCL, supplied variable values and exact
-dependencies. Changing any of them requires a new version. Loom
+Each version preserves the original HCL byte for byte, the supplied
+variable values with exact numeric tokens, and exact dependencies.
+Variable JSON formatting and line endings may be normalized, and
+changing any preserved value requires a new version. Loom
 [re-evaluates the saved inputs](../architecture/decisions/0009-jobspec-evaluation.md)
 for each submission. Expressions such as `uuidv4()` can yield fresh values.
 

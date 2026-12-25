@@ -289,7 +289,8 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   Verify that Loom explains the error and creates no registered version.
 - **Source retrieval.** Retrieve the original jobspec for an earlier
   version and verify that it matches the submitted file byte for byte.
-  Verify the supplied variables separately.
+  Verify supplied variable values separately, including exact numeric
+  tokens, while allowing normalized JSON whitespace and line endings.
 - **Unregistration.** Reject removal of a running job and of a stopped
   database referenced by another registered job. Unregister a stopped,
   unreferenced job and verify it disappears from the registry.
