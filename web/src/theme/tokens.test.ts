@@ -75,13 +75,14 @@ describe.each(schemes)("%s theme tokens", (_name, tokens) => {
     expect(tokens.border.control).toMatch(/^#[0-9A-F]{6}$/);
   });
 
-  it("meets AA contrast for body and secondary text on app surfaces", () => {
+  it("meets AA contrast for body, secondary and disabled text on app surfaces", () => {
     for (const surface of [
       tokens.background.default,
       tokens.background.paper,
     ]) {
       expectContrast("text.primary", tokens.text.primary, surface);
       expectContrast("text.secondary", tokens.text.secondary, surface);
+      expectContrast("text.disabled", tokens.text.disabled, surface);
     }
   });
 

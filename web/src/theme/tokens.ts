@@ -85,12 +85,12 @@ export const themeTokens = {
     text: {
       primary: "#0F172A",
       secondary: "#475569",
-      disabled: "#94A3B8",
+      disabled: "#64748B",
     },
     action: {
       hover: "#F1F5F9",
       selected: "#EDF2FF",
-      disabled: "#94A3B8",
+      disabled: "#64748B",
       disabledBackground: "#E2E8F0",
     },
     success: {
@@ -146,12 +146,12 @@ export const themeTokens = {
     text: {
       primary: "#F8FAFC",
       secondary: "#CBD5E1",
-      disabled: "#64748B",
+      disabled: "#94A3B8",
     },
     action: {
       hover: "#2C3647",
       selected: "#1E2A4A",
-      disabled: "#64748B",
+      disabled: "#94A3B8",
       disabledBackground: "#334155",
     },
     success: {

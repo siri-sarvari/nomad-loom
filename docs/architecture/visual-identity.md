@@ -57,7 +57,7 @@ maps those tokens into Material UI color schemes and CSS variables.
 | `border.control` | `#64748B` | `#7C8BA1` | Inputs, selects and outlined controls |
 | `text.primary` | `#0F172A` | `#F8FAFC` | Primary text |
 | `text.secondary` | `#475569` | `#CBD5E1` | Secondary text |
-| `text.disabled` | `#94A3B8` | `#64748B` | Disabled controls |
+| `text.disabled` | `#64748B` | `#94A3B8` | Disabled controls |
 | `action.hover` | `#F1F5F9` | `#2C3647` | Hover fill |
 | `action.selected` | `#EDF2FF` | `#1E2A4A` | Selected fill |
 
@@ -93,7 +93,8 @@ against both app surfaces, are checked in
 (4.5:1 for normal text, 3:1 for graphics and UI component boundaries).
 Update that test whenever tokens change. Decorative dividers are
 intentionally subtler than control and container borders. Disabled colors
-remain purposefully muted and are not used for active information.
+remain muted but still meet AA contrast against both app surfaces so labels
+stay legible while controls transition between enabled and disabled states.
 
 ## Typography
 
