@@ -210,9 +210,16 @@ export function VersionActions({
     (defaultFlow.phase === "submitting" ||
       (defaultFlow.phase === "refreshing" && defaultRefreshing));
   const defaultConfirmDisabled =
-    defaultFlow !== null &&
-    defaultFlow.phase === "refreshing" &&
-    !defaultRefreshed;
+    removalPending ||
+    (defaultFlow !== null &&
+      defaultFlow.phase === "refreshing" &&
+      !defaultRefreshed);
+  const defaultUnavailable =
+    refreshing ||
+    labelPending !== null ||
+    labelWaitingForRefresh ||
+    defaultPending ||
+    removalPending;
   const defaultReason = defaultFlow?.reason;
   const defaultFlowError = defaultFlow?.error;
   const currentDefault = defaultFlow
@@ -408,14 +415,7 @@ export function VersionActions({
   }
 
   function openDefaultDialog() {
-    if (
-      !detail ||
-      refreshing ||
-      labelPending !== null ||
-      removalPending ||
-      defaultFlow
-    )
-      return;
+    if (!detail || defaultUnavailable || defaultFlow) return;
     setNotice(null);
     setDefaultFlow({
       phase: "confirming",
@@ -426,9 +426,8 @@ export function VersionActions({
   }
 
   async function confirmDefault() {
-    if (!defaultFlow || !detail || removalPending) return;
+    if (!defaultFlow || !detail || defaultConfirmDisabled) return;
     if (defaultFlow.phase === "submitting") return;
-    if (defaultFlow.phase === "refreshing" && !defaultRefreshed) return;
     if (alreadyDefault) {
       focusSelectedAfterDefault.current = true;
       setDefaultFlow(null);
@@ -670,7 +669,7 @@ export function VersionActions({
                 size="small"
                 variant="outlined"
                 onClick={startLabelEdit}
-                disabled={refreshing || labelPending !== null || removalPending}
+                disabled={labelBusy}
               >
                 {currentLabel !== null ? "Edit" : "Add label"}
               </Button>
@@ -681,13 +680,7 @@ export function VersionActions({
                 size="small"
                 variant="outlined"
                 onClick={openDefaultDialog}
-                disabled={
-                  refreshing ||
-                  labelPending !== null ||
-                  labelWaitingForRefresh ||
-                  defaultPending ||
-                  removalPending
-                }
+                disabled={defaultUnavailable}
               >
                 Make default
               </Button>
@@ -793,7 +786,7 @@ export function VersionActions({
           }
           action={alreadyDefault ? "Close" : "Make default"}
           pending={defaultPending}
-          confirmDisabled={defaultConfirmDisabled || removalPending}
+          confirmDisabled={defaultConfirmDisabled}
           onCancel={cancelDefault}
           onConfirm={() => void confirmDefault()}
         >
