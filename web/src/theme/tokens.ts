@@ -32,7 +32,6 @@ export type SchemeTokens = {
     strong: string;
     control: string;
   };
-  divider: string;
   text: {
     primary: string;
     secondary: string;
@@ -55,6 +54,9 @@ export const fonts = {
   mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 } as const;
 
+const lightSurface: SchemeTokens["surface"] = { raised: "#F1F5F9" };
+const darkSurface: SchemeTokens["surface"] = { raised: "#334155" };
+
 export const themeTokens = {
   fonts,
   light: {
@@ -75,21 +77,20 @@ export const themeTokens = {
       default: "#F8FAFC",
       paper: "#FFFFFF",
     },
-    surface: { raised: "#F1F5F9" },
+    surface: lightSurface,
     border: {
       default: "#CBD5E1",
       strong: "#7C8BA1",
       control: "#64748B",
     },
-    divider: "#CBD5E1",
     text: {
       primary: "#0F172A",
       secondary: "#475569",
       disabled: "#64748B",
     },
     action: {
-      hover: "#F1F5F9",
-      selected: "#EDF2FF",
+      hover: lightSurface.raised,
+      selected: "#C7D4FF",
       disabled: "#64748B",
       disabledBackground: "#E2E8F0",
     },
@@ -136,21 +137,20 @@ export const themeTokens = {
       default: "#0F172A",
       paper: "#1E293B",
     },
-    surface: { raised: "#334155" },
+    surface: darkSurface,
     border: {
       default: "#475569",
       strong: "#64748B",
       control: "#7C8BA1",
     },
-    divider: "#475569",
     text: {
       primary: "#F8FAFC",
       secondary: "#CBD5E1",
       disabled: "#94A3B8",
     },
     action: {
-      hover: "#2C3647",
-      selected: "#1E2A4A",
+      hover: darkSurface.raised,
+      selected: "#3D4C78",
       disabled: "#94A3B8",
       disabledBackground: "#334155",
     },

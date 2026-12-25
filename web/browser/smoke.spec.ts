@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import { existsSync, statSync } from "node:fs";
 import { test } from "./fixture";
+import { cssRgb } from "./colors";
 import { fonts, themeTokens } from "../src/theme/tokens";
 
 test("@focused renders the shell and navigates with existing controls", async ({
@@ -85,6 +86,90 @@ test("@focused applies the visual identity palette, mark and favicon", async ({
   const response = await request.get(loom.origin + href!);
   expect(response.status()).toBe(200);
   expect(response.headers()["content-type"]).toContain("image/svg+xml");
+});
+
+test("@focused applies semantic alert tokens in light and dark", async ({
+  page,
+  consoleGuard,
+  loom,
+}) => {
+  consoleGuard.allowHttpError(503, 2);
+  await page.route("**/v1/namespaces", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "unavailable", message: "Synthetic." }),
+    }),
+  );
+  await page.route("**/v1/jobs?*", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "unavailable", message: "Synthetic." }),
+    }),
+  );
+  await page.goto(loom.origin + "/ui/jobs?namespace=default");
+  await expect(page.locator(".MuiAlert-root")).toHaveCount(2);
+
+  for (const mode of ["light", "dark"] as const) {
+    await page.getByRole("combobox", { name: /Appearance/ }).selectOption(mode);
+    await expect(page.locator("html")).toHaveClass(
+      mode === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+    );
+    const alerts = await page.evaluate(() => {
+      const existing = document.querySelector(".MuiAlert-root");
+      if (!existing) throw new Error("Expected a rendered Alert");
+      const rootClasses = Array.from(existing.classList).filter(
+        (name) => !name.startsWith("MuiAlert-"),
+      );
+      const probe = document.createElement("div");
+      probe.hidden = true;
+      document.body.append(probe);
+      const roles = ["success", "warning", "error", "info"];
+      const variants = ["standard", "outlined", "filled"];
+      const result: Record<
+        string,
+        { color: string; backgroundColor: string; borderTopColor: string }
+      > = {};
+      for (const role of roles) {
+        const name = role[0].toUpperCase() + role.slice(1);
+        for (const variant of variants) {
+          probe.className = [
+            ...rootClasses,
+            "MuiAlert-root",
+            `MuiAlert-${variant}`,
+            `MuiAlert-color${name}`,
+          ].join(" ");
+          const style = getComputedStyle(probe);
+          result[`${variant}-${role}`] = {
+            color: style.color,
+            backgroundColor: style.backgroundColor,
+            borderTopColor: style.borderTopColor,
+          };
+        }
+      }
+      probe.remove();
+      return result;
+    });
+
+    for (const role of ["success", "warning", "error", "info"] as const) {
+      const tokens = themeTokens[mode][role];
+      expect(alerts[`standard-${role}`]).toEqual({
+        color: cssRgb(tokens.strong),
+        backgroundColor: cssRgb(tokens.subtle),
+        borderTopColor: cssRgb(tokens.strong),
+      });
+      expect(alerts[`outlined-${role}`].color).toBe(cssRgb(tokens.strong));
+      expect(alerts[`outlined-${role}`].borderTopColor).toBe(
+        cssRgb(tokens.main),
+      );
+      expect(alerts[`filled-${role}`]).toEqual({
+        color: cssRgb(tokens.contrastText),
+        backgroundColor: cssRgb(tokens.main),
+        borderTopColor: cssRgb(tokens.contrastText),
+      });
+    }
+  }
 });
 
 test("@focused reloads a direct route and restores history selections", async ({

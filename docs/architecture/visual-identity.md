@@ -52,14 +52,14 @@ maps those tokens into Material UI color schemes and CSS variables.
 | `background.default` | `#F8FAFC` | `#0F172A` | App background |
 | `background.paper` | `#FFFFFF` | `#1E293B` | Cards, controls, header |
 | `surface.raised` | `#F1F5F9` | `#334155` | Raised neutral fill |
-| `border.default` / `divider` | `#CBD5E1` | `#475569` | Subtle dividers and separators |
+| `border.default` (also `palette.divider`) | `#CBD5E1` | `#475569` | Subtle dividers and separators |
 | `border.strong` | `#7C8BA1` | `#64748B` | Card and section boundaries |
 | `border.control` | `#64748B` | `#7C8BA1` | Inputs, selects and outlined controls |
 | `text.primary` | `#0F172A` | `#F8FAFC` | Primary text |
 | `text.secondary` | `#475569` | `#CBD5E1` | Secondary text |
 | `text.disabled` | `#64748B` | `#94A3B8` | Disabled controls |
-| `action.hover` | `#F1F5F9` | `#2C3647` | Hover fill |
-| `action.selected` | `#EDF2FF` | `#1E2A4A` | Selected fill |
+| `action.hover` (from `surface.raised`) | `#F1F5F9` | `#334155` | Hover fill |
+| `action.selected` | `#C7D4FF` | `#3D4C78` | Selected fill and text selection |
 
 ### Primary, accent and status
 

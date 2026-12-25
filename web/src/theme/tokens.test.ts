@@ -120,6 +120,26 @@ describe.each(schemes)("%s theme tokens", (_name, tokens) => {
     }
   });
 
+  it("keeps hover and selection states distinct from paper", () => {
+    expect(tokens.action.hover).toBe(tokens.surface.raised);
+    expectContrast(
+      "action.selected against paper",
+      tokens.action.selected,
+      tokens.background.paper,
+      1.4,
+    );
+    expectContrast(
+      "text.primary on action.selected",
+      tokens.text.primary,
+      tokens.action.selected,
+    );
+    expectContrast(
+      "text.secondary on action.selected",
+      tokens.text.secondary,
+      tokens.action.selected,
+    );
+  });
+
   it("meets AA contrast for the amber thread accent", () => {
     for (const surface of [
       tokens.background.default,
@@ -191,7 +211,7 @@ describe("MUI theme", () => {
     expect(palette?.text.primary).toBe(tokens.text.primary);
     expect(palette?.text.secondary).toBe(tokens.text.secondary);
     expect(palette?.text.disabled).toBe(tokens.text.disabled);
-    expect(palette?.divider).toBe(tokens.divider);
+    expect(palette?.divider).toBe(tokens.border.default);
     expect(palette?.success.main).toBe(tokens.success.main);
     expect(palette?.success.subtle).toBe(tokens.success.subtle);
     expect(palette?.success.strong).toBe(tokens.success.strong);

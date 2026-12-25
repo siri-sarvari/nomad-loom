@@ -46,7 +46,7 @@ function schemePalette(tokens: SchemeTokens) {
     surface: tokens.surface,
     border: tokens.border,
     text: tokens.text,
-    divider: tokens.divider,
+    divider: tokens.border.default,
     action: tokens.action,
     success: tokens.success,
     warning: tokens.warning,
