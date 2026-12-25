@@ -688,6 +688,89 @@ it("shows pending feedback while opening a job and marks results busy", async ()
   expect(screen.getByRole("region", { name: "Default version" })).toBeTruthy();
 });
 
+it("keeps stale jobs visible, retries refresh failures and discards stale data across namespaces", async () => {
+  const user = userEvent.setup();
+  let defaultJobs = [job("catalog-api", "default", 1, 1)];
+  let failedNamespace = "";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/namespaces")
+        return Response.json(["default", "dev"]);
+      if (url.pathname === "/v1/jobs") {
+        const namespace = url.searchParams.get("namespace") ?? "";
+        if (namespace === failedNamespace)
+          return Response.json(
+            {
+              code: "internal_error",
+              message: `Jobs in ${namespace} unavailable.`,
+            },
+            { status: 500 },
+          );
+        return Response.json(namespace === "default" ? defaultJobs : []);
+      }
+      return new Response("not found", { status: 404 });
+    }),
+  );
+  const { router } = renderApp("/ui/jobs?namespace=default");
+  const table = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  expect(within(table).getByText("catalog-api")).toBeTruthy();
+
+  failedNamespace = "default";
+  await act(async () => {
+    await router.revalidate();
+  });
+  expect(
+    await screen.findByText(
+      "Could not refresh jobs. The previous list is still shown. Jobs in default unavailable.",
+    ),
+  ).toBeTruthy();
+  expect(
+    within(
+      screen.getByRole("table", { name: "Jobs in namespace default" }),
+    ).getByText("catalog-api"),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retry refresh" })).toBeTruthy();
+
+  failedNamespace = "";
+  defaultJobs = [job("catalog-worker", "default", 2, 2)];
+  await user.click(screen.getByRole("button", { name: "Retry refresh" }));
+  await waitFor(() =>
+    expect(screen.queryByText(/The previous list is still shown/)).toBeNull(),
+  );
+  const updated = await screen.findByRole("table", {
+    name: "Jobs in namespace default",
+  });
+  expect(within(updated).getByText("catalog-worker")).toBeTruthy();
+  expect(within(updated).queryByText("catalog-api")).toBeNull();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "Jobs results" }),
+    ),
+  );
+  expect(locationNow()).toBe("/ui/jobs?namespace=default");
+
+  failedNamespace = "default";
+  await act(async () => {
+    await router.revalidate();
+  });
+  await screen.findByText(/The previous list is still shown/);
+  failedNamespace = "dev";
+  await chooseNamespace(user, "dev");
+  await waitFor(() => expect(locationNow()).toBe("/ui/jobs?namespace=dev"));
+  expect(
+    await screen.findByText("Could not load jobs. Jobs in dev unavailable."),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("table", { name: "Jobs in namespace default" }),
+  ).toBeNull();
+  expect(screen.queryByText("catalog-worker")).toBeNull();
+  expect(screen.queryByText(/The previous list is still shown/)).toBeNull();
+});
+
 it("discards superseded navigations even when returning to the same URL", async () => {
   const pendingJobs: Array<{
     namespace: string;

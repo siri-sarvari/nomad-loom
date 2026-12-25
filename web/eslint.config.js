@@ -106,7 +106,7 @@ export default [
     rules: restrictImports(
       {
         regex:
-          /(^|\/)(App|main|theme|urls|loaders|reads|resources|scopedReads|router|shared|features)([./]|$)/
+          /(^|\/)(App|main|theme|urls|loaders|reads|resources|scopedReads|snapshotReads|router|shared|features)([./]|$)/
             .source,
         message:
           "Keep the API independent of the application shell, navigation and UI.",
@@ -122,7 +122,7 @@ export default [
     rules: withBlockerRestriction(
       restrictImports(transport, {
         regex:
-          /(^|\/)(api|loaders|reads|resources|scopedReads)(\/|$)|(^|\/)features\/.+/
+          /(^|\/)(api|loaders|reads|resources|scopedReads|snapshotReads)(\/|$)|(^|\/)features\/.+/
             .source,
         message:
           "Keep shared controls independent of the API, features and registry reads.",

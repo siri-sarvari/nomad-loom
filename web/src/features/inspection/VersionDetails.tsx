@@ -9,9 +9,8 @@ import {
   Typography,
 } from "@mui/material";
 import { Link as RouterLink } from "react-router";
-import { RegistryError } from "../../api";
 import type { Dependent, VersionDetail } from "../../loaders";
-import type { Read } from "../../reads";
+import { failureCode, type Read } from "../../reads";
 import type { ScopedRead } from "../../scopedReads";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
 import { useRetryFocus } from "../../shared/useRetryFocus";
@@ -26,11 +25,6 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "UTC",
 });
-
-export function failureCode(read: Read<unknown>) {
-  if (read.status !== "failed") return undefined;
-  return read.error instanceof RegistryError ? read.error.code : undefined;
-}
 
 function formatRegisteredAt(value: string) {
   const date = new Date(value);
