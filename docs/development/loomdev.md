@@ -39,6 +39,37 @@ both Go variants run the entire module test suite, formatting, compilation
 and vet. Full Go verification also includes the same instrumented tests
 and report as `coverage go`, plus a separate race run.
 
+## Build artifacts
+
+The production bundle in `web/dist` is the reusable artifact format for CI
+and browser verification. `web/dist/manifest.json` contains `format` set to
+`loom-web-bundle/v1`, entry point `index.html`, source `commit`, a `dirty`
+flag and sorted `files` entries with each relative path and SHA-256 digest.
+The manifest does not list itself. Builds with local changes remain usable
+and record `dirty: true`; only a clean checkout records a clean source
+revision.
+
+Missing prerequisites leave existing artifacts untouched. Once preparation
+starts, a build removes any previous executable and clears `web/dist` before
+installing. An install, generation, type-checking, bundling or
+bundle-verification failure stops at that stage and leaves neither a fresh
+manifest nor a stale executable. A Go compilation failure leaves the
+verified bundle and manifest in `web/dist` but no executable. Nested
+`npm run build` failures report the combined build stage rather than
+guessing which inner command failed.
+
+`verify all` reuses the fresh bundle from `verify web`, runs `build` without
+repeating installation, generation or bundling, and runs `verify browser`
+against the built executable without compiling again.
+`verify browser --reuse` reuses the bundle already in `web/dist` and the
+installed locked dependencies. It requires a clean checkout whose commit
+matches the manifest `commit` with `dirty: false`. Before embedding, it
+verifies that the bundle matches the manifest's exact file list and SHA-256
+digests, and verifies the entry point and referenced assets. Missing, extra,
+modified or mismatched files, invalid manifests, dirty bundles and mismatched
+revisions fail before compilation. CI uses this mode after the frontend job
+publishes the `web/dist` bundle.
+
 ## Environment diagnosis
 
 Provide a single `doctor` command. Report readiness by scope, continue
