@@ -1407,7 +1407,9 @@ export function RegistrationPage() {
                     sx={{
                       border: 1,
                       borderStyle: "dashed",
-                      borderColor: jobspecInvalid ? "error.main" : "divider",
+                      borderColor: jobspecInvalid
+                        ? "error.main"
+                        : "var(--mui-palette-border-control)",
                       borderRadius: 1,
                       p: 3,
                       textAlign: "center",
@@ -1440,7 +1442,7 @@ export function RegistrationPage() {
                     sx={{
                       border: 1,
                       borderStyle: "dashed",
-                      borderColor: "divider",
+                      borderColor: "var(--mui-palette-border-control)",
                       borderRadius: 1,
                       p: 1.5,
                       textAlign: "center",

@@ -43,7 +43,7 @@ function Appearance() {
           font: "inherit",
           fontSize: "0.875rem",
           border: 1,
-          borderColor: "divider",
+          borderColor: "var(--mui-palette-border-control)",
           borderRadius: 1,
           p: 1,
           minHeight: 40,

@@ -30,6 +30,7 @@ export type SchemeTokens = {
   border: {
     default: string;
     strong: string;
+    control: string;
   };
   divider: string;
   text: {
@@ -76,10 +77,11 @@ export const themeTokens = {
     },
     surface: { raised: "#F1F5F9" },
     border: {
-      default: "#E2E8F0",
-      strong: "#CBD5E1",
+      default: "#CBD5E1",
+      strong: "#7C8BA1",
+      control: "#64748B",
     },
-    divider: "#E2E8F0",
+    divider: "#CBD5E1",
     text: {
       primary: "#0F172A",
       secondary: "#475569",
@@ -118,9 +120,9 @@ export const themeTokens = {
   },
   dark: {
     primary: {
-      main: "#91A7FF",
-      light: "#BAC8FF",
-      dark: "#748FFC",
+      main: "#AABDFF",
+      light: "#C0D0FF",
+      dark: "#8EA4F5",
       subtle: "#1E2A4A",
       contrastText: "#0F172A",
     },
@@ -136,10 +138,11 @@ export const themeTokens = {
     },
     surface: { raised: "#334155" },
     border: {
-      default: "#334155",
-      strong: "#475569",
+      default: "#475569",
+      strong: "#64748B",
+      control: "#7C8BA1",
     },
-    divider: "#334155",
+    divider: "#475569",
     text: {
       primary: "#F8FAFC",
       secondary: "#CBD5E1",

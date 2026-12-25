@@ -70,7 +70,9 @@ describe.each(schemes)("%s theme tokens", (_name, tokens) => {
     expect(tokens.accent.subtle).toMatch(/^#[0-9A-F]{6}$/);
     expect(tokens.primary.subtle).toMatch(/^#[0-9A-F]{6}$/);
     expect(tokens.surface.raised).toMatch(/^#[0-9A-F]{6}$/);
+    expect(tokens.border.default).toMatch(/^#[0-9A-F]{6}$/);
     expect(tokens.border.strong).toMatch(/^#[0-9A-F]{6}$/);
+    expect(tokens.border.control).toMatch(/^#[0-9A-F]{6}$/);
   });
 
   it("meets AA contrast for body and secondary text on app surfaces", () => {
@@ -96,10 +98,25 @@ describe.each(schemes)("%s theme tokens", (_name, tokens) => {
       tokens.primary.main,
     );
     expectContrast(
+      "primary.contrastText on primary.dark",
+      tokens.primary.contrastText,
+      tokens.primary.dark,
+    );
+    expectContrast(
       "primary.main on primary.subtle",
       tokens.primary.main,
       tokens.primary.subtle,
     );
+  });
+
+  it("meets AA contrast for control and container borders", () => {
+    for (const surface of [
+      tokens.background.default,
+      tokens.background.paper,
+    ]) {
+      expectContrast("border.control", tokens.border.control, surface, 3);
+      expectContrast("border.strong", tokens.border.strong, surface, 3);
+    }
   });
 
   it("meets AA contrast for the amber thread accent", () => {
@@ -166,6 +183,10 @@ describe("MUI theme", () => {
     expect(palette?.accent.subtle).toBe(tokens.accent.subtle);
     expect(palette?.background.default).toBe(tokens.background.default);
     expect(palette?.background.paper).toBe(tokens.background.paper);
+    expect(palette?.surface.raised).toBe(tokens.surface.raised);
+    expect(palette?.border.default).toBe(tokens.border.default);
+    expect(palette?.border.strong).toBe(tokens.border.strong);
+    expect(palette?.border.control).toBe(tokens.border.control);
     expect(palette?.text.primary).toBe(tokens.text.primary);
     expect(palette?.text.secondary).toBe(tokens.text.secondary);
     expect(palette?.text.disabled).toBe(tokens.text.disabled);
@@ -186,6 +207,15 @@ describe("MUI theme", () => {
     expect(accent?.strong).toContain("var(--mui-palette-accent-strong");
     expect(theme.vars?.palette.success.subtle).toContain(
       "var(--mui-palette-success-subtle",
+    );
+    expect(theme.vars?.palette.border.control).toContain(
+      "var(--mui-palette-border-control",
+    );
+    expect(theme.vars?.palette.border.strong).toContain(
+      "var(--mui-palette-border-strong",
+    );
+    expect(theme.vars?.palette.surface.raised).toContain(
+      "var(--mui-palette-surface-raised",
     );
     const baseline = JSON.stringify(theme.components?.MuiCssBaseline);
     expect(baseline).toContain("--loom-font-mono");

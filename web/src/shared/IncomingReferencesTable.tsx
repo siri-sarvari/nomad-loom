@@ -26,7 +26,13 @@ export function IncomingReferencesTable({
   references: IncomingReference[];
 }) {
   return (
-    <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}>
+    <TableContainer
+      sx={{
+        border: 1,
+        borderColor: "var(--mui-palette-border-strong)",
+        borderRadius: 1,
+      }}
+    >
       <Table size="small" aria-label="Incoming references">
         <TableHead>
           <TableRow>

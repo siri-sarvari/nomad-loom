@@ -278,7 +278,9 @@ export function CodeEditor({
       ref={host}
       sx={{
         border: 1,
-        borderColor: invalid ? "error.main" : "divider",
+        borderColor: invalid
+          ? "error.main"
+          : "var(--mui-palette-border-control)",
         borderRadius: 1,
         overflow: "hidden",
         maxHeight,

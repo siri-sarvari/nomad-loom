@@ -14,10 +14,26 @@ declare module "@mui/material/styles" {
 
   interface Palette {
     accent: PaletteColor;
+    border: {
+      default: string;
+      strong: string;
+      control: string;
+    };
+    surface: {
+      raised: string;
+    };
   }
 
   interface PaletteOptions {
     accent?: SimplePaletteColorOptions;
+    border?: {
+      default?: string;
+      strong?: string;
+      control?: string;
+    };
+    surface?: {
+      raised?: string;
+    };
   }
 }
 
@@ -27,6 +43,8 @@ function schemePalette(tokens: SchemeTokens) {
     secondary: tokens.accent,
     accent: tokens.accent,
     background: tokens.background,
+    surface: tokens.surface,
+    border: tokens.border,
     text: tokens.text,
     divider: tokens.divider,
     action: tokens.action,
@@ -119,12 +137,24 @@ const baseTheme = createTheme({
     },
     MuiOutlinedInput: {
       styleOverrides: {
+        notchedOutline: {
+          borderColor: "var(--mui-palette-border-control)",
+        },
         root: {
           "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
             borderWidth: 2,
           },
           "&.Mui-error.Mui-focused .MuiOutlinedInput-notchedOutline": {
             borderColor: "var(--mui-palette-primary-main)",
+          },
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        root: {
+          "&.MuiPaper-outlined": {
+            borderColor: "var(--mui-palette-border-strong)",
           },
         },
       },

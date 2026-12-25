@@ -52,8 +52,9 @@ maps those tokens into Material UI color schemes and CSS variables.
 | `background.default` | `#F8FAFC` | `#0F172A` | App background |
 | `background.paper` | `#FFFFFF` | `#1E293B` | Cards, controls, header |
 | `surface.raised` | `#F1F5F9` | `#334155` | Raised neutral fill |
-| `border.default` / `divider` | `#E2E8F0` | `#334155` | Dividers and borders |
-| `border.strong` | `#CBD5E1` | `#475569` | Strong borders |
+| `border.default` / `divider` | `#CBD5E1` | `#475569` | Subtle dividers and separators |
+| `border.strong` | `#7C8BA1` | `#64748B` | Card and section boundaries |
+| `border.control` | `#64748B` | `#7C8BA1` | Inputs, selects and outlined controls |
 | `text.primary` | `#0F172A` | `#F8FAFC` | Primary text |
 | `text.secondary` | `#475569` | `#CBD5E1` | Secondary text |
 | `text.disabled` | `#94A3B8` | `#64748B` | Disabled controls |
@@ -64,7 +65,7 @@ maps those tokens into Material UI color schemes and CSS variables.
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `primary.main` | `#3B5BDB` | `#91A7FF` | Actions, links, focus, selection |
+| `primary.main` | `#3B5BDB` | `#AABDFF` | Actions, links, focus, selection |
 | `primary.subtle` | `#EDF2FF` | `#1E2A4A` | Selected and soft highlight |
 | `accent.main` | `#D97706` | `#FBBF24` | Brand mark, active/in-flight highlight, graphics |
 | `accent.strong` | `#B45309` | `#FCD34D` | Accent text and emphasis |
@@ -86,11 +87,13 @@ only. Use `error.strong` for error text on `error.subtle`; `error.main`
 alone does not meet text contrast on that fill. Default Material UI alert
 tints are overridden to use the `subtle`/`strong` tokens in both schemes.
 
-Active text and status colors are checked in
+Active text and status colors, plus `border.control` and `border.strong`
+against both app surfaces, are checked in
 [`tokens.test.ts`](../../web/src/theme/tokens.test.ts) for WCAG AA contrast
-(4.5:1 for normal text, 3:1 for graphics). Update that test whenever tokens
-change. Disabled colors remain purposefully muted and are not used for
-active information.
+(4.5:1 for normal text, 3:1 for graphics and UI component boundaries).
+Update that test whenever tokens change. Decorative dividers are
+intentionally subtler than control and container borders. Disabled colors
+remain purposefully muted and are not used for active information.
 
 ## Typography
 
