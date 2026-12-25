@@ -223,9 +223,24 @@ const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
         stale: null,
         reason: null,
       };
-    if (snapshot === null) return { data, stale: null, reason: null };
+    const versionMissing =
+      version?.status === "failed" &&
+      failureCode(version) === "version_not_found";
+    const refreshFailure =
+      job.status === "failed"
+        ? isAuthoritativeMissing(job)
+          ? null
+          : `Could not refresh job metadata. ${job.message}`
+        : job.status === "ready" && version?.status === "failed"
+          ? isAuthoritativeMissing(version)
+            ? null
+            : `Could not refresh version v${data.selection.version}. ${version.message}`
+          : null;
+    if (versionMissing) return { data, stale: null, reason: null };
+    if (snapshot === null) return { data, stale: null, reason: refreshFailure };
     if (job.status === "failed") {
-      const reason = `Could not refresh job metadata. ${job.message}`;
+      const reason =
+        refreshFailure ?? `Could not refresh job metadata. ${job.message}`;
       return {
         data: { ...data, reads: snapshot.reads },
         stale: `Could not refresh the latest job details. The previous details are still shown. ${reason}`,
@@ -240,8 +255,10 @@ const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
         !retainedVersion ||
         retainedVersion.status !== "ready"
       )
-        return { data, stale: null, reason: null };
-      const reason = `Could not refresh version v${data.selection.version}. ${version.message}`;
+        return { data, stale: null, reason: refreshFailure };
+      const reason =
+        refreshFailure ??
+        `Could not refresh version v${data.selection.version}. ${version.message}`;
       return {
         data: {
           ...data,
@@ -257,7 +274,7 @@ const versionSnapshotPolicy: SnapshotPolicy<LoadedVersion, LoadedVersion> = {
         reason,
       };
     }
-    return { data, stale: null, reason: null };
+    return { data, stale: null, reason: refreshFailure };
   },
 };
 
@@ -267,5 +284,15 @@ export function useVersionSnapshot(data: LoadedVersion) {
     stale,
     reason,
   } = useSnapshot(data, versionSnapshotPolicy);
-  return { data: effective, stale, refreshFailure: reason };
+  const versionMissing = Boolean(
+    effective.reads.job.status === "ready" &&
+    effective.reads.version?.status === "failed" &&
+    failureCode(effective.reads.version) === "version_not_found",
+  );
+  return {
+    data: effective,
+    stale,
+    refreshFailure: reason,
+    versionMissing,
+  };
 }

@@ -393,6 +393,7 @@ it("retains the same-resource Versions snapshot across transient job and version
   expect(result.current.data).toEqual(initial);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
+  expect(result.current.versionMissing).toBe(false);
 
   const jobFailure = versionData({
     job: failed(
@@ -493,7 +494,10 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
   rerender({ data: changedDefault });
   expect(result.current.data).toEqual(changedDefault);
   expect(result.current.stale).toBeNull();
-  expect(result.current.refreshFailure).toBeNull();
+  expect(result.current.refreshFailure).toBe(
+    "Could not refresh version v2. Version unavailable.",
+  );
+  expect(result.current.versionMissing).toBe(false);
 
   rerender({ data: versionData() });
   const otherVersion = versionData({
@@ -544,6 +548,7 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
   expect(result.current.data).toEqual(missingVersion);
   expect(result.current.stale).toBeNull();
   expect(result.current.refreshFailure).toBeNull();
+  expect(result.current.versionMissing).toBe(true);
   const afterMissing = versionData({
     version: failed(
       resourceKey("version", "dev", "catalog-api", 2),
@@ -553,6 +558,10 @@ it("keeps Versions secondary reads independent and clears snapshots on resource,
   rerender({ data: afterMissing });
   expect(result.current.data).toEqual(afterMissing);
   expect(result.current.stale).toBeNull();
+  expect(result.current.refreshFailure).toBe(
+    "Could not refresh version v2. Version unavailable.",
+  );
+  expect(result.current.versionMissing).toBe(false);
 });
 
 it("treats confirmed job_not_found from secondary reads as the route missing-job state", () => {

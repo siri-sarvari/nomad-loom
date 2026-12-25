@@ -4655,3 +4655,336 @@ it("shows the missing-job state when the history refresh confirms the job is gon
       .hasAttribute("disabled"),
   ).toBe(true);
 });
+
+it("offers Retry refresh when default conflict recovery changes the default and the version read fails", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+      { version: 3, label: null },
+    ],
+  });
+  let externalUpdate = false;
+  let failVersion = false;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/default") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateDefaultExternally(3);
+        failVersion = true;
+      }
+      if (
+        method === "GET" &&
+        failVersion &&
+        url.pathname === "/v1/jobs/catalog-api/versions/2"
+      ) {
+        failVersion = false;
+        return Response.json(
+          { code: "internal_error", message: "Version refresh unavailable." },
+          { status: 500 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const confirmation = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  await user.click(
+    within(confirmation).getByRole("button", { name: "Make default" }),
+  );
+
+  expect(
+    await screen.findByText(
+      /The latest job details could not be refreshed\. Could not refresh version v2\. Version refresh unavailable\./,
+    ),
+  ).toBeTruthy();
+  let dialog = screen.getByRole("dialog", { name: "Make v2 the default?" });
+  expect(
+    within(dialog).queryByText(/Refreshing the latest job details/),
+  ).toBeNull();
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Make default",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Cancel",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+  await user.click(
+    within(dialog).getByRole("button", { name: "Retry refresh" }),
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText(/latest job details could not be refreshed/i),
+    ).toBeNull(),
+  );
+  dialog = screen.getByRole("dialog", { name: "Make v2 the default?" });
+  expect(
+    await within(dialog).findByText(
+      /The latest default is now v3, and the details were refreshed\./,
+    ),
+  ).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Make default",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+
+it("offers Retry refresh when label conflict recovery changes the default and the version read fails", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: "baseline" },
+      { version: 2, label: "stable" },
+      { version: 3, label: null },
+    ],
+  });
+  let externalUpdate = false;
+  let failVersion = false;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/label") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateLabelExternally(1, "newer");
+        store.updateDefaultExternally(3);
+        failVersion = true;
+      }
+      if (
+        method === "GET" &&
+        failVersion &&
+        url.pathname === "/v1/jobs/catalog-api/versions/1"
+      ) {
+        failVersion = false;
+        return Response.json(
+          { code: "internal_error", message: "Version refresh unavailable." },
+          { status: 500 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  let draft = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.clear(draft);
+  await user.type(draft, "fresh");
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+
+  const title = await screen.findByText(
+    "The latest job details could not be refreshed.",
+  );
+  const conflictAlert = title.closest<HTMLElement>('[role="alert"]')!;
+  expect(conflictAlert.textContent).toContain("Your draft is preserved.");
+  expect(conflictAlert.textContent).toContain(
+    "Choose Retry refresh before trying again.",
+  );
+  expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
+  expect(draft.value).toBe("fresh");
+  expect(draft.disabled).toBe(true);
+  expect(store.writes).toHaveLength(1);
+  expect(store.writes[0].body).toEqual({
+    label: "fresh",
+    modify_index: 2,
+  });
+
+  await user.click(
+    within(conflictAlert).getByRole("button", { name: "Retry refresh" }),
+  );
+  expect(
+    await screen.findByText(
+      /The latest details are shown\. The current label for catalog-api v1 is “newer”\. Your draft is preserved\./,
+    ),
+  ).toBeTruthy();
+  await waitFor(() => {
+    draft = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Version label",
+    });
+    expect(draft.disabled).toBe(false);
+    expect(draft.value).toBe("fresh");
+  });
+});
+
+it("settles label conflict recovery into the missing-version state when the refresh confirms it is gone", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: "baseline" },
+      { version: 2, label: "stable" },
+      { version: 3, label: null },
+    ],
+  });
+  let externalUpdate = false;
+  let hideVersion = false;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/label") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateLabelExternally(1, "newer");
+        store.updateDefaultExternally(3);
+        hideVersion = true;
+      }
+      if (
+        method === "GET" &&
+        hideVersion &&
+        url.pathname === "/v1/jobs/catalog-api/versions/1"
+      )
+        return Response.json(
+          { code: "version_not_found", message: "Version not found." },
+          { status: 404 },
+        );
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  const draft = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.clear(draft);
+  await user.type(draft, "fresh");
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+
+  expect(
+    await screen.findByText("Version v1 was not found in namespace “dev”."),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText("The job changed before your label was saved."),
+  ).toBeNull();
+  expect(screen.queryByText(/Refreshing the latest job details/)).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Version label" })).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Selected version" }))
+      .getByRole("link", { name: "Job overview" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=dev");
+  expect(screen.queryByRole("button", { name: "Retry refresh" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry version" })).toBeNull();
+});
+
+it("settles default conflict recovery into the missing-version state when the refresh confirms it is gone", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: null },
+      { version: 2, label: null },
+      { version: 3, label: null },
+    ],
+  });
+  let externalUpdate = false;
+  let hideVersion = false;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/default") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateDefaultExternally(3);
+        hideVersion = true;
+      }
+      if (
+        method === "GET" &&
+        hideVersion &&
+        url.pathname === "/v1/jobs/catalog-api/versions/2"
+      )
+        return Response.json(
+          { code: "version_not_found", message: "Version not found." },
+          { status: 404 },
+        );
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Make default" }),
+  );
+  const confirmation = await screen.findByRole("dialog", {
+    name: "Make v2 the default?",
+  });
+  await user.click(
+    within(confirmation).getByRole("button", { name: "Make default" }),
+  );
+
+  expect(
+    await screen.findByText("Version v2 was not found in namespace “dev”."),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("dialog", { name: "Make v2 the default?" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("dialog", { name: "Update in progress" }),
+  ).toBeNull();
+  expect(screen.queryByText(/Refreshing the latest job details/)).toBeNull();
+  expect(
+    screen.queryByText(/latest job details could not be refreshed/i),
+  ).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Selected version" }))
+      .getByRole("link", { name: "Job overview" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=dev");
+  expect(screen.queryByRole("button", { name: "Retry refresh" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry version" })).toBeNull();
+});

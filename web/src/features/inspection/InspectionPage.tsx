@@ -764,6 +764,8 @@ function VersionsDetails({
   version,
   dependents,
   refreshFailure,
+  staleRefreshAvailable,
+  versionMissing,
   onRetryRefresh,
 }: {
   target: InspectionTarget;
@@ -774,6 +776,8 @@ function VersionsDetails({
   version: Read<VersionDetail>;
   dependents: Read<Dependent[]>;
   refreshFailure: string | null;
+  staleRefreshAvailable: boolean;
+  versionMissing: boolean;
   onRetryRefresh: () => void;
 }) {
   const loadHistory = useCallback(
@@ -850,7 +854,7 @@ function VersionsDetails({
       aria-label="Selected version"
     >
       <VersionActions
-        key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}`}
+        key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}${versionMissing ? "\u0000missing" : ""}`}
         target={target}
         job={job}
         version={selectedVersion}
@@ -858,6 +862,8 @@ function VersionsDetails({
           versionState.read.status === "ready" ? versionState.read.value : null
         }
         refreshFailure={refreshFailure}
+        staleRefreshAvailable={staleRefreshAvailable}
+        versionMissing={versionMissing}
         onRetryRefresh={onRetryRefresh}
         onFocusSelectedVersion={focusSelectedVersion}
       />
@@ -1035,6 +1041,8 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
               version={effective.reads.version}
               dependents={effective.reads.dependents}
               refreshFailure={snapshot.refreshFailure}
+              staleRefreshAvailable={snapshot.stale !== null}
+              versionMissing={snapshot.versionMissing}
               onRetryRefresh={retryRefresh}
             />
           ) : (

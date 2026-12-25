@@ -94,7 +94,10 @@ changes and never combine it with another resource, a different default
 version or another route selection. Treat confirmed `job_not_found` and
 `version_not_found` responses from any route read as authoritative missing
 states with their return links, not as transient failures covered by a
-stale snapshot.
+stale snapshot. Keep the refresh-failure outcome separate from whether a
+snapshot is retained so write recovery can report a transient failure
+even when the snapshot was discarded, and settle confirmed missing states
+instead of leaving recovery pending.
 Keep failures of independent secondary reads local to their sections
 instead of replacing or masking unrelated snapshots. When the default
 changes, replace the summary and its links together. Never combine one

@@ -112,6 +112,8 @@ export function VersionActions({
   version,
   detail,
   refreshFailure,
+  staleRefreshAvailable,
+  versionMissing,
   onRetryRefresh,
   onFocusSelectedVersion,
 }: {
@@ -120,6 +122,8 @@ export function VersionActions({
   version: number;
   detail: VersionDetail | null;
   refreshFailure: string | null;
+  staleRefreshAvailable: boolean;
+  versionMissing: boolean;
   onRetryRefresh: () => void;
   onFocusSelectedVersion: () => void;
 }) {
@@ -577,7 +581,9 @@ export function VersionActions({
     labelConflictRefreshed &&
     labelConflict.action === "remove" &&
     reviewedLabel === null;
-  const labelForm = Boolean(detail && labelEditing && !labelAlreadyRemoved);
+  const labelForm = Boolean(
+    detail && labelEditing && !labelAlreadyRemoved && !versionMissing,
+  );
   const currentLabelText =
     reviewedLabel === null ? "none" : `“${reviewedLabel}”`;
 
@@ -698,7 +704,7 @@ export function VersionActions({
           {labelWriteError}
         </Alert>
       )}
-      {labelConflict && (
+      {labelConflict && !versionMissing && (
         <Alert
           ref={labelConflictNotice}
           tabIndex={-1}
@@ -713,6 +719,16 @@ export function VersionActions({
                 disabled={labelBusy}
               >
                 Close
+              </Button>
+            ) : labelRecoveryFailed && !staleRefreshAvailable ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={onRetryRefresh}
+                disabled={refreshing}
+                loading={refreshing}
+              >
+                Retry refresh
               </Button>
             ) : undefined
           }
@@ -754,8 +770,10 @@ export function VersionActions({
                 The latest job details could not be refreshed.
               </Typography>
               <Typography component="span" variant="body2">
-                Your draft is preserved. Choose Retry refresh above before
-                trying again.
+                Your draft is preserved.{" "}
+                {staleRefreshAvailable
+                  ? "Choose Retry refresh above before trying again."
+                  : "Choose Retry refresh before trying again."}
               </Typography>
             </Stack>
           ) : labelConflict.reason === "conflict" ? (
@@ -776,7 +794,7 @@ export function VersionActions({
           {notice}
         </AutoDismissNotice>
       )}
-      {defaultFlow && (
+      {defaultFlow && !versionMissing && (
         <ConfirmDialog
           open={!navigationBlocked}
           title={
