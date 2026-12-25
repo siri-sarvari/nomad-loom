@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { createConsoleGuard, type ConsoleGuard } from "./consoleGuard";
 
 const defaultBinary = fileURLToPath(
   new URL("../../nomad-loom", import.meta.url),
@@ -158,8 +159,6 @@ export async function startLoom(
   }
 }
 
-import { createConsoleGuard, type ConsoleGuard } from "./consoleGuard";
-
 export const test = base.extend<{
   loom: Loom;
   consoleGuard: ConsoleGuard;
@@ -223,11 +222,7 @@ export const test = base.extend<{
       const onNewPage = (newPage: Page) => attach(newPage);
       context.on("page", onNewPage);
 
-      await use({
-        allowError: guard.allowError,
-        allowHttpError: guard.allowHttpError,
-        allowNetworkError: guard.allowNetworkError,
-      });
+      await use(guard);
 
       context.off("page", onNewPage);
       for (const target of attached) {
