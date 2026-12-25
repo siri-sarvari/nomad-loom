@@ -24,5 +24,5 @@
   </g>
   <text x="476" y="336" font-size="96" font-weight="700" letter-spacing="-2" fill="#F8FAFC">Nomad <tspan fill="#AABDFF">Loom</tspan></text>
   <rect x="480" y="382" width="72" height="6" rx="3" fill="#FBBF24"/>
-  <text x="480" y="440" font-size="27" fill="#CBD5E1">Versioned job definitions · Explicit operator control</text>
+  <text x="480" y="442" font-size="30" fill="#CBD5E1">A versioned job registry for Nomad operators</text>
 </svg>

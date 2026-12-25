@@ -1,4 +1,4 @@
-![Nomad Loom — versioned job definitions and explicit operator control](docs/assets/visual-identity/readme-banner.png)
+![Nomad Loom](docs/assets/visual-identity/readme-banner.png)
 
 # Nomad Loom
 

@@ -39,6 +39,15 @@ endorsement, alter the marks or present modified versions as official.
 The [license](../../LICENSE) covers the source code; this brand usage note
 describes the marks separately.
 
+## Tagline
+
+The official tagline is **"A versioned job registry for Nomad operators"**.
+Use the exact wording and sentence case. It is a secondary descriptor for
+surfaces that need brief product context, such as the GitHub social preview.
+Keep the wordmark as the primary element and set the tagline smaller in
+`text.secondary` with sufficient contrast. Do not add it to the primary
+README banner, avatar, favicon or application header.
+
 ## Palette
 
 [`tokens.ts`](../../web/src/theme/tokens.ts) is the implementation source of
@@ -113,8 +122,8 @@ SVG source and a PNG export:
 
 | Asset | Size | Use |
 | --- | --- | --- |
-| [`readme-banner.png`](../assets/visual-identity/readme-banner.png) | 1280×320 | Embedded at the top of the repository README |
-| [`social-preview.png`](../assets/visual-identity/social-preview.png) | 1280×640 | GitHub repository social preview |
+| [`readme-banner.png`](../assets/visual-identity/readme-banner.png) | 1280×240 | Embedded at the top of the repository README; mark and wordmark only |
+| [`social-preview.png`](../assets/visual-identity/social-preview.png) | 1280×640 | GitHub repository social preview; includes the official tagline |
 | [`avatar.png`](../assets/visual-identity/avatar.png) | 512×512 | GitHub account or organization profile picture |
 
 Repository settings are manual: GitHub does not read these files from the
