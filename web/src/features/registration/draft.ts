@@ -18,10 +18,13 @@ export type LoadState<T> =
   | { status: "ready"; value: T }
   | { status: "failed"; message: string };
 
+export type DependencyVersionSource = "auto" | "explicit";
+
 export type DependencyRow = {
   rowId: number;
   jobId: string;
   version: number | null;
+  versionSource: DependencyVersionSource;
   versions: LoadState<VersionSummary[]>;
   missingJob: boolean;
   missingVersion: boolean;
@@ -152,11 +155,95 @@ function updateRow(
     ...review,
     incompleteRow: review.incompleteRow === rowId ? null : review.incompleteRow,
     dependencyNotice: null,
-    dependencyRefresh: { status: "idle" },
     dependencies: review.dependencies.map((row) =>
       row.rowId === rowId ? change(row) : row,
     ),
   };
+}
+
+function invalidateAutoVersions(rows: DependencyRow[]): DependencyRow[] {
+  return rows.map((row) =>
+    row.versionSource === "auto" && row.jobId && row.versions.status === "ready"
+      ? {
+          ...row,
+          versions: { status: "pending" },
+          missingJob: false,
+          missingVersion: false,
+        }
+      : row,
+  );
+}
+
+function refreshAutoVersionsForCandidates(
+  rows: DependencyRow[],
+  candidatesById: Map<string, JobSummary>,
+): DependencyRow[] {
+  return rows.map((row) => {
+    if (
+      row.versionSource !== "auto" ||
+      !row.jobId ||
+      row.versions.status !== "ready"
+    ) {
+      return row;
+    }
+    const candidate = candidatesById.get(row.jobId);
+    const cachedDefault = row.versions.value.find(
+      (version) => version.is_default,
+    )?.version;
+    if (
+      candidate &&
+      candidate.default_version === row.version &&
+      cachedDefault === row.version
+    ) {
+      return row;
+    }
+    return {
+      ...row,
+      versions: { status: "pending" },
+      missingJob: false,
+      missingVersion: false,
+    };
+  });
+}
+
+function reconcileVersion(
+  row: DependencyRow,
+  versions: VersionSummary[],
+): Pick<DependencyRow, "version" | "missingVersion"> {
+  const version =
+    row.versionSource === "auto"
+      ? (versions.find((item) => item.is_default)?.version ?? row.version)
+      : row.version;
+  return {
+    version,
+    missingVersion:
+      version !== null && !versions.some((item) => item.version === version),
+  };
+}
+
+function isIncompleteDependency(row: DependencyRow): boolean {
+  return (
+    !row.jobId ||
+    row.version === null ||
+    row.versions.status !== "ready" ||
+    row.missingJob ||
+    row.missingVersion
+  );
+}
+
+function withDependencies(
+  review: ReviewState,
+  dependencies: DependencyRow[],
+): ReviewState {
+  const incompleteRow =
+    review.incompleteRow !== null &&
+    dependencies.some(
+      (row) =>
+        row.rowId === review.incompleteRow && isIncompleteDependency(row),
+    )
+      ? review.incompleteRow
+      : null;
+  return { ...review, dependencies, incompleteRow };
 }
 
 export type DraftAction =
@@ -313,7 +400,9 @@ export function draftReducer(
         label: previous?.label ?? "",
         labelError: null,
         promotion: false,
-        dependencies: changed ? [] : (previous?.dependencies ?? []),
+        dependencies: changed
+          ? []
+          : invalidateAutoVersions(previous?.dependencies ?? []),
         nextRowId: previous?.nextRowId ?? 1,
         incompleteRow: null,
         dependencyNotice: null,
@@ -389,7 +478,11 @@ export function draftReducer(
     case "retryCandidates": {
       return withReview(state, (review) =>
         targetMatches(review.target, action.target)
-          ? { ...review, candidates: { status: "pending" } }
+          ? {
+              ...review,
+              candidates: { status: "pending" },
+              dependencies: invalidateAutoVersions(review.dependencies),
+            }
           : review,
       );
     }
@@ -403,7 +496,11 @@ export function draftReducer(
               sensitivity: "base",
             }),
           );
-        return { ...review, candidates: { status: "ready", value: jobs } };
+        const candidatesById = new Map(jobs.map((job) => [job.job_id, job]));
+        return withDependencies(
+          { ...review, candidates: { status: "ready", value: jobs } },
+          refreshAutoVersionsForCandidates(review.dependencies, candidatesById),
+        );
       });
     }
     case "candidatesFailed": {
@@ -449,6 +546,7 @@ export function draftReducer(
             rowId: review.nextRowId,
             jobId: "",
             version: null,
+            versionSource: "auto",
             versions: { status: "idle" },
             missingJob: false,
             missingVersion: false,
@@ -462,7 +560,6 @@ export function draftReducer(
         incompleteRow:
           review.incompleteRow === action.rowId ? null : review.incompleteRow,
         dependencyNotice: null,
-        dependencyRefresh: { status: "idle" },
         dependencies: review.dependencies.filter(
           (row) => row.rowId !== action.rowId,
         ),
@@ -474,6 +571,7 @@ export function draftReducer(
           ...row,
           jobId: action.jobId,
           version: action.defaultVersion,
+          versionSource: "auto",
           versions: action.jobId ? { status: "pending" } : { status: "idle" },
           missingJob: false,
           missingVersion: false,
@@ -485,6 +583,7 @@ export function draftReducer(
         updateRow(review, action.rowId, (row) => ({
           ...row,
           version: action.version,
+          versionSource: "explicit",
           missingVersion: false,
         })),
       );
@@ -500,23 +599,21 @@ export function draftReducer(
       }));
     }
     case "dependencyVersionsSucceeded": {
-      return withReview(state, (review) => ({
-        ...review,
-        dependencies: review.dependencies.map((row) =>
-          row.rowId === action.rowId && row.jobId === action.jobId
-            ? {
-                ...row,
-                versions: { status: "ready", value: action.versions },
-                missingJob: false,
-                missingVersion:
-                  row.version !== null &&
-                  !action.versions.some(
-                    (version) => version.version === row.version,
-                  ),
-              }
-            : row,
+      return withReview(state, (review) =>
+        withDependencies(
+          review,
+          review.dependencies.map((row) =>
+            row.rowId === action.rowId && row.jobId === action.jobId
+              ? {
+                  ...row,
+                  ...reconcileVersion(row, action.versions),
+                  versions: { status: "ready", value: action.versions },
+                  missingJob: false,
+                }
+              : row,
+          ),
         ),
-      }));
+      );
     }
     case "dependencyVersionsFailed": {
       return withReview(state, (review) => ({
@@ -563,11 +660,13 @@ export function draftReducer(
             }),
           );
         const candidatesById = new Map(jobs.map((job) => [job.job_id, job]));
-        return {
-          ...review,
-          candidates: { status: "ready", value: jobs },
-          dependencyRefresh: { status: "idle" },
-          dependencies: review.dependencies.map((row) => {
+        return withDependencies(
+          {
+            ...review,
+            candidates: { status: "ready", value: jobs },
+            dependencyRefresh: { status: "idle" },
+          },
+          review.dependencies.map((row) => {
             if (!row.jobId) return row;
             const job = candidatesById.get(row.jobId);
             const versions = action.versions[row.jobId] ?? null;
@@ -581,14 +680,12 @@ export function draftReducer(
             }
             return {
               ...row,
+              ...reconcileVersion(row, versions),
               versions: { status: "ready", value: versions },
               missingJob: false,
-              missingVersion:
-                row.version !== null &&
-                !versions.some((version) => version.version === row.version),
             };
           }),
-        };
+        );
       });
     }
     case "prerequisiteRefreshFailed": {
@@ -654,6 +751,7 @@ export function draftReducer(
           conflictRefresh: { status: "idle" },
           staleNotice,
           submission: { status: "idle" },
+          dependencies: invalidateAutoVersions(review.dependencies),
         };
       });
     }
@@ -732,15 +830,7 @@ export function draftReducer(
 export function incompleteDependency(
   review: ReviewState,
 ): DependencyRow | null {
-  return (
-    review.dependencies.find(
-      (row) =>
-        !row.jobId ||
-        row.version === null ||
-        row.missingJob ||
-        row.missingVersion,
-    ) ?? null
-  );
+  return review.dependencies.find(isIncompleteDependency) ?? null;
 }
 
 export function buildRegistrationPayload(
@@ -758,6 +848,7 @@ export function buildRegistrationPayload(
   if (!targetMatches(state.evaluation.target, review.target)) return null;
   if (review.conflictRefresh.status !== "idle") return null;
   if (review.dependencyRefresh.status !== "idle") return null;
+  if (incompleteDependency(review)) return null;
   const payload: RegistrationInput = {
     jobspec,
     dependencies: review.dependencies.map((row) => ({

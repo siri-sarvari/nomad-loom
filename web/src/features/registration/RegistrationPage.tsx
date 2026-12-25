@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -297,7 +298,6 @@ function DependencyRowEditor({
   const options = [...optionIds].sort((a, b) =>
     a.localeCompare(b, undefined, { sensitivity: "base" }),
   );
-  const candidate = byId.get(row.jobId);
   const loaded = row.versions.status === "ready" ? row.versions.value : [];
   const choices: VersionChoice[] = loaded.map((version) => ({
     version: version.version,
@@ -306,18 +306,27 @@ function DependencyRowEditor({
     unavailable: false,
   }));
   if (
+    row.versions.status === "ready" &&
     row.version !== null &&
     !choices.some((item) => item.version === row.version)
   ) {
-    const unavailable = row.versions.status === "ready";
     choices.push({
       version: row.version,
       label: null,
-      isDefault: !unavailable && candidate?.default_version === row.version,
-      unavailable,
+      isDefault: false,
+      unavailable: true,
     });
   }
-  const invalidField = incomplete && (!row.jobId || row.version === null);
+  const versionPlaceholder = !row.jobId
+    ? "Choose a job first"
+    : row.versions.status === "failed"
+      ? "Versions unavailable"
+      : row.versions.status === "ready"
+        ? "No versions available"
+        : "Loading versions…";
+  const invalidField =
+    incomplete &&
+    (!row.jobId || (row.versions.status === "ready" && row.version === null));
   return (
     <Box
       ref={rowRef}
@@ -419,7 +428,7 @@ function DependencyRowEditor({
               onVersionChange(row.rowId, next);
             }
           }}
-          disabled={disabled || !row.jobId}
+          disabled={disabled || !row.jobId || row.versions.status !== "ready"}
           error={invalidField && Boolean(row.jobId)}
           sx={{
             flex: narrow ? undefined : "1 1 150px",
@@ -428,7 +437,7 @@ function DependencyRowEditor({
         >
           {choices.length === 0 && (
             <MenuItem value="" disabled>
-              {row.jobId ? "Loading versions…" : "Choose a job first"}
+              {versionPlaceholder}
             </MenuItem>
           )}
           {choices.map((choice) => (
@@ -485,6 +494,13 @@ function DependencyRowEditor({
           Loading versions for “{row.jobId}”…
         </Typography>
       ) : null}
+      {incomplete && row.jobId && row.versions.status !== "ready" && (
+        <Typography variant="body2" color="error.main" sx={{ mt: 1 }}>
+          {row.versions.status === "failed"
+            ? `Retry loading versions for “${row.jobId}”, or remove this dependency.`
+            : `Wait for the versions for “${row.jobId}” to load, or remove this dependency.`}
+        </Typography>
+      )}
       {invalidField && (
         <Typography variant="body2" color="error.main" sx={{ mt: 1 }}>
           Choose a job and an exact version, or remove this dependency.
@@ -888,42 +904,61 @@ export function RegistrationPage() {
     dispatch({ type: "uploadRemoved" });
   }
 
-  function loadDependencyVersions(
-    rowId: number,
-    jobId: string,
-    target: JobTarget,
-    retry: boolean,
-  ) {
-    rowControllers.current.get(rowId)?.abort();
-    const controller = new AbortController();
-    rowControllers.current.set(rowId, controller);
-    if (retry) dispatch({ type: "dependencyVersionsStarted", rowId, jobId });
-    listVersions({ namespace: target.namespace, id: jobId }, controller.signal)
-      .then((versions: VersionSummary[]) => {
-        if (controller.signal.aborted) return;
-        rowControllers.current.delete(rowId);
-        dispatch({
-          type: "dependencyVersionsSucceeded",
-          rowId,
-          jobId,
-          versions,
-        });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        rowControllers.current.delete(rowId);
-        if (confirmedNotFound(error)) {
-          dispatch({ type: "dependencyJobMissing", rowId, jobId });
-        } else {
+  const loadDependencyVersions = useCallback(
+    (rowId: number, jobId: string, target: JobTarget, retry: boolean) => {
+      rowControllers.current.get(rowId)?.abort();
+      const controller = new AbortController();
+      rowControllers.current.set(rowId, controller);
+      if (retry) dispatch({ type: "dependencyVersionsStarted", rowId, jobId });
+      listVersions(
+        { namespace: target.namespace, id: jobId },
+        controller.signal,
+      )
+        .then((versions: VersionSummary[]) => {
+          if (controller.signal.aborted) return;
+          rowControllers.current.delete(rowId);
           dispatch({
-            type: "dependencyVersionsFailed",
+            type: "dependencyVersionsSucceeded",
             rowId,
             jobId,
-            message: messageOf(error),
+            versions,
           });
-        }
-      });
-  }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          rowControllers.current.delete(rowId);
+          if (confirmedNotFound(error)) {
+            dispatch({ type: "dependencyJobMissing", rowId, jobId });
+          } else {
+            dispatch({
+              type: "dependencyVersionsFailed",
+              rowId,
+              jobId,
+              message: messageOf(error),
+            });
+          }
+        });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (
+      !review ||
+      review.dependencyRefresh.status === "pending" ||
+      review.conflictRefresh.status === "pending"
+    )
+      return;
+    for (const row of review.dependencies) {
+      if (
+        row.jobId &&
+        row.versions.status === "pending" &&
+        !rowControllers.current.has(row.rowId)
+      ) {
+        loadDependencyVersions(row.rowId, row.jobId, review.target, false);
+      }
+    }
+  }, [review, loadDependencyVersions]);
 
   function changeDependencyJob(
     rowId: number,
@@ -940,7 +975,7 @@ export function RegistrationPage() {
       jobId,
       defaultVersion,
     });
-    if (jobId && defaultVersion !== null) {
+    if (jobId) {
       loadDependencyVersions(rowId, jobId, target, false);
     }
   }

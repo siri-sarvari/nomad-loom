@@ -763,6 +763,99 @@ test("@focused registers a dependent subsequent version with exact pins", async 
   expect(ids).not.toContain("uploaded-job");
 });
 
+test("@focused selects the fresh default when candidate metadata is stale", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(404);
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await makeDefault(request, loom.origin, "dev", "postgres", 2);
+
+  await page.route(/\/v1\/jobs\?namespace=dev$/, async (route) => {
+    const response = await route.fetch();
+    const jobs = (await response.json()) as Array<Record<string, unknown>>;
+    await route.fulfill({
+      status: response.status(),
+      contentType: "application/json",
+      body: JSON.stringify(
+        jobs.map((job) =>
+          job.job_id === "postgres" ? { ...job, default_version: 1 } : job,
+        ),
+      ),
+    });
+  });
+
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("newapp", "dev"));
+  await evaluateToReview(page);
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+
+  await expect(row.getByRole("combobox", { name: "Version" })).toContainText(
+    "v2 (Default)",
+  );
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/newapp/versions/1?namespace=dev",
+  );
+  const detailResponse = await request.get(
+    loom.origin + "/v1/jobs/newapp/versions/1?namespace=dev",
+  );
+  expect(await detailResponse.json()).toMatchObject({
+    dependencies: [{ job_id: "postgres", version: 2 }],
+  });
+});
+
+test("@focused reloads auto-selected dependency metadata after re-evaluating the same target", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(404, 2);
+  await registerVersion(request, loom.origin, "dev", "postgres");
+
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("newapp", "dev"));
+  await evaluateToReview(page);
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await makeDefault(request, loom.origin, "dev", "postgres", 2);
+
+  await page.getByRole("button", { name: "Back to edit" }).click();
+  await expect(
+    page.getByRole("region", { name: "Job definition" }),
+  ).toBeVisible();
+  await fillCode(
+    page,
+    page.getByRole("textbox", { name: "HCL jobspec" }),
+    normalJobspec("newapp", "dev") + "\n",
+  );
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  await expect(
+    page.getByRole("region", { name: "Review and register" }),
+  ).toBeVisible();
+  await expect(row.getByText("v2 (Default)")).toBeVisible();
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/newapp/versions/1?namespace=dev",
+  );
+  const detailResponse = await request.get(
+    loom.origin + "/v1/jobs/newapp/versions/1?namespace=dev",
+  );
+  expect(await detailResponse.json()).toMatchObject({
+    dependencies: [{ job_id: "postgres", version: 2 }],
+  });
+});
+
 test("@focused refreshes a stale modification index and requires fresh promotion review", async ({
   page,
   consoleGuard,
@@ -919,16 +1012,17 @@ test("@focused refreshes and exposes a missing prerequisite until it is removed"
   expect(await detailResponse.json()).toMatchObject({ dependencies: [] });
 });
 
-test("@focused ignores stale prerequisite versions after a refresh", async ({
+test("@focused ignores stale prerequisite versions after switching jobs", async ({
   page,
   consoleGuard,
   loom,
   request,
 }) => {
   consoleGuard.allowHttpError(404);
-  consoleGuard.allowHttpError(409);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await registerVersion(request, loom.origin, "dev", "worker");
   let startVersionResponse!: () => void;
   const versionResponseStarted = new Promise<void>((resolve) => {
     startVersionResponse = resolve;
@@ -942,26 +1036,17 @@ test("@focused ignores stale prerequisite versions after a refresh", async ({
     /\/v1\/jobs\/postgres\/versions\?namespace=dev$/,
     async (route) => {
       versionRequests += 1;
-      if (versionRequests === 1) {
-        const response = await route.fetch();
-        startVersionResponse();
-        await versionResponseGate;
-        try {
-          await route.fulfill({ response });
-        } catch {
-          // The browser aborts the stale row request when refresh starts.
-        }
-        return;
+      const response = await route.fetch();
+      startVersionResponse();
+      await versionResponseGate;
+      try {
+        await route.fulfill({ response });
+      } catch {
+        // The browser aborts the stale row request when the job changes.
       }
-      await route.continue();
+      return;
     },
   );
-  let registerRequests = 0;
-  page.on("request", (sent) => {
-    const url = new URL(sent.url());
-    if (sent.method() === "POST" && url.pathname === "/v1/jobs")
-      registerRequests += 1;
-  });
 
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("newapp", "dev"));
@@ -971,38 +1056,20 @@ test("@focused ignores stale prerequisite versions after a refresh", async ({
   await selectDependencyJob(row, "postgres");
   await versionResponseStarted;
 
-  const postgres = await jobMetadata(request, loom.origin, "dev", "postgres");
-  const removed = await request.delete(
-    loom.origin +
-      `/v1/jobs/postgres?namespace=dev&modify_index=${postgres.modify_index}`,
+  await selectDependencyJob(row, "worker");
+  await expect(row.getByRole("combobox", { name: "Job" })).toHaveValue(
+    "worker",
   );
-  expect(removed.status()).toBe(204);
-
-  await page.getByRole("button", { name: "Register version" }).click();
-  await expect(
-    page.getByRole("alert").filter({
-      hasText: /A required job version is missing\./,
-    }),
-  ).toBeVisible();
-  const missingMessage =
-    "Prerequisite job “postgres” is no longer registered. Choose another job or remove this dependency.";
-  await expect(row.getByText(missingMessage)).toBeVisible();
-  await expect(row.getByText(/v1 \(Unavailable\)/)).toBeVisible();
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
 
   releaseVersionResponse();
   await page.waitForTimeout(200);
-  await expect(row.getByText(missingMessage)).toBeVisible();
-  await expect(row.getByText(/v1 \(Unavailable\)/)).toBeVisible();
-  expect(registerRequests).toBe(1);
-
-  await page.getByRole("button", { name: "Register version" }).click();
-  await expect(row).toBeFocused();
-  await expect(
-    page.getByText(
-      "Complete the job and version for dependency 1, or remove that row.",
-    ),
-  ).toBeVisible();
-  expect(registerRequests).toBe(1);
+  await expect(row.getByRole("combobox", { name: "Job" })).toHaveValue(
+    "worker",
+  );
+  await expect(row.getByText(/v2/)).toHaveCount(0);
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+  expect(versionRequests).toBe(1);
 });
 
 test("@focused blocks submission while prerequisite refresh has failed", async ({
@@ -1098,14 +1165,143 @@ test("@focused blocks submission while prerequisite refresh has failed", async (
   expect(registerRequests).toBe(1);
 });
 
-test("@focused fails a pending row version load when prerequisite refresh fails", async ({
+test("@focused preserves failed prerequisite refresh when a row version retry is aborted", async ({
   page,
   consoleGuard,
   loom,
   request,
 }) => {
-  consoleGuard.allowHttpError(404, 2);
+  consoleGuard.allowHttpError(404);
   consoleGuard.allowHttpError(409);
+  consoleGuard.allowHttpError(500, 2);
+
+  await registerVersion(request, loom.origin, "dev", "postgres");
+  await registerVersion(request, loom.origin, "dev", "worker");
+  await page.goto(loom.origin + "/ui/register");
+  await fillPaste(page, normalJobspec("newapp", "dev"));
+  await evaluateToReview(page);
+  await addDependency(page);
+  const row = await dependencyRow(page, 1);
+  await selectDependencyJob(row, "postgres");
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+
+  const postgres = await jobMetadata(request, loom.origin, "dev", "postgres");
+  const removed = await request.delete(
+    loom.origin +
+      `/v1/jobs/postgres?namespace=dev&modify_index=${postgres.modify_index}`,
+  );
+  expect(removed.status()).toBe(204);
+
+  let refreshRequests = 0;
+  await page.route(/\/v1\/jobs\?namespace=dev$/, async (route) => {
+    refreshRequests += 1;
+    if (refreshRequests <= 2) {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "internal_error",
+          message: "Prerequisite lookup failed.",
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  let startWorkerVersionRequest!: () => void;
+  const workerVersionRequestStarted = new Promise<void>((resolve) => {
+    startWorkerVersionRequest = resolve;
+  });
+  let releaseWorkerVersionRequest!: () => void;
+  const workerVersionRequestGate = new Promise<void>((resolve) => {
+    releaseWorkerVersionRequest = resolve;
+  });
+  let workerVersionRequests = 0;
+  await page.route(
+    /\/v1\/jobs\/worker\/versions\?namespace=dev$/,
+    async (route) => {
+      workerVersionRequests += 1;
+      if (workerVersionRequests === 1) {
+        const response = await route.fetch();
+        startWorkerVersionRequest();
+        await workerVersionRequestGate;
+        try {
+          await route.fulfill({ response });
+        } catch {
+          // The browser aborts the stale row request when refresh starts.
+        }
+        return;
+      }
+      await route.continue();
+    },
+  );
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  const refreshAlert = page.getByRole("alert").filter({
+    hasText:
+      /Could not refresh prerequisite choices\. Prerequisite lookup failed\./,
+  });
+  await expect(refreshAlert).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeDisabled();
+
+  await selectDependencyJob(row, "worker");
+  await workerVersionRequestStarted;
+  await expect(row.getByText("Loading versions for “worker”…")).toBeVisible();
+  await expect(refreshAlert).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeDisabled();
+
+  await page.getByRole("button", { name: "Retry prerequisites" }).click();
+  const rowError = row.getByText(
+    "Could not load versions for “worker”. Prerequisite lookup failed.",
+  );
+  await expect(rowError).toBeVisible();
+  await expect(row.getByText("Loading versions for “worker”…")).toHaveCount(0);
+  expect(refreshRequests).toBe(2);
+
+  releaseWorkerVersionRequest();
+  await page.waitForTimeout(100);
+  await expect(rowError).toBeVisible();
+  await expect(row.getByText("v1 (Default)")).toHaveCount(0);
+  expect(workerVersionRequests).toBe(1);
+
+  await row.getByRole("button", { name: "Retry versions" }).click();
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+  await expect(refreshAlert).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeDisabled();
+
+  await page.getByRole("button", { name: "Retry prerequisites" }).click();
+  await expect(refreshAlert).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Register version" }),
+  ).toBeEnabled();
+  expect(refreshRequests).toBe(3);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/newapp/versions/1?namespace=dev",
+  );
+  const detailResponse = await request.get(
+    loom.origin + "/v1/jobs/newapp/versions/1?namespace=dev",
+  );
+  expect(await detailResponse.json()).toMatchObject({
+    dependencies: [{ job_id: "worker", version: 1 }],
+  });
+});
+
+test("@focused blocks registration while a dependency version load is pending or failed", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(404);
   consoleGuard.allowHttpError(500);
 
   await registerVersion(request, loom.origin, "dev", "postgres");
@@ -1125,16 +1321,39 @@ test("@focused fails a pending row version load when prerequisite refresh fails"
       if (versionRequests === 1) {
         startRowRequest();
         await rowRequestGate;
-        try {
-          await route.continue();
-        } catch {
-          // The browser aborts the row request when refresh starts.
-        }
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "internal_error",
+            message: "Versions lookup failed.",
+          }),
+        });
         return;
       }
       await route.continue();
     },
   );
+  await page.route(/\/v1\/jobs\?namespace=dev$/, async (route) => {
+    const response = await route.fetch();
+    const jobs = (await response.json()) as Array<Record<string, unknown>>;
+    await route.fulfill({
+      status: response.status(),
+      contentType: "application/json",
+      body: JSON.stringify(
+        jobs.map((job) =>
+          job.job_id === "postgres" ? { ...job, default_version: null } : job,
+        ),
+      ),
+    });
+  });
+  let registerRequests = 0;
+  page.on("request", (sent) => {
+    const url = new URL(sent.url());
+    if (sent.method() === "POST" && url.pathname === "/v1/jobs")
+      registerRequests += 1;
+  });
+
   await page.goto(loom.origin + "/ui/register");
   await fillPaste(page, normalJobspec("newapp", "dev"));
   await evaluateToReview(page);
@@ -1144,59 +1363,75 @@ test("@focused fails a pending row version load when prerequisite refresh fails"
   await rowRequestStarted;
   await expect(row.getByText("Loading versions for “postgres”…")).toBeVisible();
 
-  const postgres = await jobMetadata(request, loom.origin, "dev", "postgres");
-  const removed = await request.delete(
-    loom.origin +
-      `/v1/jobs/postgres?namespace=dev&modify_index=${postgres.modify_index}`,
-  );
-  expect(removed.status()).toBe(204);
-
-  let refreshRequests = 0;
-  await page.route(/\/v1\/jobs\?namespace=dev$/, async (route) => {
-    refreshRequests += 1;
-    if (refreshRequests === 1) {
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({
-          code: "internal_error",
-          message: "Prerequisite lookup failed.",
-        }),
-      });
-      return;
-    }
-    await route.continue();
-  });
-
   await page.getByRole("button", { name: "Register version" }).click();
+  await expect(row).toBeFocused();
   await expect(
-    page.getByRole("alert").filter({
-      hasText:
-        /Could not refresh prerequisite choices\. Prerequisite lookup failed\./,
-    }),
-  ).toBeVisible();
-  await expect(page.getByText("Loading versions for “postgres”…")).toHaveCount(
-    0,
-  );
-  const rowError = page.getByText(
-    "Could not load versions for “postgres”. Prerequisite lookup failed.",
-  );
-  await expect(rowError).toBeVisible();
-  const retryVersions = row.getByRole("button", {
-    name: "Retry versions",
-  });
-  await expect(retryVersions).toBeVisible();
-
-  releaseRowRequest();
-  await page.waitForTimeout(100);
-  await expect(rowError).toBeVisible();
-  await retryVersions.click();
-  await expect(
-    row.getByText(
-      "Prerequisite job “postgres” is no longer registered. Choose another job or remove this dependency.",
+    page.getByText(
+      "Complete the job and version for dependency 1, or remove that row.",
     ),
   ).toBeVisible();
+  await expect(
+    row.getByText(
+      "Wait for the versions for “postgres” to load, or remove this dependency.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Choose a job and an exact version, or remove this dependency.",
+    ),
+  ).toHaveCount(0);
+  expect(registerRequests).toBe(0);
+
+  releaseRowRequest();
+  const rowError = row.getByText(
+    "Could not load versions for “postgres”. Versions lookup failed.",
+  );
+  await expect(rowError).toBeVisible();
+  await expect(
+    row.getByText(
+      "Wait for the versions for “postgres” to load, or remove this dependency.",
+    ),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(row).toBeFocused();
+  await expect(
+    row.getByText(
+      "Retry loading versions for “postgres”, or remove this dependency.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Choose a job and an exact version, or remove this dependency.",
+    ),
+  ).toHaveCount(0);
+  expect(registerRequests).toBe(0);
+
+  await row.getByRole("button", { name: "Retry versions" }).click();
+  await expect(row.getByText("v1 (Default)")).toBeVisible();
+  await expect(
+    row.getByText(
+      "Retry loading versions for “postgres”, or remove this dependency.",
+    ),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Complete the job and version for dependency 1, or remove that row.",
+    ),
+  ).toHaveCount(0);
   expect(versionRequests).toBe(2);
+
+  await page.getByRole("button", { name: "Register version" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/newapp/versions/1?namespace=dev",
+  );
+  expect(registerRequests).toBe(1);
+  const detailResponse = await request.get(
+    loom.origin + "/v1/jobs/newapp/versions/1?namespace=dev",
+  );
+  expect(await detailResponse.json()).toMatchObject({
+    dependencies: [{ job_id: "postgres", version: 1 }],
+  });
 });
 
 test("@focused explains invalid inputs and preserves both drafts", async ({
