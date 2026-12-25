@@ -25,3 +25,4 @@ a specific decision.
 | Frontend distribution and independent Go builds | [0017 — Embedded interface](0017-embedded-interface.md) |
 | Shared controls, styling and editor ownership | [0018 — Interface components](0018-interface-components.md) |
 | Sensitive drafts and source fidelity | [0019 — Browser inputs](0019-browser-inputs.md) |
+| Visual identity and design tokens | [0020 — Visual identity and design tokens](0020-visual-identity-and-design-tokens.md) |

@@ -1,0 +1,122 @@
+# Visual identity
+
+Nomad Loom's visual identity keeps the browser interface calm, precise and
+legible in light and dark appearance. The palette, typography and brand
+assets are implemented by the shared theme. See
+[frontend architecture](frontend.md#components-and-styling) for component
+ownership and [ADR-0020](decisions/0020-visual-identity-and-design-tokens.md)
+for the decision and its trade-offs.
+
+## Mark and wordmark
+
+The **Warp & Weft** mark shows two indigo warp threads woven through two
+amber weft threads in an over-under pattern: separate threads tracked in one
+fabric. Use the original mark from
+[`BrandMark`](../../web/src/shared/BrandMark.tsx). The header pairs it with
+the "Nomad Loom" wordmark, with "Loom" in the primary color, and the symbol
+is decorative next to the accessible product name.
+
+The favicon is the same mark on the midnight tile in
+[`favicon.svg`](../../web/src/assets/brand/favicon.svg). Do not replace it
+with a different glyph or export a separate favicon design.
+
+Logo usage:
+
+- Keep clear space around the mark of at least one quarter of its width.
+- Use the provided light, dark and monochrome treatments; do not recolor
+  the mark outside the palette, stretch it, rotate it, add effects or place
+  it on low-contrast backgrounds.
+- Use the full wordmark "Nomad Loom"; do not abbreviate it to "NL" or alter
+  its capitalization. In prose and code contexts follow
+  [naming conventions](naming-conventions.md).
+- Do not use HashiCorp or Nomad logos, or imply endorsement or affiliation.
+  Nomad is a trademark of HashiCorp; Nomad Loom is independent and not
+  affiliated with or endorsed by HashiCorp.
+
+The unmodified Nomad Loom name, wordmark and mark identify the project. You
+may use them to refer to Nomad Loom or link to the project. Do not suggest
+endorsement, alter the marks or present modified versions as official.
+The [license](../../LICENSE) covers the source code; this brand usage note
+describes the marks separately.
+
+## Palette
+
+[`tokens.ts`](../../web/src/theme/tokens.ts) is the implementation source of
+truth for both schemes; [`theme/index.ts`](../../web/src/theme/index.ts)
+maps those tokens into Material UI color schemes and CSS variables.
+
+### Surfaces and text
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `background.default` | `#F8FAFC` | `#0F172A` | App background |
+| `background.paper` | `#FFFFFF` | `#1E293B` | Cards, controls, header |
+| `surface.raised` | `#F1F5F9` | `#334155` | Raised neutral fill |
+| `border.default` / `divider` | `#E2E8F0` | `#334155` | Dividers and borders |
+| `border.strong` | `#CBD5E1` | `#475569` | Strong borders |
+| `text.primary` | `#0F172A` | `#F8FAFC` | Primary text |
+| `text.secondary` | `#475569` | `#CBD5E1` | Secondary text |
+| `text.disabled` | `#94A3B8` | `#64748B` | Disabled controls |
+| `action.hover` | `#F1F5F9` | `#2C3647` | Hover fill |
+| `action.selected` | `#EDF2FF` | `#1E2A4A` | Selected fill |
+
+### Primary, accent and status
+
+| Role | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `primary.main` | `#3B5BDB` | `#91A7FF` | Actions, links, focus, selection |
+| `primary.subtle` | `#EDF2FF` | `#1E2A4A` | Selected and soft highlight |
+| `accent.main` | `#D97706` | `#FBBF24` | Brand mark, active/in-flight highlight, graphics |
+| `accent.strong` | `#B45309` | `#FCD34D` | Accent text and emphasis |
+| `accent.subtle` | `#FEF3C7` | `#3A2A0A` | Soft accent fill |
+| `success.main` / `strong` | `#15803D` | `#4ADE80` | Success |
+| `success.subtle` | `#DCFCE7` | `#052E16` | Success notice fill |
+| `warning.main` / `strong` | `#B45309` | `#FBBF24` | Warning |
+| `warning.subtle` | `#FEF3C7` | `#422006` | Warning notice fill |
+| `error.main` | `#DC2626` | `#F87171` | Error graphics and controls |
+| `error.strong` | `#B91C1C` | `#F87171` | Error text on subtle or light surfaces |
+| `error.subtle` | `#FEE2E2` | `#450A0A` | Error notice fill |
+| `info.main` / `strong` | `#1D4ED8` | `#60A5FA` | Informational |
+| `info.subtle` | `#DBEAFE` | `#172554` | Info notice fill |
+
+The accent is exposed as `palette.accent` and mirrored in Material UI's
+`secondary` palette; the former purple secondary is retired. Use
+`accent.strong` for text: `accent.main` on white is suitable for graphics
+only. Use `error.strong` for error text on `error.subtle`; `error.main`
+alone does not meet text contrast on that fill. Default Material UI alert
+tints are overridden to use the `subtle`/`strong` tokens in both schemes.
+
+Active text and status colors are checked in
+[`tokens.test.ts`](../../web/src/theme/tokens.test.ts) for WCAG AA contrast
+(4.5:1 for normal text, 3:1 for graphics). Update that test whenever tokens
+change. Disabled colors remain purposefully muted and are not used for
+active information.
+
+## Typography
+
+Product UI uses the system sans stack `system-ui, sans-serif`. Code and
+editor content use the shared monospace token
+`ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`, exposed as the
+`--loom-font-mono` CSS variable. The project self-hosts no web fonts, so no
+external asset host is required. The wordmark uses the UI sans stack in the
+application header; if the typography changes, update the tokens, the
+editor's variable and this guide together.
+
+## Assets and verification
+
+- Runtime mark: `web/src/shared/BrandMark.tsx`.
+- Favicon: `web/src/assets/brand/favicon.svg`, linked from `web/index.html`
+  and emitted by Vite under `/ui/assets/`. Do not place browser assets in a
+  root `public/` directory; the bundle verifier and embedded server require
+  `/ui/assets/` paths.
+- Palette and theme: `web/src/theme/tokens.ts` and `web/src/theme/index.ts`.
+- Lint guard: `web/eslint.config.js` rejects literal colors outside the
+  theme module; palette values must come from tokens or theme CSS variables.
+- Feature code and shared controls must use semantic palette keys or CSS
+  variables. Keep editor styling inside the shared editor boundary and
+  derive it from the active scheme.
+
+For verification, run the frontend checks and browser visual review in
+light and dark appearance; see [verification](../development/verification.md#verify-interface-changes-visually).
+There is no separate brand checklist command; use the existing web and
+browser checks.
