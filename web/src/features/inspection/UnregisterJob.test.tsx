@@ -73,6 +73,14 @@ function renderApp(path: string) {
   return router;
 }
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 type User = ReturnType<typeof userEvent.setup>;
 
 function locationNow() {
@@ -733,17 +741,11 @@ it.each([
   async ({ tab, path, heading }) => {
     const user = userEvent.setup();
     const store = fixture({ jobs: [job("catalog-api", "dev", 2, 2, 2)] });
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let started!: () => void;
-    const requestStarted = new Promise<void>((resolve) => {
-      started = resolve;
-    });
+    const gate = deferred();
+    const requestStarted = deferred();
     store.setDeleteOverride(async () => {
-      started();
-      await gate;
+      requestStarted.resolve();
+      await gate.promise;
       return undefined;
     });
     vi.stubGlobal("fetch", store.send);
@@ -759,7 +761,7 @@ it.each([
     await user.click(
       within(dialog).getByRole("button", { name: "Unregister job" }),
     );
-    await requestStarted;
+    await requestStarted.promise;
     const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
       name: "Unregister job",
     });
@@ -791,7 +793,7 @@ it.each([
       screen.queryByRole("dialog", { name: "Unregister job?" }),
     ).toBeNull();
 
-    release();
+    gate.resolve();
     await waitFor(() =>
       expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat"),
     );
@@ -805,17 +807,11 @@ it.each([
 it("keeps the removal destination when an unrelated navigation races the successful response", async () => {
   const user = userEvent.setup();
   const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   store.setDeleteOverride(async () => {
-    started();
-    await gate;
+    requestStarted.resolve();
+    await gate.promise;
     return undefined;
   });
   vi.stubGlobal("fetch", store.send);
@@ -829,10 +825,10 @@ it("keeps the removal destination when an unrelated navigation races the success
   await user.click(
     within(dialog).getByRole("button", { name: "Unregister job" }),
   );
-  await requestStarted;
+  await requestStarted.promise;
 
   await act(async () => {
-    release();
+    gate.resolve();
     for (let index = 0; index < 20; index += 1) await Promise.resolve();
     void router.navigate("/ui/register");
   });
@@ -848,17 +844,11 @@ it("keeps the removal destination when an unrelated navigation races the success
 it("returns to Jobs after staying on a blocked removal and then completing the write", async () => {
   const user = userEvent.setup();
   const store = fixture({ jobs: [job("catalog-api", "dev", 1, 1, 1)] });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   store.setDeleteOverride(async () => {
-    started();
-    await gate;
+    requestStarted.resolve();
+    await gate.promise;
     return undefined;
   });
   vi.stubGlobal("fetch", store.send);
@@ -872,7 +862,7 @@ it("returns to Jobs after staying on a blocked removal and then completing the w
   await user.click(
     within(dialog).getByRole("button", { name: "Unregister job" }),
   );
-  await requestStarted;
+  await requestStarted.promise;
   await act(async () => {
     void router.navigate("/ui/jobs/catalog-api?namespace=dev&q=cat");
   });
@@ -887,7 +877,7 @@ it("returns to Jobs after staying on a blocked removal and then completing the w
     "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
 
-  release();
+  gate.resolve();
   await waitFor(() =>
     expect(locationNow()).toBe("/ui/jobs?namespace=dev&q=cat"),
   );
@@ -901,19 +891,13 @@ it("keeps an unknown removal on the version route with a focused warning, retry 
   const user = userEvent.setup();
   const store = fixture({ jobs: [job("catalog-api", "dev", 2, 2, 2)] });
   let deleteAttempts = 0;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   store.setDeleteOverride(async () => {
     deleteAttempts += 1;
     if (deleteAttempts === 1) {
-      started();
-      await gate;
+      requestStarted.resolve();
+      await gate.promise;
       return Response.json(
         { code: "internal_error", message: "Registry unavailable." },
         { status: 500 },
@@ -933,7 +917,7 @@ it("keeps an unknown removal on the version route with a focused warning, retry 
   await user.click(
     within(dialog).getByRole("button", { name: "Unregister job" }),
   );
-  await requestStarted;
+  await requestStarted.promise;
   await act(async () => {
     void router.navigate("/ui/jobs/catalog-api?namespace=dev&q=cat");
   });
@@ -944,7 +928,7 @@ it("keeps an unknown removal on the version route with a focused warning, retry 
     "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
 
-  release();
+  gate.resolve();
   const warning = await screen.findByText(
     /The removal may have succeeded, but the latest job details could not be refreshed\. Check the registry before trying again\./,
   );

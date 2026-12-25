@@ -74,6 +74,14 @@ function renderApp(path: string) {
   return router;
 }
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 type User = ReturnType<typeof userEvent.setup>;
 
 function locationNow() {
@@ -1803,14 +1811,8 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
     modifyIndex: 1,
     versionOptions: [{ version: 1, label: null }],
   });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   let puts = 0;
   const baseSend = store.send;
   vi.stubGlobal(
@@ -1819,8 +1821,8 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
       if (options?.method === "PUT") {
         puts += 1;
         if (puts === 1) {
-          started();
-          await gate;
+          requestStarted.resolve();
+          await gate.promise;
         }
       }
       return baseSend(input, options);
@@ -1868,7 +1870,7 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
     "  candidate  ",
   );
   await user.keyboard("{Enter}");
-  await requestStarted;
+  await requestStarted.promise;
   expect(
     (screen.getByRole("button", { name: "Actions" }) as HTMLButtonElement)
       .disabled,
@@ -1900,7 +1902,7 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
       screen.queryByRole("dialog", { name: "Update in progress" }),
     ).toBeNull(),
   );
-  release();
+  gate.resolve();
   await waitFor(() =>
     expect(store.writes).toEqual([
       {
@@ -2113,14 +2115,8 @@ it("refreshes after an unknown label outcome without replaying the write", async
     versionOptions: [{ version: 1, label: null }],
   });
   let puts = 0;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   let delayRefresh = false;
   const baseSend = store.send;
   vi.stubGlobal(
@@ -2144,8 +2140,8 @@ it("refreshes after an unknown label outcome without replaying the write", async
         url.pathname === "/v1/jobs/catalog-api"
       ) {
         delayRefresh = false;
-        started();
-        await gate;
+        requestStarted.resolve();
+        await gate.promise;
       }
       return baseSend(input, options);
     }),
@@ -2159,13 +2155,13 @@ it("refreshes after an unknown label outcome without replaying the write", async
     "risky",
   );
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await requestStarted;
+  await requestStarted.promise;
   expect(
     await screen.findByText(
       "The label change may have succeeded. Refreshing the latest job details…",
     ),
   ).toBeTruthy();
-  release();
+  gate.resolve();
 
   expect(
     await screen.findByText("The label change may have succeeded."),
@@ -2453,22 +2449,16 @@ it("focuses a confirmed label rejection after a blocked navigation and preserves
     versionOptions: [{ version: 1, label: null }],
   });
   let puts = 0;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   const baseSend = store.send;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
       if (options?.method === "PUT") {
         puts += 1;
-        started();
-        await gate;
+        requestStarted.resolve();
+        await gate.promise;
         return Response.json(
           { code: "invalid_request", message: "Label rejected." },
           { status: 400 },
@@ -2486,14 +2476,14 @@ it("focuses a confirmed label rejection after a blocked navigation and preserves
   }) as HTMLInputElement;
   await user.type(input, "kept after rejection");
   await user.click(within(selected).getByRole("button", { name: "Save" }));
-  await requestStarted;
+  await requestStarted.promise;
   await user.click(screen.getByRole("link", { name: "Overview" }));
   expect(
     await screen.findByRole("dialog", { name: "Update in progress" }),
   ).toBeTruthy();
   expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/1?namespace=dev");
 
-  release();
+  gate.resolve();
   const error = await screen.findByText("Label rejected.");
   const alert = error.closest('[role="alert"]')!;
   await waitFor(() =>
@@ -3079,14 +3069,8 @@ it("blocks navigation through conflict recovery refresh", async () => {
   });
   let externalUpdate = false;
   let delayRecovery = false;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   const baseSend = store.send;
   vi.stubGlobal(
     "fetch",
@@ -3108,8 +3092,8 @@ it("blocks navigation through conflict recovery refresh", async () => {
         url.pathname === "/v1/jobs/catalog-api"
       ) {
         delayRecovery = false;
-        started();
-        await gate;
+        requestStarted.resolve();
+        await gate.promise;
       }
       return baseSend(input, options);
     }),
@@ -3124,7 +3108,7 @@ it("blocks navigation through conflict recovery refresh", async () => {
   await user.clear(input);
   await user.type(input, "fresh");
   await user.click(within(selected).getByRole("button", { name: "Save" }));
-  await requestStarted;
+  await requestStarted.promise;
 
   expect(
     await screen.findByText(
@@ -3142,7 +3126,7 @@ it("blocks navigation through conflict recovery refresh", async () => {
       screen.queryByRole("dialog", { name: "Update in progress" }),
     ).toBeNull(),
   );
-  release();
+  gate.resolve();
 
   expect(
     await screen.findByText(
@@ -3177,14 +3161,8 @@ it("blocks navigation through default conflict recovery and focuses the refreshe
   });
   let externalUpdate = false;
   let delayRecovery = false;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   const baseSend = store.send;
   vi.stubGlobal(
     "fetch",
@@ -3206,8 +3184,8 @@ it("blocks navigation through default conflict recovery and focuses the refreshe
         url.pathname === "/v1/jobs/catalog-api"
       ) {
         delayRecovery = false;
-        started();
-        await gate;
+        requestStarted.resolve();
+        await gate.promise;
       }
       return baseSend(input, options);
     }),
@@ -3224,7 +3202,7 @@ it("blocks navigation through default conflict recovery and focuses the refreshe
   await user.click(
     within(confirmation).getByRole("button", { name: "Make default" }),
   );
-  await requestStarted;
+  await requestStarted.promise;
   await act(async () => {
     void router.navigate("/ui/jobs/catalog-api?namespace=dev");
   });
@@ -3241,7 +3219,7 @@ it("blocks navigation through default conflict recovery and focuses the refreshe
       screen.queryByRole("dialog", { name: "Update in progress" }),
     ).toBeNull(),
   );
-  release();
+  gate.resolve();
 
   const warning = await screen.findByText(
     /The job changed before this update was saved\. The latest default is now v3, and the details were refreshed\. Review them and confirm again to make v2 the default\./,
@@ -3293,21 +3271,15 @@ it("shows only the update-in-progress dialog while a default change is pending",
       { version: 2, label: null },
     ],
   });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let started!: () => void;
-  const requestStarted = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const gate = deferred();
+  const requestStarted = deferred();
   const baseSend = store.send;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
       if (options?.method === "PUT" && String(input).includes("/default")) {
-        started();
-        await gate;
+        requestStarted.resolve();
+        await gate.promise;
       }
       return baseSend(input, options);
     }),
@@ -3324,7 +3296,7 @@ it("shows only the update-in-progress dialog while a default change is pending",
   await user.click(
     within(confirmation).getByRole("button", { name: "Make default" }),
   );
-  await requestStarted;
+  await requestStarted.promise;
   await act(async () => {
     void router.navigate("/ui/jobs/catalog-api?namespace=dev");
   });
@@ -3345,7 +3317,7 @@ it("shows only the update-in-progress dialog while a default change is pending",
   expect(
     await screen.findByRole("dialog", { name: "Make v2 the default?" }),
   ).toBeTruthy();
-  release();
+  gate.resolve();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(
     await screen.findByText(
