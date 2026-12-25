@@ -224,9 +224,9 @@ downloads the historical version's original jobspec and variables. It
 rejects an invalid registration and verifies that the historical pin blocks
 Database removal. After restarting Loom with the same SQLite store, it
 confirms that definitions, defaults, labels, relationships and exact source
-survive. It then removes Catalog API followed by Database, checks the empty
-namespace state, and re-registers Database to confirm version counters
-continue.
+survive. It then removes Catalog API followed by Database, checks that the
+newly empty namespace remains selected with the empty registry state, and
+re-registers Database to confirm version counters continue.
 
 The browser workflow is a development check, not a release acceptance
 substitute. It shares the limits of the
