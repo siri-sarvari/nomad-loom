@@ -184,6 +184,8 @@ parameters.
 
 ## Reproduce the registry restart workflow
 
+### Through the registry API
+
 From the repository root, run the [integration test](../../registry_restart_test.go)
 without starting Loom or Nomad first.
 
@@ -203,6 +205,40 @@ that v1 still blocks Database removal, removes Catalog API followed by
 Database, then re-registers Database and checks both counters advance.
 The coverage and race checks in [CI](../../.github/workflows/ci.yml) both run
 this test.
+
+### Through the browser
+
+Run [browser verification](#verify-in-browsers) to exercise the restart
+workflow through the embedded production application. The
+[restart workflow test](../../web/browser/restart.spec.ts) shares the
+fixture lifecycle and runs locally through `loomdev verify browser` and in
+the [browser CI job](../../.github/workflows/ci.yml). To reproduce only this
+scenario, build the executable with `go run ./tools/loomdev build`, then run
+`(cd web && npx playwright test browser/restart.spec.ts)`.
+
+From an empty installation, the test registers Database v1 from an uploaded
+CRLF jobspec with variables and Catalog API v1 pinned to Database v1. It
+registers Database v2, makes it the default and edits its label. It searches
+across namespace selections, inspects both sides of the unchanged pin and
+downloads the historical version's original jobspec and variables. It
+rejects an invalid registration and verifies that the historical pin blocks
+Database removal. After restarting Loom with the same SQLite store, it
+confirms that definitions, defaults, labels, relationships and exact source
+survive. It then removes Catalog API followed by Database, checks the empty
+namespace state, and re-registers Database to confirm version counters
+continue.
+
+The browser workflow is a development check, not a release acceptance
+substitute. It shares the limits of the
+[initial registry interface](../product/web-interface.md): there is no Nomad
+connection, so it cannot verify running state, workload actions or runtime
+indicators, and the development build offers no access control guarantees.
+The fixture uses an isolated temporary SQLite store on an ephemeral loopback
+port and removes it during teardown. Restarting the process with that store
+does not cover backups, storage loss or restore, which remain the separate
+Phase 7 check, or schema upgrades, which the
+[pre-MVP schema policy](../architecture/decisions/0012-pre-mvp-schema.md)
+excludes.
 
 ## Inspect test coverage
 
@@ -407,6 +443,12 @@ lossless JSON downloads, exact escaped download filenames for colliding job
 identities, omitted variables, local source failures with retry, close and
 navigation cleanup, and browser storage, URL and console hygiene. Exact
 filename escaping is also covered by the source viewer component tests.
+[Restart workflow browser tests](../../web/browser/restart.spec.ts) drive the
+complete registry workflow through browser controls from an empty
+installation, including registration, exact pins, default and label changes,
+namespace search, historical source and variable downloads, invalid
+registration, blocked removal, persistence across a Loom restart, removal
+order and advancing version counters.
 
 The repository-pinned Playwright projects run full Chromium coverage,
 including axe-core checks, and focused `@focused` checks in Firefox and
