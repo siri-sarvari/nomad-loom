@@ -48,13 +48,19 @@ From the repository root, use
 | `coverage go` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
 | `test go PACKAGE TEST` | [Run a specific Go test or subtest](#run-a-focused-go-test). |
 
-Use `--help` to list commands. Profiles run their checks in order and
-stop on the first failure. `verify quick` runs quick Go, quick web and
-docs. `verify all` runs full Go, full web, docs, `build` and
-`verify browser`. Quick reuses installed web dependencies; full replaces
-them with `npm ci`. Quick and web verification need no browsers. See
-[build artifacts](loomdev.md#build-artifacts) for profile reuse of the
-fresh bundle and executable.
+Use `--help` to list commands. See
+[verification profiles](loomdev.md#verification-profiles) for profile
+composition and [build artifacts](loomdev.md#build-artifacts) for reuse of
+the fresh bundle and executable. Quick and web verification need no browsers.
+
+`doctor` checks Go dependency resolution and compiled race support, locked
+frontend dependencies, integration prerequisites, browser packages and
+binaries, Git resolution and tracked Markdown discovery. It reports readiness
+by scope even after failures and installs nothing. Missing web tools leave Go
+checks and `verify docs` available; missing browser prerequisites leave
+`verify web` and `verify quick` available. If Go cannot launch loomdev, check
+`go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions for blocked
+cache writes.
 
 [Pull request CI](../../.github/workflows/ci.yml) runs `verify go`,
 `verify web`, `verify docs` and `verify browser --reuse` in separate jobs,
@@ -231,21 +237,12 @@ rejects incompatible files without modifying them.
 
 ## Build the embedded executable
 
-Use the [local build instructions](../../CONTRIBUTING.md#build-the-embedded-executable)
+Follow the [local build instructions](../../CONTRIBUTING.md#build-the-embedded-executable)
 to run `go run ./tools/loomdev build` or the direct equivalent from the
-repository root. The command requires Go, Node.js, npm and a Git checkout
-with a commit, without race support or browsers. It clears `web/dist`, runs
-a fresh `npm ci` and production web build (declaration generation, strict
-type checking and Vite bundling), verifies the fresh `index.html` entry point
-and local `/ui/assets/` references, writes the bundle manifest and compiles
-the server with `-tags embedded`. It reports `./nomad-loom` and the bundle
-revision.
-
-`verify all` runs `build` on the fresh bundle from `verify web`, then
-`verify browser` on the resulting executable without repeating installation,
-generation, bundling or compilation. See
-[build artifacts](loomdev.md#build-artifacts) for manifest format, dirty
-revisions, failure behavior and reuse rules.
+repository root. The command checks the production bundle and embedded
+executable and reports `./nomad-loom` and the bundle revision. See
+[build artifacts](loomdev.md#build-artifacts) for prerequisites, build
+stages, manifest format, dirty revisions, failure behavior and reuse rules.
 
 ## Verify the frontend
 
@@ -314,22 +311,16 @@ Vite development server. Use
 for setup, including downloaded Go modules, a Git checkout with a commit,
 locked frontend dependencies, Playwright packages and browser binaries, and
 host prerequisites. Loomdev and doctor never install Playwright browser
-binaries or system libraries. Standalone `verify web`, `verify browser` and
-`build` provision locked npm packages with `npm ci`.
+binaries or system libraries.
 
-A standalone run provisions locked dependencies with `npm ci`, checks browser
-prerequisites, rebuilds the bundle and embedded executable, runs the tagged
-serving checks in `web/embedded_test.go`, and runs the Playwright suite.
-Missing browser prerequisites leave existing artifacts untouched; see
-[build artifacts](loomdev.md#build-artifacts) for failure behavior and reuse
-requirements. The final artifact report names `./nomad-loom` and the web
-bundle revision. A dirty checkout builds and tests fresh local changes and
-reports them without claiming a clean revision. `verify browser --reuse`
-reuses the verified `web/dist` bundle and installed dependencies on a clean
-matching checkout. `verify all` uses the executable already produced by
-`build`; its browser step repeats no installation, generation, bundling or
-Go compilation, but still runs the tagged serving checks and Playwright
-suite. CI uses `--reuse` after the frontend job publishes the bundle.
+Every browser verification runs the tagged serving checks in
+`web/embedded_test.go` and the Playwright suite. A standalone run provisions
+locked dependencies with `npm ci`, checks browser prerequisites, and rebuilds
+the bundle and embedded executable. The final artifact report names
+`./nomad-loom` and the web bundle revision. A dirty checkout tests local
+changes without claiming a clean revision. Reuse of existing artifacts by
+`verify browser --reuse` and `verify all` follows
+[build artifacts](loomdev.md#build-artifacts).
 
 [Playwright fixtures](../../web/browser/fixture.ts) own each test's
 ephemeral port, isolated SQLite store and temporary configuration directory.

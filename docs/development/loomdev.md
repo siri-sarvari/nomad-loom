@@ -27,6 +27,10 @@ interface**. For commands available in this checkout, follow the
 | `verify quick` | `verify go --quick`, `verify web --quick`, `verify docs` |
 | `verify all` | `verify go`, `verify web`, `verify docs`, `build`, `verify browser` |
 
+Profiles run their checks in order and stop on the first failure. Quick
+verification reuses installed web dependencies; full verification replaces
+them with `npm ci`.
+
 Profiles compose independently runnable checks. Each check must provide
 the same guarantees alone and in a profile. Profiles may share setup or
 build artifacts when those guarantees hold. Never add a check that runs
@@ -41,6 +45,14 @@ and report as `coverage go`, plus a separate race run.
 
 ## Build artifacts
 
+A build checks Go, Node.js, npm and a Git checkout with a commit, without
+race support or browsers. Missing prerequisites leave existing artifacts
+untouched. Once preparation starts, a build removes any previous executable
+and clears `web/dist`, then runs a fresh locked `npm ci`, generates OpenAPI
+declarations, type-checks, bundles production assets with Vite, verifies the
+fresh `index.html` entry point and local `/ui/assets/` references, writes
+the bundle manifest and compiles the server with `-tags embedded`.
+
 The production bundle in `web/dist` is the reusable artifact format for CI
 and browser verification. `web/dist/manifest.json` contains `format` set to
 `loom-web-bundle/v1`, entry point `index.html`, source `commit`, a `dirty`
@@ -49,14 +61,11 @@ The manifest does not list itself. Builds with local changes remain usable
 and record `dirty: true`; only a clean checkout records a clean source
 revision.
 
-Missing prerequisites leave existing artifacts untouched. Once preparation
-starts, a build removes any previous executable and clears `web/dist` before
-installing. An install, generation, type-checking, bundling or
-bundle-verification failure stops at that stage and leaves neither a fresh
-manifest nor a stale executable. A Go compilation failure leaves the
-verified bundle and manifest in `web/dist` but no executable. Nested
-`npm run build` failures report the combined build stage rather than
-guessing which inner command failed.
+An install, generation, type-checking, bundling or bundle-verification
+failure stops at that stage and leaves neither a fresh manifest nor a stale
+executable. A Go compilation failure leaves the verified bundle and manifest
+in `web/dist` but no executable. Nested `npm run build` failures report the
+combined build stage rather than guessing which inner command failed.
 
 `verify all` reuses the fresh bundle from `verify web`, runs `build` without
 repeating installation, generation or bundling, and runs `verify browser`
@@ -67,8 +76,7 @@ matches the manifest `commit` with `dirty: false`. Before embedding, it
 verifies that the bundle matches the manifest's exact file list and SHA-256
 digests, and verifies the entry point and referenced assets. Missing, extra,
 modified or mismatched files, invalid manifests, dirty bundles and mismatched
-revisions fail before compilation. CI uses this mode after the frontend job
-publishes the `web/dist` bundle.
+revisions fail before compilation.
 
 ## Environment diagnosis
 

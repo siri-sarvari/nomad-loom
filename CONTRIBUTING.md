@@ -45,16 +45,10 @@ go run ./tools/loomdev verify quick
 Install browser binaries only with the explicit command above; loomdev and
 doctor never install them. On Linux, install host libraries with
 `(cd web && npx playwright install-deps chromium firefox webkit)`.
-`verify web`, `verify quick` and Go checks work without browsers.
-
-Doctor checks Go dependency resolution and compiled race support, locked
-frontend dependencies, integration prerequisites, browser packages and
-binaries, Git resolution and tracked Markdown discovery. It reports readiness
-by scope even after failures and installs nothing. Missing web tools leave Go
-checks and `verify docs` available; missing browser prerequisites leave
-`verify web` and `verify quick` available. If Go cannot launch loomdev, check
-`go version`, `go env GOCACHE GOMODCACHE` and sandbox permissions for blocked
-cache writes.
+`verify web`, `verify quick` and Go checks need no browsers. Run
+`go run ./tools/loomdev doctor` to check the setup; see
+[run loomdev](docs/development/verification.md#run-loomdev) for doctor
+results and troubleshooting.
 
 ## Develop the browser application
 
@@ -133,13 +127,10 @@ go run ./tools/loomdev build
 ./nomad-loom
 ```
 
-The build checks Go, Node.js and npm, runs a fresh locked `npm ci`, generates
-OpenAPI TypeScript declarations, type-checks, bundles the production Vite
-application and compiles Loom with the `embedded` tag. It reports the
-resulting executable at `./nomad-loom` and writes the production bundle and
-its reusable manifest to `web/dist`. See
-[build artifacts and manifests](docs/development/loomdev.md#build-artifacts)
-for manifest contents, dirty-state rules and failure behavior.
+The build reports the resulting executable at `./nomad-loom` and writes the
+production bundle and manifest to `web/dist`. See
+[build artifacts](docs/development/loomdev.md#build-artifacts) for build
+stages, manifest contents, failure behavior and reuse rules.
 
 The direct equivalent, which skips the orchestrator and bundle manifest, is:
 
