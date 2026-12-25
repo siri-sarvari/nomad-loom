@@ -819,6 +819,12 @@ function VersionsDetails({
     [target.namespace, target.id],
   );
   const dependentsState = useScopedRead(dependents, loadDependents);
+  const effectiveRefreshFailure =
+    refreshFailure !== null &&
+    !staleRefreshAvailable &&
+    versionState.read.status === "ready"
+      ? null
+      : refreshFailure;
   const narrow = useNarrowLayout();
   const focusSelectedVersion = useCallback(() => {
     versionRegionRef.current?.focus();
@@ -861,7 +867,7 @@ function VersionsDetails({
         detail={
           versionState.read.status === "ready" ? versionState.read.value : null
         }
-        refreshFailure={refreshFailure}
+        refreshFailure={effectiveRefreshFailure}
         staleRefreshAvailable={staleRefreshAvailable}
         versionMissing={versionMissing}
         onRetryRefresh={onRetryRefresh}

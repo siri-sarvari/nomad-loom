@@ -4845,6 +4845,91 @@ it("offers Retry refresh when label conflict recovery changes the default and th
   });
 });
 
+it("settles label conflict recovery when the scoped version retry restores details", async () => {
+  const user = userEvent.setup();
+  const store = editableFixture({
+    defaultVersion: 1,
+    modifyIndex: 2,
+    versionOptions: [
+      { version: 1, label: "baseline" },
+      { version: 2, label: "stable" },
+      { version: 3, label: null },
+    ],
+  });
+  let externalUpdate = false;
+  let failVersion = false;
+  const baseSend = store.send;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = options?.method ?? "GET";
+      if (
+        method === "PUT" &&
+        url.pathname.endsWith("/label") &&
+        !externalUpdate
+      ) {
+        externalUpdate = true;
+        store.updateLabelExternally(1, "newer");
+        store.updateDefaultExternally(3);
+        failVersion = true;
+      }
+      if (
+        method === "GET" &&
+        failVersion &&
+        url.pathname === "/v1/jobs/catalog-api/versions/1"
+      ) {
+        failVersion = false;
+        return Response.json(
+          { code: "internal_error", message: "Version refresh unavailable." },
+          { status: 500 },
+        );
+      }
+      return baseSend(input, options);
+    }),
+  );
+  renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
+  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  const selected = screen.getByRole("region", { name: "Selected version" });
+  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  let draft = screen.getByRole("textbox", {
+    name: "Version label",
+  }) as HTMLInputElement;
+  await user.clear(draft);
+  await user.type(draft, "fresh");
+  await user.click(within(selected).getByRole("button", { name: "Save" }));
+
+  const title = await screen.findByText(
+    "The latest job details could not be refreshed.",
+  );
+  const conflictAlert = title.closest<HTMLElement>('[role="alert"]')!;
+  expect(
+    within(conflictAlert).getByRole("button", { name: "Retry refresh" }),
+  ).toBeTruthy();
+  await user.click(
+    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+      "button",
+      { name: "Retry version" },
+    ),
+  );
+
+  expect(
+    await screen.findByText(
+      /The latest details are shown\. The current label for catalog-api v1 is “newer”\. Your draft is preserved\./,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText("The latest job details could not be refreshed."),
+  ).toBeNull();
+  await waitFor(() => {
+    draft = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Version label",
+    });
+    expect(draft.disabled).toBe(false);
+    expect(draft.value).toBe("fresh");
+  });
+});
+
 it("settles label conflict recovery into the missing-version state when the refresh confirms it is gone", async () => {
   const user = userEvent.setup();
   const store = editableFixture({
