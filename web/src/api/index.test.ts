@@ -207,6 +207,12 @@ it("validates variables losslessly without exposing parser output", () => {
     message: "Variables must not repeat object keys.",
     line: 1,
   });
+  expect(validateVariables('{"e\u0301":"😀","x":}')).toEqual({
+    ok: false,
+    message: "Variables must be valid JSON.",
+    line: 1,
+    column: 14,
+  });
 });
 
 it.each([

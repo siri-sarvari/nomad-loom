@@ -1450,13 +1450,13 @@ test("@focused explains invalid inputs and preserves both drafts", async ({
   await page.goto(loom.origin + "/ui/register");
   const hcl = await fillPaste(page, 'job "broken" {');
   const variables = await openVariables(page);
-  await fillCode(page, variables, '{"secret":"sentinel",');
+  const localVariables = '{"e\u0301":"sentinel","x":}';
+  await fillCode(page, variables, localVariables);
   await expect(page.getByText(/Variables must be valid JSON\./)).toBeVisible();
-  await expect(
-    variables
-      .locator("xpath=ancestor::div[contains(@class,'cm-editor')]")
-      .locator(".cm-lintRange-error"),
-  ).not.toHaveCount(0);
+  const variablesLint = variables
+    .locator("xpath=ancestor::div[contains(@class,'cm-editor')]")
+    .locator(".cm-lintRange-error");
+  await expect(variablesLint).toHaveText("}");
 
   await page.getByRole("button", { name: "Evaluate and continue" }).click();
   const summary = page.getByRole("alert").first();
@@ -1465,10 +1465,11 @@ test("@focused explains invalid inputs and preserves both drafts", async ({
   await expect(summary).not.toContainText("sentinel");
   expect(evaluateRequests).toHaveLength(0);
   await expect(hcl).toContainText('job "broken" {');
-  await expect(variables).toContainText('{"secret":"sentinel",');
+  await expect(variables).toContainText(localVariables);
 
   await fillCode(page, variables, "{}");
   await expect(page.getByText(/Variables must be valid JSON\./)).toHaveCount(0);
+  await expect(variablesLint).toHaveCount(0);
   await page.getByRole("button", { name: "Evaluate and continue" }).click();
   const serverSummary = page.getByRole("alert").first();
   await expect(serverSummary).toBeFocused();
@@ -1476,10 +1477,49 @@ test("@focused explains invalid inputs and preserves both drafts", async ({
   await expect(serverSummary).not.toContainText("sentinel");
   expect(evaluateRequests).toHaveLength(1);
   await expect(hcl).toContainText('job "broken" {');
+  const hclLint = hcl
+    .locator("xpath=ancestor::div[contains(@class,'cm-editor')]")
+    .locator(".cm-lintRange-error");
+  await expect(hclLint).toHaveText("{");
 
   await fillCode(page, hcl, normalJobspec("catalog-api", "dev"));
   await evaluateToReview(page);
   await expect(page.getByRole("heading", { name: "New job" })).toBeVisible();
+});
+
+test("@focused locates server variables diagnostics in the editor", async ({
+  page,
+  consoleGuard,
+  loom,
+}) => {
+  consoleGuard.allowHttpError(400);
+
+  const jobspec =
+    'variable "environment" {\n' +
+    "  type = string\n" +
+    "  validation {\n" +
+    '    condition = var.environment == "dev"\n' +
+    '    error_message = "Use dev."\n' +
+    "  }\n" +
+    "}\n" +
+    'job "catalog-api" {\n' +
+    "  namespace = var.environment\n" +
+    '  task "app" { driver = "docker" }\n' +
+    "}\n";
+  await page.goto(loom.origin + "/ui/register");
+  const hcl = await fillPaste(page, jobspec);
+  const variables = await openVariables(page);
+  await fillCode(page, variables, '{"environment":"production"}');
+  await page.getByRole("button", { name: "Evaluate and continue" }).click();
+  const summary = page.getByRole("alert").first();
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText("Variables at line 1, column 16.");
+  await expect(variables).toContainText('{"environment":"production"}');
+  await expect(hcl).toContainText("var.environment");
+  const variablesLint = variables
+    .locator("xpath=ancestor::div[contains(@class,'cm-editor')]")
+    .locator(".cm-lintRange-error");
+  await expect(variablesLint).toHaveText('"');
 });
 
 test("@focused expands Variables for a local non-object error", async ({

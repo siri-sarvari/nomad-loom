@@ -3,6 +3,7 @@ module github.com/siri-sarvari/nomad-loom
 go 1.27.0
 
 require (
+	github.com/apparentlymart/go-textseg/v15 v15.0.0
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/hashicorp/hcl/v2 v2.20.2-nomad-1
 	github.com/hashicorp/nomad/api v0.0.0-20260814142628-f3fe893c53d2
@@ -16,7 +17,6 @@ require (
 require (
 	github.com/agext/levenshtein v1.2.1 // indirect
 	github.com/apparentlymart/go-cidr v1.1.0 // indirect
-	github.com/apparentlymart/go-textseg/v15 v15.0.0 // indirect
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
 	github.com/bmatcuk/doublestar v1.3.4 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect

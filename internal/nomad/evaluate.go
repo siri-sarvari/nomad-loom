@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/apparentlymart/go-textseg/v15/textseg"
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/nomad/api"
 	"github.com/hashicorp/nomad/jobspec2"
@@ -159,11 +159,18 @@ type variableShift struct {
 func leadingWhitespaceShift(raw []byte) variableShift {
 	prefix := raw[:len(raw)-len(bytes.TrimLeft(raw, " \t\r\n"))]
 	var shift variableShift
-	for _, b := range prefix {
-		if b == '\n' {
+	for i := 0; i < len(prefix); i++ {
+		switch prefix[i] {
+		case '\r':
 			shift.lines++
 			shift.columns = 0
-		} else {
+			if i+1 < len(prefix) && prefix[i+1] == '\n' {
+				i++
+			}
+		case '\n':
+			shift.lines++
+			shift.columns = 0
+		default:
 			shift.columns++
 		}
 	}
@@ -189,14 +196,17 @@ func lineColumn(src []byte, offset int) (int, int) {
 	}
 	line, column := 1, 1
 	for i := 0; i < offset; {
-		r, size := utf8.DecodeRune(src[i:])
-		if r == '\n' {
+		advance, cluster, err := textseg.ScanGraphemeClusters(src[i:], true)
+		if err != nil || advance <= 0 {
+			break
+		}
+		if len(cluster) > 0 && (cluster[0] == '\r' || cluster[0] == '\n') {
 			line++
 			column = 1
 		} else {
 			column++
 		}
-		i += size
+		i += advance
 	}
 	return line, column
 }

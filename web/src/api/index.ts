@@ -408,12 +408,17 @@ function isVariablesObject(value: unknown): value is Schema["Variables"] {
 export type VariablesValidation =
   { ok: true } | { ok: false; message: string; line?: number; column?: number };
 
+const graphemeSegmenter = new Intl.Segmenter(undefined, {
+  granularity: "grapheme",
+});
+
 function lineAndColumn(text: string, position: number) {
   const before = text.slice(0, Math.max(0, Math.min(position, text.length)));
   const lines = before.split(/\r\n|\r|\n/);
+  const currentLine = lines[lines.length - 1];
   return {
     line: lines.length,
-    column: lines[lines.length - 1].length + 1,
+    column: [...graphemeSegmenter.segment(currentLine)].length + 1,
   };
 }
 

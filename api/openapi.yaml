@@ -639,7 +639,7 @@ components:
         column:
           type: integer
           minimum: 1
-          description: One-based column in the submitted input, only when reliable.
+          description: One-based Unicode grapheme-cluster column in the submitted input, only when reliable.
     Error:
       type: object
       additionalProperties: false

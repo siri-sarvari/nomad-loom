@@ -243,6 +243,16 @@ job "catalog" {
 			"variables must be a JSON object", "variables", 1, 14,
 		},
 		{
+			"invalid JSON after grapheme clusters",
+			job(group), `{"é":"😀","x":}`, false,
+			"variables must be a JSON object", "variables", 1, 14,
+		},
+		{
+			"invalid JSON after CR line endings",
+			job(group), "\r {\r  \"x\": }", false,
+			"variables must be a JSON object", "variables", 3, 8,
+		},
+		{
 			"non-object variables",
 			job(group), `[]`, false,
 			"variables must be a JSON object", "variables", 0, 0,
