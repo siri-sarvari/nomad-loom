@@ -57,6 +57,7 @@ import {
   readRegistrationNotice,
 } from "../../shared/registrationNotice";
 import { useRetryFocus } from "../../shared/useRetryFocus";
+import { focusWithoutScroll } from "../../shared/viewport";
 import { useOverviewSnapshot, useVersionSnapshot } from "../../snapshotReads";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 import { VersionIdentity } from "../../shared/VersionMetadata";
@@ -785,7 +786,7 @@ function VersionsDetails({
       : refreshFailure;
   const narrow = useNarrowLayout();
   const focusSelectedVersion = useCallback(() => {
-    versionRegionRef.current?.focus();
+    focusWithoutScroll(versionRegionRef.current);
   }, [versionRegionRef]);
 
   const historyRegion = (

@@ -250,6 +250,16 @@ between standard controls and shared Loom behavior.
   warning and recovery messages; avoid arbitrary instructional prose and
   repeated context. Essential warnings may be attached to the relevant
   action through a compact accessible cue instead of standalone sentences.
+- Own focus and viewport stability through the shared helpers in
+  `web/src/shared/viewport.ts`. Local programmatic focus moves use
+  `focusWithoutScroll` (`preventScroll: true`) so retries, alerts, inline edits
+  and source/viewer focus do not scroll the page; route-level heading focus
+  remains intentional navigation. Use `useViewportAnchor` on the stable
+  container/heading of height-changing interactions so the user's reading
+  position is preserved when content above expands, collapses or changes.
+  Reserve predictable space for loading/ready/error states where practical
+  (for example source viewer skeletons and fixed code viewport), and keep
+  height-changing controls and actions from moving under the pointer.
 - Only the shared editor imports CodeMirror. It presents editable inputs,
   read-only previews and diagnostics. Local syntax feedback cannot certify
   a jobspec. Keep syntax extensions and editor styling inside this boundary.

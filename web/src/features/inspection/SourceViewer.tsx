@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Skeleton,
   Stack,
   Tab,
   Tabs,
@@ -12,6 +13,7 @@ import {
 import { getSource } from "../../api";
 import { CodeEditor } from "../../shared/CodeEditor";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import { focusWithoutScroll, useViewportAnchor } from "../../shared/viewport";
 import type { InspectionTarget } from "./VersionDetails";
 
 export type SourceInput = "jobspec" | "variables";
@@ -76,10 +78,12 @@ export function SourceViewer({
   const controllerRef = useRef<AbortController | null>(null);
   const attemptRef = useRef(0);
   const downloadUrls = useRef(new Set<string>());
+  const sectionRef = useRef<HTMLDivElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const focusAfterLoad = useRef(false);
   const identity = `${target.namespace} / ${target.id} v${version}`;
+  useViewportAnchor(sectionRef);
 
   useEffect(() => {
     const urls = downloadUrls.current;
@@ -96,10 +100,10 @@ export function SourceViewer({
     if (!focusAfterLoad.current) return;
     if (state.status === "ready") {
       focusAfterLoad.current = false;
-      regionRef.current?.focus();
+      focusWithoutScroll(regionRef.current);
     } else if (state.status === "failed") {
       focusAfterLoad.current = false;
-      errorRef.current?.focus();
+      focusWithoutScroll(errorRef.current);
     }
   }, [state]);
 
@@ -173,6 +177,7 @@ export function SourceViewer({
     state.status === "ready" && state.source.variables === "{}";
   return (
     <Box
+      ref={sectionRef}
       component="section"
       aria-label="Source"
       sx={{ pt: 1, borderTop: 1, borderColor: "divider", minWidth: 0 }}
@@ -218,9 +223,20 @@ export function SourceViewer({
             aria-label={`Source for ${identity}`}
           >
             {state.status === "loading" && (
-              <Typography role="status" color="text.secondary">
-                Loading source…
-              </Typography>
+              <Stack spacing={1.5}>
+                <Skeleton variant="rounded" height={48} aria-hidden="true" />
+                <Box sx={{ position: "relative" }}>
+                  <Skeleton variant="rounded" height={360} aria-hidden="true" />
+                  <Typography
+                    role="status"
+                    color="text.secondary"
+                    sx={{ position: "absolute", top: 8, left: 8 }}
+                  >
+                    Loading source…
+                  </Typography>
+                </Box>
+                <Skeleton variant="rounded" height={40} aria-hidden="true" />
+              </Stack>
             )}
             {state.status === "failed" && (
               <Alert

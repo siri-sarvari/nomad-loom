@@ -47,6 +47,7 @@ import { invalidateDependentsResources } from "../../resources";
 import { CodeEditor, type EditorDiagnostic } from "../../shared/CodeEditor";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import { focusWithoutScroll } from "../../shared/viewport";
 import type { RegistrationNotice } from "../../shared/registrationNotice";
 import { borderVars } from "../../theme/cssVariables";
 import { jobUrl, jobsUrl, versionUrl } from "../../urls";
@@ -684,22 +685,22 @@ export function RegistrationPage() {
     previousStep.current = draft.step;
     if (draft.step === "definition" && draft.evaluation.status === "failed")
       return;
-    stepRegion.current?.focus();
+    focusWithoutScroll(stepRegion.current);
   }, [draft.step, draft.evaluation.status]);
 
   useEffect(() => {
     if (draft.step === "definition" && evaluation.status === "failed") {
-      errorSummary.current?.focus();
+      focusWithoutScroll(errorSummary.current);
     }
   }, [draft.step, evaluation]);
 
   useEffect(() => {
-    if (review?.job.status === "failed") jobError.current?.focus();
+    if (review?.job.status === "failed") focusWithoutScroll(jobError.current);
   }, [review?.job]);
 
   useEffect(() => {
     if (review?.conflictRefresh.status === "failed" || review?.staleNotice)
-      conflictError.current?.focus();
+      focusWithoutScroll(conflictError.current);
   }, [review?.conflictRefresh, review?.staleNotice]);
 
   useEffect(() => {
@@ -707,17 +708,18 @@ export function RegistrationPage() {
       review?.submission.status === "failed" &&
       review.submission.failure.category !== "dependencies"
     )
-      reviewError.current?.focus();
+      focusWithoutScroll(reviewError.current);
   }, [review?.submission]);
 
   useEffect(() => {
-    if (review?.dependencyNotice) dependencyNoticeRef.current?.focus();
+    if (review?.dependencyNotice)
+      focusWithoutScroll(dependencyNoticeRef.current);
     else if (review?.dependencyRefresh.status === "failed")
-      dependencyRefreshError.current?.focus();
+      focusWithoutScroll(dependencyRefreshError.current);
   }, [review?.dependencyNotice, review?.dependencyRefresh]);
 
   useEffect(() => {
-    if (draft.uncertain) uncertainNotice.current?.focus();
+    if (draft.uncertain) focusWithoutScroll(uncertainNotice.current);
   }, [draft.uncertain]);
 
   function loadJob(target: JobTarget, retry: boolean) {
@@ -1092,13 +1094,13 @@ export function RegistrationPage() {
         type: "labelInvalid",
         message: "Enter a label or clear the field.",
       });
-      labelInput.current?.focus();
+      focusWithoutScroll(labelInput.current);
       return;
     }
     const incomplete = incompleteDependency(review);
     if (incomplete) {
       dispatch({ type: "incompleteDependency", rowId: incomplete.rowId });
-      rowRefs.current.get(incomplete.rowId)?.focus();
+      focusWithoutScroll(rowRefs.current.get(incomplete.rowId));
       return;
     }
     const payload = buildRegistrationPayload(draft);

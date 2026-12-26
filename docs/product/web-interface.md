@@ -369,6 +369,14 @@ this view. Omit it from subsequent populated lists unless it is `default`.
   Present primary navigation as tab-like links, not buttons. Use the
   secondary job header with a clickable location trail and job tabs, and
   keep navigation controls visually distinct from action buttons.
+- **Stability.** Preserve the user's reading position when an interaction
+  changes content height: source viewer open/loading/ready/hide, tabs,
+  disclosures, inline edits, dependency rows, validation messages, alerts
+  and notices. Reserve space for predictable loading/ready states, move
+  focus locally without scrolling the page, and avoid moving clicked controls
+  unexpectedly. Intentional route/page navigation may move focus to the
+  destination heading. Never leave a height-changing control or the content
+  being read displaced under the viewport.
 - **Keyboard.** Provide a skip link, logical tab order and visible focus.
   Focus the heading after navigation. Preserve focus during filtering and
   refresh. Allow Tab to leave editors. Trap focus only in modal dialogs,

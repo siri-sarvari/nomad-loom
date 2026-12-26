@@ -351,6 +351,9 @@ child output and tells you to rerun the command in `web/` for diagnostics.
 It propagates cancellation to child process groups and removes temporary
 files.
 
+Layout and viewport stability browser checks use the shared anchor-position
+helpers in `web/browser/stability.ts` and live in
+[`web/browser/layout-stability.spec.ts`](../../web/browser/layout-stability.spec.ts).
 The Playwright fixture in `web/browser/fixture.ts` fails tests on uncaught
 page errors and unexpected console errors. Intentional failure simulations
 must declare only narrow, test-local expected console errors through the
@@ -415,8 +418,13 @@ checks](#verify-in-browsers); it does not replace them.
   around controls. Required warnings and recovery messages stay concise and
   contextual.
 - For source viewers, confirm HCL and JSON are syntax-highlighted and that
-  switching between tabs keeps the viewer height and page scroll position
-  stable.
+  opening, loading, ready, hiding and switching between tabs keep the viewer
+  height and page reading position stable.
+- Check layout stability for height-changing interactions across the app:
+  accordions, disclosures, inline edits, dependency rows, validation/alerts,
+  notices, filtering and dialogs. Scroll to the affected control, trigger the
+  action, and confirm the anchor/control remains at the same viewport
+  position instead of jumping.
 - For theme, palette or brand changes, also check the header mark and
   wordmark, favicon, alerts, editor colors and disabled controls in both
   light and dark appearance against the [visual identity

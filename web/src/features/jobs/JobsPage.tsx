@@ -32,6 +32,7 @@ import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { useJobsSnapshot } from "../../snapshotReads";
+import { focusWithoutScroll } from "../../shared/viewport";
 import {
   NamespaceSelector,
   type NamespaceDiscovery,
@@ -297,7 +298,7 @@ export function JobsPage({
   const search = useRef<HTMLInputElement>(null);
   function clearSearch() {
     onSearchChange("");
-    search.current?.focus();
+    focusWithoutScroll(search.current);
   }
 
   return (
