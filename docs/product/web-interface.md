@@ -62,9 +62,11 @@ On job screens, render a secondary header beneath the global header. It carries
 a clickable `Jobs / <job-id>` trail and the `Overview` / `Versions (n)` job
 section tabs. Both `Jobs` and the job ID are links: `Jobs` returns to the job
 list with the current namespace and search text, and the job ID returns to the
-job Overview. Keep the namespace and action menu visible on both tabs. Do not
-repeat the job name as a standalone title above the content surface or show a
-separate `namespace / job-id` label in the card.
+job Overview. Keep the action menu visible on both tabs. Show the namespace in
+the Overview **Job summary** card instead of repeating it in this header; the
+Versions tab need not show the namespace. Do not repeat the job name as a
+standalone title above the content surface or show a separate
+`namespace / job-id` label in the card.
 
 Use tab/link affordances and shared navigation components for navigation
 controls. Keep controls' inner padding and minimum height consistent across
@@ -94,7 +96,7 @@ offers a return to Jobs.
 
 ## Inspect a job
 
-Keep the namespace, job ID and action menu visible on both tabs.
+Keep the job ID and action menu visible on both tabs.
 Overview opens first from Jobs. Its Versions link opens the exact default
 shown on screen. Selecting a version updates the address. Returning via
 browser history restores that selection.
@@ -103,6 +105,14 @@ browser history restores that selection.
 Jobs / api-gateway                                      Actions v
 
 Overview    Versions (2)
+
+Job summary
+Namespace             development
+Registered versions   3
+First registered      Version v1 · 10 Dec 2026
+Latest registered     Version v2 · 15 Dec 2026
+Labels                stable (v2)
+Required by other jobs 1 job · 1 reference
 
 Default version
 Version v2 · stable
@@ -113,7 +123,15 @@ Depends on           Required by
 > Required by other jobs (all versions) (2)
 ```
 
-Overview summarizes the default. Keep the default-version details and the
+Overview starts with a job-wide **Job summary** card that is not specific to
+the default version. Show the namespace, registered version count, first and
+latest registered versions with dates, labels by version (`None` when unset),
+and the job-wide incoming-reference summary (distinct consumer jobs and total
+references, or `None`). Render these as a real label/value table with subtle
+row dividers and no heavy grid; keep version-summary failures local to the card
+with a scoped retry so default-version details remain usable.
+
+Overview then summarizes the default. Keep the default-version details and the
 job-wide `Required by other jobs (all versions)` section in clearly separated
 sections or surfaces so their scopes are distinct. Expand the job-wide section
 to see every direct reference, including those to historical versions. Show
@@ -363,7 +381,10 @@ this view. Omit it from subsequent populated lists unless it is `default`.
   and tabs. Only System follows OS changes. Apply the scheme to editors and
   dialogs too. Use compact neutral surfaces, subtle dividers, the primary
   color for primary actions and selection, the amber thread accent for brand
-  and active or in-flight emphasis, and text alongside status colors.
+  and active or in-flight emphasis, and text alongside status colors. Give
+  cards and expandable cards the same rounded corner and border treatment
+  regardless of sibling position, and use delicate row dividers for tabular
+  summaries.
 - **Accessibility.** Target WCAG 2.2 AA. Provide persistent labels,
   associated errors, accessible names for icon controls and adequate
   contrast. Make dependency direction available as accessible text or

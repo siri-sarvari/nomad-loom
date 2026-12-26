@@ -120,7 +120,6 @@ it("reads escaped route identities through the URL module, not router params", a
   expect(
     screen.getByRole("link", { name: "Versions (2)" }).getAttribute("href"),
   ).toBe("/ui/jobs/a%252Fb/versions/2?namespace=dev");
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   expect(screen.getByRole("heading", { name: /^Version v2/ })).toBeTruthy();
   expect(requests.every((request) => request.method === "GET")).toBe(true);
   expect(requests.some((request) => request.url.includes(encodedId))).toBe(

@@ -139,6 +139,8 @@ it("reads the exact default version after job metadata on overview", async () =>
     const url = new URL(String(input), "http://localhost");
     if (url.pathname === `/v1/jobs/${encodedId}`)
       return Response.json(job(rawId, "dev", 2));
+    if (url.pathname === `/v1/jobs/${encodedId}/versions`)
+      return Response.json([summary(2, true), summary(1, false)]);
     if (url.pathname === `/v1/jobs/${encodedId}/versions/2`)
       return Response.json(version(rawId, "dev", 2));
     if (url.pathname === `/v1/jobs/${encodedId}/dependents`)
@@ -160,6 +162,11 @@ it("reads the exact default version after job metadata on overview", async () =>
         status: "ready",
         value: job(rawId, "dev", 2),
       },
+      versions: {
+        resource: '["versions","dev","a%2Fb"]',
+        status: "ready",
+        value: [summary(2, true), summary(1, false)],
+      },
       version: {
         resource: '["version","dev","a%2Fb",2]',
         status: "ready",
@@ -174,6 +181,7 @@ it("reads the exact default version after job metadata on overview", async () =>
   });
   expect(urls(send)).toEqual([
     `/v1/jobs/${encodedId}?namespace=dev`,
+    `/v1/jobs/${encodedId}/versions?namespace=dev`,
     `/v1/jobs/${encodedId}/versions/2?namespace=dev`,
     `/v1/jobs/${encodedId}/dependents?namespace=dev`,
   ]);
@@ -192,6 +200,7 @@ it("keeps overview job and version failures independent", async () => {
   expect(missing).toMatchObject({
     reads: {
       job: { status: "failed", message: "Absent." },
+      versions: null,
       version: null,
       dependents: null,
     },
@@ -201,6 +210,8 @@ it("keeps overview job and version failures independent", async () => {
     const url = new URL(String(input), "http://localhost");
     if (url.pathname === "/v1/jobs/catalog")
       return Response.json(job("catalog"));
+    if (url.pathname === "/v1/jobs/catalog/versions")
+      return Response.json([summary(2, true)]);
     if (url.pathname === "/v1/jobs/catalog/versions/2")
       return errorResponse("Version read failed.");
     if (url.pathname === "/v1/jobs/catalog/dependents")
@@ -214,11 +225,12 @@ it("keeps overview job and version failures independent", async () => {
   expect(failedVersion).toMatchObject({
     reads: {
       job: { status: "ready", value: job("catalog") },
+      versions: { status: "ready", value: [summary(2, true)] },
       version: { status: "failed", message: "Version read failed." },
       dependents: { status: "ready", value: [] },
     },
   });
-  expect(urls(send)).toHaveLength(3);
+  expect(urls(send)).toHaveLength(4);
 });
 
 it("preserves structured registry errors for failed reads", async () => {

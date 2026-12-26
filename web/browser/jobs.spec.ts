@@ -175,7 +175,11 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Job summary" })
+      .getByRole("cell", { name: "dev", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -226,7 +230,9 @@ test("@focused browses, searches and navigates identical job IDs across namespac
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
   await expect(
-    page.getByText("Namespace: default", { exact: true }),
+    page
+      .getByRole("region", { name: "Job summary" })
+      .getByRole("cell", { name: "default", exact: true }),
   ).toBeVisible();
 
   await page.goBack();

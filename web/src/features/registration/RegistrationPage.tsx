@@ -1483,7 +1483,6 @@ export function RegistrationPage() {
               expanded={variablesOpen}
               onChange={(_, expanded) => setVariablesOpen(expanded)}
               slotProps={{ transition: { timeout: 0 } }}
-              sx={{ "&:before": { display: "none" } }}
             >
               <AccordionSummary
                 expandIcon={

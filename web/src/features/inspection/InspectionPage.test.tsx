@@ -194,13 +194,12 @@ function fixture({
           );
     }
     if (url.pathname.endsWith("/versions")) {
-      const found = histories[key(namespace, id)];
-      return found
-        ? Response.json(found)
-        : Response.json(
-            { code: "job_not_found", message: "Job not found." },
-            { status: 404 },
-          );
+      if (!jobs[key(namespace, id)])
+        return Response.json(
+          { code: "job_not_found", message: "Job not found." },
+          { status: 404 },
+        );
+      return Response.json(histories[key(namespace, id)] ?? []);
     }
     if (!jobs[key(namespace, id)])
       return Response.json(
@@ -455,7 +454,12 @@ it("shows the default version summary and links Versions to that exact default",
   expect(
     await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Job summary" })).getByRole(
+      "cell",
+      { name: "dev" },
+    ),
+  ).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(
     within(nav)
@@ -509,12 +513,124 @@ it("shows the default version summary and links Versions to that exact default",
 
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/catalog-api?namespace=dev",
+    "/v1/jobs/catalog-api/versions?namespace=dev",
     "/v1/jobs/catalog-api/versions/2?namespace=dev",
     "/v1/jobs/catalog-api/dependents?namespace=dev",
   ]);
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
     false,
   );
+});
+
+it("shows a job summary card with job-wide facts and namespace instead of the header", async () => {
+  const send = fixture({
+    jobs: { [key("dev", "catalog-api")]: job("catalog-api", "dev", 2, 3) },
+    histories: {
+      [key("dev", "catalog-api")]: [
+        summary(3, { registered_at: "2026-12-18T14:30:00Z" }),
+        summary(2, {
+          label: "stable",
+          registered_at: "2026-12-15T14:30:00Z",
+          is_default: true,
+        }),
+        summary(1, {
+          label: "baseline",
+          registered_at: "2026-12-10T09:00:00Z",
+        }),
+      ],
+    },
+    versions: {
+      [key("dev", "catalog-api", 2)]: version("catalog-api", "dev", 2, {
+        label: "stable",
+        registered_at: "2026-12-15T14:30:00Z",
+        is_default: true,
+      }),
+    },
+    dependents: {
+      [key("dev", "catalog-api")]: [
+        { job_id: "frontend", version: 1, required_version: 1 },
+        { job_id: "frontend", version: 2, required_version: 2 },
+      ],
+    },
+  });
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/catalog-api?namespace=dev");
+
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const summaryRegion = screen.getByRole("region", { name: "Job summary" });
+  const table = within(summaryRegion).getByRole("table", {
+    name: "Job summary",
+  });
+  const rowValues = Object.fromEntries(
+    within(table)
+      .getAllByRole("row")
+      .map((row) => [
+        within(row).getByRole("rowheader").textContent,
+        within(row).getByRole("cell").textContent,
+      ]),
+  );
+  expect(rowValues).toEqual({
+    Namespace: "dev",
+    "Registered versions": "3",
+    "First registered": "Version v1 · 10 Dec 2026",
+    "Latest registered": "Version v3 · 18 Dec 2026",
+    Labels: "baseline (v1), stable (v2)",
+    "Required by other jobs": "1 job · 2 references",
+  });
+  expect(screen.queryByText("Namespace: dev")).toBeNull();
+});
+
+it("keeps the job summary failure local and retries only the version summary", async () => {
+  const user = userEvent.setup();
+  const base = fixture({
+    jobs: { [key("dev", "catalog-api")]: job("catalog-api", "dev", 1, 1) },
+    histories: {
+      [key("dev", "catalog-api")]: [summary(1, { is_default: true })],
+    },
+    versions: {
+      [key("dev", "catalog-api", 1)]: version("catalog-api", "dev", 1, {
+        is_default: true,
+      }),
+    },
+  });
+  let failVersions = true;
+  const send = vi.fn(
+    async (input: string | URL | Request, options?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/v1/jobs/catalog-api/versions" && failVersions)
+        return Response.json(
+          { code: "internal_error", message: "Summary unavailable." },
+          { status: 500 },
+        );
+      return base(input, options);
+    },
+  );
+  vi.stubGlobal("fetch", send);
+  renderApp("/ui/jobs/catalog-api?namespace=dev");
+
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const summaryRegion = screen.getByRole("region", { name: "Job summary" });
+  expect(
+    within(summaryRegion).getByText(
+      "Could not load version summary. Summary unavailable.",
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Default version" })).toBeTruthy();
+  failVersions = false;
+  await user.click(
+    within(summaryRegion).getByRole("button", { name: "Retry summary" }),
+  );
+  expect(
+    (await within(summaryRegion).findAllByText("18 Dec 2026")).length,
+  ).toBeGreaterThan(0);
+  expect(
+    within(summaryRegion).queryByText(/Could not load version summary/),
+  ).toBeNull();
+  expect(
+    requestedPaths(base).filter((path) =>
+      path.endsWith("/versions?namespace=dev"),
+    ),
+  ).toHaveLength(1);
 });
 
 it("lists version history newest first with dates, labels and independent default indicators", async () => {
@@ -551,7 +667,7 @@ it("lists version history newest first with dates, labels and independent defaul
       name: "catalog-api",
     }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(screen.queryByText("Namespace: dev")).toBeNull();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(
     within(nav)
@@ -710,7 +826,7 @@ it("handles a missing job with a return to Jobs preserving namespace and search"
   expect(
     await screen.findByRole("heading", { level: 1, name: "missing" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(screen.queryByText("Namespace: dev")).toBeNull();
   expect(screen.getByText("Job not found in namespace “dev”.")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "Return to Jobs" }).getAttribute("href"),
@@ -989,12 +1105,18 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(
     await screen.findByRole("heading", { level: 1, name: "a/versions" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Job summary" })).getByRole(
+      "cell",
+      { name: "dev" },
+    ),
+  ).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "Versions (1)" }).getAttribute("href"),
   ).toBe("/ui/jobs/a%2Fversions/versions/1?namespace=dev");
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/a%2Fversions?namespace=dev",
+    "/v1/jobs/a%2Fversions/versions?namespace=dev",
     "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
     "/v1/jobs/a%2Fversions/dependents?namespace=dev",
   ]);
@@ -1006,9 +1128,15 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(
     await screen.findByRole("heading", { level: 1, name: "a%2Fversions" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Job summary" })).getByRole(
+      "cell",
+      { name: "dev" },
+    ),
+  ).toBeTruthy();
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/a%252Fversions?namespace=dev",
+    "/v1/jobs/a%252Fversions/versions?namespace=dev",
     "/v1/jobs/a%252Fversions/versions/1?namespace=dev",
     "/v1/jobs/a%252Fversions/dependents?namespace=dev",
   ]);
@@ -1023,7 +1151,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
       name: "a/versions",
     }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(screen.queryByText("Namespace: dev")).toBeNull();
   expect(new Set(requestedPaths(send))).toEqual(
     new Set([
       "/v1/jobs/a%2Fversions?namespace=dev",
@@ -1040,7 +1168,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(await screen.findByRole("heading", { level: 1, name: "a" })).toBe(
     document.activeElement,
   );
-  expect(screen.getByText("Namespace: dev")).toBeTruthy();
+  expect(screen.queryByText("Namespace: dev")).toBeNull();
   expect(new Set(requestedPaths(send))).toEqual(
     new Set([
       "/v1/jobs/a?namespace=dev",
@@ -1287,6 +1415,7 @@ it("encodes escaped job IDs in relationship links and API requests", async () =>
   ]);
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/svc%2Fone?namespace=dev",
+    "/v1/jobs/svc%2Fone/versions?namespace=dev",
     "/v1/jobs/svc%2Fone/versions/1?namespace=dev",
     "/v1/jobs/svc%2Fone/dependents?namespace=dev",
   ]);

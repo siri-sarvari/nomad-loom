@@ -62,6 +62,7 @@ import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
 import { VersionIdentity } from "../../shared/VersionMetadata";
 import { SourceViewer } from "./SourceViewer";
 import { UnregisterJob } from "./UnregisterJob";
+import { JobSummary } from "./JobSummary";
 import { VersionActions } from "./VersionActions";
 import { VersionDetails, type InspectionTarget } from "./VersionDetails";
 import {
@@ -243,9 +244,6 @@ function InspectionHeader({
           pb: { xs: 1, sm: 0 },
         }}
       >
-        <Typography variant="body2" color="text.secondary">
-          Namespace: {target.namespace}
-        </Typography>
         <UnregisterJob
           key={`${target.namespace}\u0000${target.id}`}
           target={target}
@@ -376,7 +374,6 @@ function IncomingReferencesSection({
       onChange={(_, next) => {
         if (!failed) setOpen(next);
       }}
-      sx={{ "&:before": { display: "none" } }}
     >
       <AccordionSummary
         expandIcon={
@@ -421,15 +418,26 @@ function OverviewDetails({
   target,
   q,
   job,
+  versions,
   version,
   dependents,
 }: {
   target: InspectionTarget;
   q: string;
   job: JobDetail;
+  versions: Read<VersionSummary[]>;
   version: Read<VersionDetail>;
   dependents: Read<Dependent[]>;
 }) {
+  const loadVersions = useCallback(
+    (signal: AbortSignal | undefined) =>
+      readVersionsResource(
+        { namespace: target.namespace, id: target.id },
+        signal,
+      ),
+    [target.namespace, target.id],
+  );
+  const versionsState = useScopedRead(versions, loadVersions);
   const loadVersion = useCallback(
     (signal: AbortSignal | undefined) =>
       readVersionResource(
@@ -455,6 +463,11 @@ function OverviewDetails({
   const dependentsState = useScopedRead(dependents, loadDependents);
   return (
     <Stack spacing={2.5}>
+      <JobSummary
+        job={job}
+        versions={versionsState}
+        dependents={dependentsState}
+      />
       <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
         <Box
           ref={region}
@@ -552,11 +565,14 @@ function OverviewLoaderView({ data, q }: { data: LoadedOverview; q: string }) {
                 void revalidator.revalidate();
               }}
             />
-          ) : effective.reads.version && effective.reads.dependents ? (
+          ) : effective.reads.versions &&
+            effective.reads.version &&
+            effective.reads.dependents ? (
             <OverviewDetails
               target={target}
               q={q}
               job={job.value}
+              versions={effective.reads.versions}
               version={effective.reads.version}
               dependents={effective.reads.dependents}
             />
@@ -845,7 +861,6 @@ function VersionsDetails({
           disableGutters
           expanded={historyExpanded}
           onChange={(_, expanded) => setHistoryOpen(expanded)}
-          sx={{ "&:before": { display: "none" } }}
         >
           <AccordionSummary
             expandIcon={

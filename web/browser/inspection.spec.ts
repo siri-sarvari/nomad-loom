@@ -142,6 +142,17 @@ async function waitForDialogSettled(dialog: Locator) {
     .toBe(true);
 }
 
+async function expectJobSummaryNamespace(page: Page, namespace: string) {
+  const summary = page.getByRole("region", { name: "Job summary" });
+  await expect(summary).toBeVisible();
+  await expect(
+    summary.getByRole("rowheader", { name: "Namespace" }),
+  ).toBeVisible();
+  await expect(
+    summary.getByRole("cell", { name: namespace, exact: true }),
+  ).toBeVisible();
+}
+
 function recordMetadata(page: Page, origin: string) {
   const sent: Array<{ method: string; path: string }> = [];
   page.on("request", (request) => {
@@ -174,7 +185,61 @@ test("@focused inspects the default version, selects history and restores it aft
   await expect(
     page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expectJobSummaryNamespace(page, "dev");
+  const summaryTable = page
+    .getByRole("region", { name: "Job summary" })
+    .getByRole("table", { name: "Job summary" });
+  await expect(summaryTable.getByRole("row")).toHaveCount(6);
+  await expect(
+    summaryTable.getByRole("cell", { name: "3", exact: true }),
+  ).toBeVisible();
+  await expect(
+    summaryTable.getByRole("cell", {
+      name: "legacy (v1), stable (v2)",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    summaryTable.getByRole("cell", { name: "None", exact: true }),
+  ).toBeVisible();
+  const summaryRowStyles = await summaryTable.evaluate((table) =>
+    Array.from(table.querySelectorAll("tbody tr")).map((row) =>
+      Array.from(row.querySelectorAll("th, td")).map((cell) => {
+        const style = getComputedStyle(cell);
+        return {
+          width: style.borderBottomWidth,
+          style: style.borderBottomStyle,
+        };
+      }),
+    ),
+  );
+  for (const row of summaryRowStyles.slice(0, -1))
+    for (const cell of row) {
+      expect(cell.width).toBe("1px");
+      expect(cell.style).toBe("solid");
+    }
+  for (const cell of summaryRowStyles.at(-1)!) {
+    expect(cell.width).toBe("0px");
+  }
+  const cardRadii = await page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll(
+        "main .MuiPaper-outlined, main .MuiAccordion-root",
+      ),
+    ).map((element) => {
+      const style = getComputedStyle(element);
+      return [
+        style.borderTopLeftRadius,
+        style.borderTopRightRadius,
+        style.borderBottomRightRadius,
+        style.borderBottomLeftRadius,
+      ];
+    }),
+  );
+  expect(cardRadii.length).toBeGreaterThanOrEqual(3);
+  for (const radii of cardRadii) {
+    expect(radii).toEqual(["8px", "8px", "8px", "8px"]);
+  }
   const nav = page.getByRole("navigation", { name: "Job sections" });
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
@@ -304,7 +369,7 @@ test("@focused inspects the default version, selects history and restores it aft
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat",
   );
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expectJobSummaryNamespace(page, "dev");
   await expect(defaultVersion.getByText("v2")).toBeVisible();
 
   expect(sent.length).toBeGreaterThan(0);
@@ -338,7 +403,6 @@ test("@focused handles missing jobs and versions while preserving namespace and 
   await expect(
     page.getByRole("heading", { level: 1, name: "missing" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Job not found in namespace “dev”."),
   ).toBeVisible();
@@ -413,7 +477,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a/versions" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expectJobSummaryNamespace(page, "dev");
   await expect(
     page
       .getByRole("region", { name: "Default version" })
@@ -438,7 +502,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a%2Fversions" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expectJobSummaryNamespace(page, "dev");
   await expect(
     page
       .getByRole("region", { name: "Default version" })
@@ -449,7 +513,9 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("region", { name: "Version history" }).getByRole("link"),
   ).toHaveCount(2);
@@ -461,6 +527,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
       "/v1/jobs/a%2Fversions/versions?namespace=dev",
       "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
       "/v1/jobs/a%252Fversions?namespace=dev",
+      "/v1/jobs/a%252Fversions/versions?namespace=dev",
       "/v1/jobs/a%252Fversions/versions/1?namespace=dev",
       "/v1/jobs/a?namespace=dev",
       "/v1/jobs/a/versions?namespace=dev",

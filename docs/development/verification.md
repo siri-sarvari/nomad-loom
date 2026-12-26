@@ -396,6 +396,14 @@ checks](#verify-in-browsers); it does not replace them.
   uses tab/link affordances with active state, job screens show a clickable
   `Jobs / <job-id>` trail with secondary tabs and actions visible, and
   selects/dropdowns keep comfortable inner padding from their borders.
+- Check card and table surfaces: outlined cards and expandable cards have
+  matching rounded corners and border color on all four corners regardless
+  of sibling position, and tabular summaries (such as **Job summary**) have
+  delicate row dividers with no heavy grid or trailing last-row border.
+- Check Overview job-wide context: the Job summary card shows namespace,
+  version/registration summary, labels and incoming usage as organized
+  label/value rows; namespace is not repeated in the header, and version-summary
+  failures stay local with a working retry.
 - Check information structure: version titles include the user label,
   `Default` badges and registration dates are separated and aligned,
   default-version details are visibly separated from job-wide sections,

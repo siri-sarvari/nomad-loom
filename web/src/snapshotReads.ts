@@ -116,17 +116,20 @@ export function useJobsSnapshot(data: LoadedJobs) {
 
 const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
   capture: (data) => {
-    const { job, version, dependents } = data.reads;
-    if (missingJobRead([job, version, dependents]) !== null) return null;
+    const { job, versions, version, dependents } = data.reads;
+    if (missingJobRead([job, versions, version, dependents]) !== null)
+      return null;
     return job.status === "ready" &&
+      versions !== null &&
       version?.status === "ready" &&
       dependents !== null
       ? data
       : null;
   },
   invalidate: (data, snapshot) => {
-    const { job, version, dependents } = data.reads;
-    if (missingJobRead([job, version, dependents]) !== null) return true;
+    const { job, versions, version, dependents } = data.reads;
+    if (missingJobRead([job, versions, version, dependents]) !== null)
+      return true;
     if (
       version?.status === "failed" &&
       failureCode(version) === "version_not_found"
@@ -138,8 +141,8 @@ const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
     return retainedJob.value.default_version !== job.value.default_version;
   },
   resolve: (data, snapshot) => {
-    const { job, version, dependents } = data.reads;
-    const missingJob = missingJobRead([job, version, dependents]);
+    const { job, versions, version, dependents } = data.reads;
+    const missingJob = missingJobRead([job, versions, version, dependents]);
     if (missingJob !== null)
       return {
         data: { ...data, reads: { ...data.reads, job: missingJob } },
@@ -171,6 +174,7 @@ const overviewSnapshotPolicy: SnapshotPolicy<LoadedOverview, LoadedOverview> = {
           reads: {
             ...data.reads,
             job: retainedJob,
+            versions: snapshot.reads.versions,
             version: retainedVersion,
             dependents: dependents ?? snapshot.reads.dependents,
           },

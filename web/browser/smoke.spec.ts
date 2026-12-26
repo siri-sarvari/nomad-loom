@@ -204,7 +204,9 @@ test("@focused reloads a direct route and restores history selections", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a/b" }),
   ).toBeFocused();
-  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toHaveCount(
+    0,
+  );
   await page.reload();
   await expect(page).toHaveTitle("a/b v2 · Nomad Loom");
   await expect(
@@ -338,6 +340,7 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
       "/v1/namespaces",
       "/v1/jobs?namespace=dev",
       "/v1/jobs/a%252Fb?namespace=dev",
+      "/v1/jobs/a%252Fb/versions?namespace=dev",
       "/v1/jobs/a%252Fb/versions/1?namespace=dev",
       "/v1/jobs/a%252Fb/dependents?namespace=dev",
     ]),
@@ -348,6 +351,7 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
       .map((sent) => sent.path),
   ).toEqual([
     "/v1/jobs/a%252Fb?namespace=dev",
+    "/v1/jobs/a%252Fb/versions?namespace=dev",
     "/v1/jobs/a%252Fb/versions/1?namespace=dev",
     "/v1/jobs/a%252Fb/dependents?namespace=dev",
   ]);

@@ -132,6 +132,13 @@ wordmark form one home link with visible hover and focus states. Keep the
 global header and the secondary job header visually distinct, and show the
 appearance select in the header without a separate visible label.
 
+Cards and expandable cards share the theme shape radius (8px) and
+`border.strong` outline on all four corners, regardless of sibling position or
+expanded state. Do not let MUI accordion position rules produce square top
+corners beside rounded Paper cards. Tabular summaries such as **Job summary**
+use background-free rows with delicate 1px `divider`-colored separators,
+secondary label text, primary value text, and no border under the last row.
+
 Directional relationship cues combine an icon with accessible direction text
 and the semantic palette; never rely on color alone. Status text and badges
 follow the contrast and text-alongside-color rules above.

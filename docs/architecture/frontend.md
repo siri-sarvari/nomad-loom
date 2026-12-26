@@ -68,7 +68,7 @@ as a failed read and discard the whole response.
 | View | Read plan |
 | --- | --- |
 | Jobs | Discover populated namespaces independently of listing jobs in the active namespace. Filter the list locally. |
-| Overview | Read job metadata, then fetch the exact default version it names. Use that same version for the summary and its links. |
+| Overview | Read job metadata, then fetch all version summaries, the exact default version it names and job-wide incoming references. Use the default version for its summary and links, and the version summaries for the job-wide Job summary card. |
 | Versions | Read job metadata first, then history and the exact selected version. A default change invalidates badges without changing the route. |
 | Relationships | Take outgoing pins from version metadata. Read all direct incoming references once per job snapshot and filter by required version for the selected view. |
 | Registration review | Look up the evaluated job and list candidates in its namespace. Load version choices for the chosen prerequisite jobs. |
@@ -81,7 +81,9 @@ after relevant writes. When opening
 incoming references even if the job's modification index is unchanged.
 Registering or removing a consumer can change those references without
 changing the prerequisite's index. A failure in a secondary read must
-leave unrelated sections usable.
+leave unrelated sections usable; the Overview Job summary card keeps
+version-summary and incoming-reference failures local with scoped retries
+while default-version details remain usable.
 
 Associate each result with its request and resource, including namespace
 and version where applicable. Discard superseded responses even if a user
@@ -234,6 +236,16 @@ between standard controls and shared Loom behavior.
   not render raw select elements; the frontend lint configuration rejects
   them. Keep comfortable inner padding and minimum control heights in the
   shared control/theme boundary rather than styling individual dropdowns.
+- Own card surfaces in the theme so outlined `Paper` cards and `Accordion`
+  cards share one border radius and border color regardless of sibling
+  position or expanded state. Do not rely on MUI's first/last-of-type
+  accordion radii or override corner shape per feature.
+- Compose the Overview Job summary card from the shared `SummaryTable`
+  component: semantic label/value rows with subtle divider-colored separators
+  and no border after the last row. It owns job-wide facts (namespace,
+  registered version count, first/latest registration, labels and incoming
+  usage). Keep namespace there on Overview rather than repeating it in the
+  job header; version-summary loading and failures stay local to this card.
 - Keep interface copy minimal and contextual. Features own state, error,
   warning and recovery messages; avoid arbitrary instructional prose and
   repeated context. Essential warnings may be attached to the relevant
