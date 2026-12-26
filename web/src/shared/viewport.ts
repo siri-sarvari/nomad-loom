@@ -10,6 +10,16 @@ function fullyVisible(element: HTMLElement) {
   );
 }
 
+function startsInViewport(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  return (
+    rect.top >= 0 &&
+    rect.top < window.innerHeight &&
+    rect.left >= 0 &&
+    rect.left < window.innerWidth
+  );
+}
+
 function intersectsViewport(rect: DOMRect) {
   return (
     rect.bottom > 0 &&
@@ -24,12 +34,20 @@ export function focusWithoutScroll(element: HTMLElement | null | undefined) {
 }
 
 /**
- * Moves focus to a validation summary, notice or step region. Already-visible
- * targets stay put; offscreen targets scroll into view so focus remains visible.
+ * Moves focus to a validation summary, notice, step region or retry result.
+ * Already-visible targets stay put; offscreen targets scroll into view so focus
+ * remains visible. Tall regions can opt out of requiring their bottom edge to
+ * be visible so a visible top keeps the user's position.
  */
-export function focusWithReveal(element: HTMLElement | null | undefined) {
+export function focusWithReveal(
+  element: HTMLElement | null | undefined,
+  { requireFullyVisible = true } = {},
+) {
   if (!element) return;
-  if (fullyVisible(element)) {
+  const visible = requireFullyVisible
+    ? fullyVisible(element)
+    : startsInViewport(element);
+  if (visible) {
     element.focus({ preventScroll: true });
     return;
   }

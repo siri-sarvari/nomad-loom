@@ -424,3 +424,53 @@ test("@focused keeps dialog actions stable while eligibility loads", async ({
   await expect(dialog.getByText("Registered versions: 1")).toBeVisible();
   await expectAnchorStable(page, cancel, actionsTop);
 });
+
+test("@focused reveals a retry result region when its top is scrolled offscreen", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(500, 1);
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "baseline",
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "stable",
+  });
+  let failVersions = true;
+  await page.route("**/v1/jobs/catalog-api/versions?namespace=dev", (route) => {
+    if (!failVersions) return route.continue();
+    failVersions = false;
+    return route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "internal_error",
+        message: "Summary unavailable.",
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev");
+  const heading = page.getByRole("heading", { name: "Job summary" });
+  const retry = page.getByRole("button", { name: "Retry summary" });
+  await expect(retry).toBeVisible();
+  await retry.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - 10);
+  });
+  expect(
+    await heading.evaluate((element) => element.getBoundingClientRect().top),
+  ).toBeLessThan(0);
+  await retry.click();
+  const summary = page.getByRole("region", { name: "Job summary" });
+  await expect(summary.getByText("stable (v2)")).toBeVisible();
+  await expect(summary).toBeFocused();
+  const summaryTop = await summary.evaluate(
+    (element) => element.getBoundingClientRect().top,
+  );
+  expect(summaryTop).toBeGreaterThanOrEqual(-1);
+  expect(summaryTop).toBeLessThan(500);
+  await expectInViewport(page, heading);
+});

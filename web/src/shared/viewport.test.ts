@@ -62,6 +62,18 @@ it("reveals offscreen focus targets but leaves visible targets in place", () => 
     inline: "nearest",
   });
   expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+
+  scrollIntoView.mockClear();
+  box = rect(0, 900);
+  focusWithReveal(element, { requireFullyVisible: false });
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+
+  focusWithReveal(element);
+  expect(scrollIntoView).toHaveBeenCalledWith({
+    block: "start",
+    inline: "nearest",
+  });
   focusWithReveal(null);
 });
 

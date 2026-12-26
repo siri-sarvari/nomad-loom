@@ -430,7 +430,9 @@ checks](#verify-in-browsers); it does not replace them.
   position instead of jumping. Confirm dialog action controls stay put as
   dialog content loads or changes height. After scrolling to a submit
   action, confirm an offscreen validation summary or error alert is revealed
-  when focused, while local inline-edit and retry focus stays in place.
+  when focused, while local inline-edit and visible retry focus stays in
+  place. Scroll a retry control to the top of a narrow viewport and confirm
+  the refreshed result region is revealed and intersects the viewport.
 - For theme, palette or brand changes, also check the header mark and
   wordmark, favicon, alerts, editor colors and disabled controls in both
   light and dark appearance against the [visual identity

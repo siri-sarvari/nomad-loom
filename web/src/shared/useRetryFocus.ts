@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { focusWithoutScroll } from "./viewport";
+import { focusWithReveal } from "./viewport";
 
 export function useRetryFocus(pending: boolean) {
   const region = useRef<HTMLDivElement>(null);
@@ -7,7 +7,7 @@ export function useRetryFocus(pending: boolean) {
   useEffect(() => {
     if (retrying.current && !pending) {
       retrying.current = false;
-      focusWithoutScroll(region.current);
+      focusWithReveal(region.current, { requireFullyVisible: false });
     }
   }, [pending]);
   return [

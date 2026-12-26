@@ -63,17 +63,14 @@ export function ConfirmDialog({
       paperElement.style.transform = "";
       paperElement.style.maxHeight = "";
       const paperRect = paperElement.getBoundingClientRect();
+      const maxHeight = Math.max(
+        160,
+        Math.min(window.innerHeight - 16, paperRect.bottom - 8),
+      );
+      paperElement.style.maxHeight = `min(${maxHeight}px, calc(100vh - 16px))`;
       const actionsRect = actionsElement.getBoundingClientRect();
       if (actionsRect.height === 0) return;
-      anchor.current = {
-        top: actionsRect.top,
-        offset: 0,
-        maxHeight: Math.max(
-          160,
-          Math.min(window.innerHeight - 16, paperRect.bottom - 8),
-        ),
-      };
-      paperElement.style.maxHeight = `min(${anchor.current.maxHeight}px, calc(100vh - 16px))`;
+      anchor.current = { top: actionsRect.top, offset: 0, maxHeight };
       return;
     }
     const actionsTop = actionsElement.getBoundingClientRect().top;

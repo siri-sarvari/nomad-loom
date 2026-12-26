@@ -255,19 +255,21 @@ between standard controls and shared Loom behavior.
 - Own focus and viewport stability through the shared helpers in
   `web/src/shared/viewport.ts`. Use `focusWithoutScroll` (`preventScroll:
   true`) for local programmatic focus moves whose targets are already visible:
-  inline edits, retries at clicked controls, closing dialogs, source viewer
-  focus and search clearing. Use `focusWithReveal` for validation summaries,
-  alerts, notices and step-transition regions that may sit offscreen, revealing
-  them so focused feedback remains visible; route-level heading focus remains
-  intentional navigation. Use `useViewportAnchor` on the stable
-  container/heading of height-changing interactions so the user's visible
-  reading position is preserved when content above expands, collapses or
-  changes. Offscreen anchors and scroll changes from user input or native
-  scroll anchoring take precedence over the hook's adjustment. Reserve
-  predictable space for loading/ready/error states where practical (for
-  example source viewer skeletons and fixed code viewport), keep
-  height-changing controls and actions from moving under the pointer, and
-  keep modal dialog action controls stationary with `ConfirmDialog`.
+  inline edits, closing dialogs, source viewer focus and search clearing. Use
+  `focusWithReveal` for validation summaries, alerts, notices and
+  step-transition regions that may sit offscreen, revealing them so focused
+  feedback remains visible. Retry focus uses `focusWithReveal` with its
+  top-edge check so a visible region top stays put while an offscreen region
+  is revealed; route-level heading focus remains intentional navigation. Use
+  `useViewportAnchor` on the stable container/heading of height-changing
+  interactions so the user's visible reading position is preserved when
+  content above expands, collapses or changes. Offscreen anchors and scroll
+  changes from user input or native scroll anchoring take precedence over the
+  hook's adjustment. Reserve predictable space for loading/ready/error states
+  where practical (for example source viewer skeletons and fixed code
+  viewport), keep height-changing controls and actions from moving under the
+  pointer, and keep modal dialog action controls stationary with
+  `ConfirmDialog`.
 - Only the shared editor imports CodeMirror. It presents editable inputs,
   read-only previews and diagnostics. Local syntax feedback cannot certify
   a jobspec. Keep syntax extensions and editor styling inside this boundary.
