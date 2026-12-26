@@ -90,6 +90,23 @@ const baseTheme = createTheme({
   },
   shape: { borderRadius: 8 },
   components: {
+    MuiAccordion: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          borderColor: borderVars.strong,
+          borderRadius: theme.shape.borderRadius,
+          "&::before": { display: "none" },
+          "&:first-of-type": {
+            borderTopLeftRadius: theme.shape.borderRadius,
+            borderTopRightRadius: theme.shape.borderRadius,
+          },
+          "&:last-of-type": {
+            borderBottomLeftRadius: theme.shape.borderRadius,
+            borderBottomRightRadius: theme.shape.borderRadius,
+          },
+        }),
+      },
+    },
     MuiAlert: {
       styleOverrides: {
         root: ({ theme }) => ({

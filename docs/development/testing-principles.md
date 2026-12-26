@@ -6,7 +6,8 @@
   test matrix through its callers.
 - Test observable behavior. Keep tests independent of implementation
   details so internal refactoring does not require unnecessary
-  test changes.
+  test changes. For height-changing interactions, include browser checks that
+  the user's anchor or reading position stays stable, not only DOM presence.
 - Prefer real, inexpensive dependencies such as temporary files
   and directories. Use test doubles when dependencies are external,
   expensive, nondeterministic or difficult to exercise safely.

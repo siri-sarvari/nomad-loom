@@ -68,7 +68,7 @@ as a failed read and discard the whole response.
 | View | Read plan |
 | --- | --- |
 | Jobs | Discover populated namespaces independently of listing jobs in the active namespace. Filter the list locally. |
-| Overview | Read job metadata, then fetch the exact default version it names. Use that same version for the summary and its links. |
+| Overview | Read job metadata, then fetch all version summaries, the exact default version it names and job-wide incoming references. Use the default version for its summary and links, and the version summaries for the job-wide Job summary card. |
 | Versions | Read job metadata first, then history and the exact selected version. A default change invalidates badges without changing the route. |
 | Relationships | Take outgoing pins from version metadata. Read all direct incoming references once per job snapshot and filter by required version for the selected view. |
 | Registration review | Look up the evaluated job and list candidates in its namespace. Load version choices for the chosen prerequisite jobs. |
@@ -81,7 +81,9 @@ after relevant writes. When opening
 incoming references even if the job's modification index is unchanged.
 Registering or removing a consumer can change those references without
 changing the prerequisite's index. A failure in a secondary read must
-leave unrelated sections usable.
+leave unrelated sections usable; the Overview Job summary card keeps
+version-summary and incoming-reference failures local with scoped retries
+while default-version details remain usable.
 
 Associate each result with its request and resource, including namespace
 and version where applicable. Discard superseded responses even if a user
@@ -211,12 +213,69 @@ between standard controls and shared Loom behavior.
 - Compose one version details component in summary and full modes. Both
   receive an exact version and its relationships. The containing feature
   owns version selection, history, mutations and source retrieval.
+- Render version identity through shared metadata components in Overview,
+  Version history and version details. Include the user-set label in the
+  version title (`Version vN · label`), keep the `Default` badge and
+  registration date as separate structured fields, and do not build loose
+  one-off version metadata rows in features.
 - Share the namespace selector, exact version links, confirmation dialog
   and incoming references table across their consumers. Keep confirmation
   focus behavior in the dialog and eligibility checks in the feature using server data.
+- Own primary navigation, job-section tabs, the brand home link and the
+  clickable job breadcrumb through shared navigation components. Use links
+  with current-page semantics and tab affordances rather than button variants
+  for navigation. Keep the global header and the secondary job header
+  distinct; features own only their tab content and header actions.
+- Render version relationships through shared direction headings. Keep
+  `Depends on` marked as outgoing and `Required by` marked as incoming with
+  an icon plus accessible direction text, not color alone. Separate
+  default-version details from job-wide reference sections with distinct
+  surfaces or sections and clear scope labels.
+- Keep select controls on the shared `SelectField` component and control
+  geometry in `web/src/theme/controls.ts`. Features and shared controls must
+  not render raw select elements or feature-owned MUI `TextField select`
+  controls; the frontend lint configuration rejects them outside the shared
+  `SelectField` implementation. Keep comfortable inner padding and minimum
+  control heights in the shared control/theme boundary rather than styling
+  individual dropdowns.
+- Own card surfaces in the theme so outlined `Paper` cards and `Accordion`
+  cards share one border radius and border color regardless of sibling
+  position or expanded state. Do not rely on MUI's first/last-of-type
+  accordion radii or override corner shape per feature.
+- Compose the Overview Job summary card from the shared `SummaryTable`
+  component: semantic label/value rows with subtle divider-colored separators
+  and no border after the last row. It owns job-wide facts (namespace,
+  registered version count, first/latest registration, labels and incoming
+  usage). Keep namespace there on Overview rather than repeating it in the
+  job header; version-summary loading and failures stay local to this card.
+- Keep interface copy minimal and contextual. Features own state, error,
+  warning and recovery messages; avoid arbitrary instructional prose and
+  repeated context. Essential warnings may be attached to the relevant
+  action through a compact accessible cue instead of standalone sentences.
+- Own focus and viewport stability through the shared helpers in
+  `web/src/shared/viewport.ts`. Use `focusWithoutScroll` (`preventScroll:
+  true`) for local programmatic focus moves whose targets are already visible:
+  inline edits, closing dialogs, source viewer focus and search clearing. Use
+  `focusWithReveal` for validation summaries, alerts, notices and
+  step-transition regions that may sit offscreen, revealing them so focused
+  feedback remains visible. Retry focus uses `focusWithReveal` with its
+  top-edge check so a visible region top stays put while an offscreen region
+  is revealed; route-level heading focus remains intentional navigation. Use
+  `useViewportAnchor` on the stable container/heading of height-changing
+  interactions so the user's visible reading position is preserved when
+  content above expands, collapses or changes. Offscreen anchors and scroll
+  changes from user input or native scroll anchoring take precedence over the
+  hook's adjustment. Reserve predictable space for loading/ready/error states
+  where practical (for example source viewer skeletons and fixed code
+  viewport), keep height-changing controls and actions from moving under the
+  pointer, and keep modal dialog action controls stationary with
+  `ConfirmDialog`.
 - Only the shared editor imports CodeMirror. It presents editable inputs,
   read-only previews and diagnostics. Local syntax feedback cannot certify
   a jobspec. Keep syntax extensions and editor styling inside this boundary.
+  Provide HCL and JSON syntax highlighting there, and use a stable fixed-height
+  viewport for read-only source viewers so switching inputs does not shift
+  page height or scroll position.
 - Define semantic colors, spacing, typography, focus and control defaults
   in one theme, following the [visual identity](visual-identity.md) and
   [ADR-0020](decisions/0020-visual-identity-and-design-tokens.md). Palette

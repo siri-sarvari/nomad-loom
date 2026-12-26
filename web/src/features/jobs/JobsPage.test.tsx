@@ -124,6 +124,11 @@ it("browses and searches namespaces with identical job IDs and restores history"
   const table = await screen.findByRole("table", {
     name: "Jobs in namespace default",
   });
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent),
+  ).toEqual(["Job ID", "Default version", "Version count"]);
   const defaultRow = within(table).getByRole("row", { name: /catalog-api/ });
   expect(
     within(defaultRow)

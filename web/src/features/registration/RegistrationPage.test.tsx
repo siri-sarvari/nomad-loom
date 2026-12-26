@@ -168,11 +168,12 @@ it("registers an uploaded jobspec, preserves its bytes and navigates to the new 
   });
   expect(makeDefault.checked).toBe(true);
   expect(makeDefault.disabled).toBe(true);
-  expect(
-    screen.getByText(
-      "The first version of a job automatically becomes the default.",
-    ),
-  ).toBeTruthy();
+  await user.hover(
+    screen.getByRole("button", { name: "About the default version" }),
+  );
+  expect((await screen.findByRole("tooltip")).textContent).toContain(
+    "The first version of a job automatically becomes the default.",
+  );
   await user.type(screen.getByLabelText("Version label"), "stable");
   await user.click(screen.getByRole("button", { name: "Register version" }));
   await waitFor(() =>

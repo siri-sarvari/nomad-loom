@@ -115,6 +115,34 @@ external asset host is required. The wordmark uses the UI sans stack in the
 application header; if the typography changes, update the tokens, the
 editor's variable and this guide together.
 
+## Controls and navigation
+
+Shared controls use the geometry tokens in
+[`controls.ts`](../../web/src/theme/controls.ts): a 40px minimum control height
+and select padding of 14px inline with room for the dropdown indicator and 8px
+block padding. Keep padding inside shared controls or the theme so dropdowns
+have comfortable breathing room from their borders; do not hand-style raw
+selects in features. Controls use `border.control`, primary focus outlines and
+the shared hover/disabled palette.
+
+Primary navigation and job-section tabs use link/tab affordances with a 40px
+target, `aria-current` state and a bottom active indicator in `primary.main`.
+Do not present navigation as outlined action buttons. The brand mark and
+wordmark form one home link with visible hover and focus states. Keep the
+global header and the secondary job header visually distinct, and show the
+appearance select in the header without a separate visible label.
+
+Cards and expandable cards share the theme shape radius (8px) and
+`border.strong` outline on all four corners, regardless of sibling position or
+expanded state. Do not let MUI accordion position rules produce square top
+corners beside rounded Paper cards. Tabular summaries such as **Job summary**
+use background-free rows with delicate 1px `divider`-colored separators,
+secondary label text, primary value text, and no border under the last row.
+
+Directional relationship cues combine an icon with accessible direction text
+and the semantic palette; never rely on color alone. Status text and badges
+follow the contrast and text-alongside-color rules above.
+
 ## Repository presentation assets
 
 Tracked exports live in `docs/assets/visual-identity/`. Each has an editable

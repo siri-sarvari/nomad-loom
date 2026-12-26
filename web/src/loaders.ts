@@ -52,6 +52,7 @@ export type OverviewLoaderData =
       selection: OverviewSelection;
       reads: {
         job: Read<JobDetail>;
+        versions: Read<VersionSummary[]> | null;
         version: Read<VersionDetail> | null;
         dependents: Read<Dependent[]> | null;
       };
@@ -129,11 +130,13 @@ export async function overviewLoader({
     id: target.id,
   };
   const job = await readJobResource(target, signal);
+  let versions: Read<VersionSummary[]> | null = null;
   let version: Read<VersionDetail> | null = null;
   let dependents: Read<Dependent[]> | null = null;
   if (job.status === "ready") {
     const versionNumber = job.value.default_version;
-    [version, dependents] = await Promise.all([
+    [versions, version, dependents] = await Promise.all([
+      readVersionsResource(target, signal),
       readVersionResource({ ...target, version: versionNumber }, signal),
       readDependentsResource(target, signal, { fresh: true }),
     ]);
@@ -141,7 +144,7 @@ export async function overviewLoader({
   return {
     resource: routeResource(route),
     selection,
-    reads: { job, version, dependents },
+    reads: { job, versions, version, dependents },
   };
 }
 

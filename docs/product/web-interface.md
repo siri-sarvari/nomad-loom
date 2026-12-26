@@ -13,11 +13,12 @@ Open Jobs even on a new installation. Keep registration within reach of
 the namespace selector and search. The examples below use fictional data.
 
 ```text
-Jobs                                                Register job
+[Logo Nomad Loom]                                      Appearance [ System v ]
+Jobs                    Register job
 
 Namespace [ development v ]     Search jobs [ cat       ]
 
-Job ID                         Default version         Versions
+Job ID                         Default version         Version count
 catalog-api                    v2                      3
 catalog-worker                 v1                      1
 ```
@@ -34,6 +35,8 @@ catalog-worker                 v1                      1
   cleared inline, do not add a separate Clear button beside it. When
   multiple filters exist, add a separate Clear filters control that clears
   all of them while keeping the namespace.
+- Name columns and actions precisely. Use `Version count` for the number of
+  registered versions rather than a bare `Versions` header.
 
 | What is known | What to offer |
 | --- | --- |
@@ -45,6 +48,29 @@ catalog-worker                 v1                      1
 **At MVP**, add runtime status filtering, multi-selection and Start and
 Stop actions for the selection. Clearing filters resets search and status.
 Apply [authorization](mvp.md#authorization) to available actions.
+
+## Navigation and page hierarchy
+
+Keep the global header separate from job-level navigation. The brand mark and
+wordmark link to the landing Jobs page (`/ui/jobs?namespace=default`). Primary
+navigation presents `Jobs` and `Register job` as tab-like links with an active
+indicator and current-page semantics, not as generic outlined buttons. The
+header contains the appearance selector with System, Light and Dark options
+and an accessible name, without a visible `Appearance` label beside it.
+
+On job screens, render a secondary header beneath the global header. It carries
+a clickable `Jobs / <job-id>` trail and the `Overview` / `Versions (n)` job
+section tabs. Both `Jobs` and the job ID are links: `Jobs` returns to the job
+list with the current namespace and search text, and the job ID returns to the
+job Overview. Keep the action menu visible on both tabs. Show the namespace in
+the Overview **Job summary** card instead of repeating it in this header; the
+Versions tab need not show the namespace. Do not repeat the job name as a
+standalone title above the content surface or show a separate
+`namespace / job-id` label in the card.
+
+Use tab/link affordances and shared navigation components for navigation
+controls. Keep controls' inner padding and minimum height consistent across
+selects and dropdowns.
 
 ## Routes and history
 
@@ -70,45 +96,77 @@ offers a return to Jobs.
 
 ## Inspect a job
 
-Keep the namespace, job ID and action menu visible on both tabs.
+Keep the job ID and action menu visible on both tabs.
 Overview opens first from Jobs. Its Versions link opens the exact default
 shown on screen. Selecting a version updates the address. Returning via
 browser history restores that selection.
 
 ```text
-development / catalog-api                              Actions v
-[Overview]  Versions (3)
+Jobs / api-gateway                                      Actions v
 
-Default version   v2   stable   15 Dec 2026         View version
-Depends on                         Required by
-  database v1                        gateway v1
+Overview    Versions (3)
 
-> Incoming references across all versions (2)
+Job summary
+Namespace             development
+Registered versions   3
+First registered      Version v1 · 10 Dec 2026
+Latest registered     Version v3 · 18 Dec 2026
+Labels                stable (v2)
+Required by other jobs 1 job · 1 reference
+
+Default version
+Version v2 · stable
+Registered 15 Dec 2026                         View version
+Depends on           Required by
+  database v1          gateway v1
+
+> Required by other jobs (all versions) (1)
 ```
 
-Overview summarizes the default. Expand the incoming references section
-to see every direct reference, including those to historical versions.
-Show the consumer job, its version and the version it requires. Link both
-ends. Show totals only once they are known.
+Overview starts with a job-wide **Job summary** card that is not specific to
+the default version. Show the namespace, registered version count, first and
+latest registered versions with dates, labels by version (`None` when unset),
+and the job-wide incoming-reference summary (distinct consumer jobs and total
+references, or `None`). Render these as a real label/value table with subtle
+row dividers and no heavy grid; keep version-summary failures local to the card
+with a scoped retry so default-version details remain usable.
+
+Overview then summarizes the default. Keep the default-version details and the
+job-wide `Required by other jobs (all versions)` section in clearly separated
+sections or surfaces so their scopes are distinct. Expand the job-wide section
+to see every direct reference, including those to historical versions. Show
+the consumer job, its version and the version it requires. Link both ends.
+Show totals only once they are known.
+
+Present version identity consistently in Overview, Version history and version
+details: title format `Version vN` with the user-set label included after a
+middle dot (`Version vN · label`), a separate `Default` badge when applicable,
+and registration date in a structured labeled field. Do not show a generic
+`Selected version` label for the version the user has already selected, or a
+`Version: n` value where the page already identifies the version. Show explicit
+direction indicators (an icon with accessible direction text) on `Depends on`
+(outgoing) and `Required by` (incoming) dependency lists.
 
 ```text
-development / catalog-api                              Actions v
+Jobs / catalog-api                                     Actions v
  Overview  [Versions (3)]
 
-History                    Selected version v3
-> v3   18 Dec 2026         Add label             Make default
-  v2   15 Dec 2026
-       stable  Default     Depends on (1)        Required by (0)
-  v1   10 Dec 2026           database v2           None
-
-                           Original inputs may contain unmasked sensitive values.
-                           View source
+History                                Version v3
+> Version v3             18 Dec 2026   Add label      Make default
+  Version v2 · stable    15 Dec 2026   Default
+  Version v1             10 Dec 2026
+                                       Registered 18 Dec 2026
+                                       Depends on (1)   Required by (0)
+                                         database v2      None
+                                       View source
 ```
 
-List versions newest first. Show each number and registration date,
-omitting the label line when unset. Mark the selection with a background,
-left border and accessible current-item indication. Show **Default**
-independently of selection. Historical versions remain selectable.
+List versions newest first in consistent structured rows. Include the
+user-set label in each version title when present, show the registration date
+as labeled or aligned metadata, and omit the label when unset. Mark the
+selection with a background, left border and accessible current-item
+indication. Show **Default** separately from the label and selection.
+Historical versions remain selectable.
 
 **Depends on** lists the exact versions this version directly requires.
 **Required by** lists exact versions that directly require this one.
@@ -182,7 +240,7 @@ unavailable.
 
 | Job at review | Make this version the default |
 | --- | --- |
-| New | Checked and disabled. On hover explain “The first version of a job automatically becomes the default.” Offer the same explanation through an adjacent focusable, touch-accessible information control. |
+| New | Checked and disabled. Explain “The first version of a job automatically becomes the default.” through an adjacent focusable, touch-accessible information control rather than repeating the explanation as standalone prose beside the checkbox. |
 | Existing | Unchecked and editable. The developer can explicitly request promotion. |
 
 The optional label can change without another evaluation. Start with zero
@@ -237,7 +295,7 @@ effect on future starts. Existing pins and running workloads stay
 unchanged. After success move the badge and refresh Overview while
 keeping the selected version and address.
 
-Use inline **Add label** or **Edit** with Save and Cancel. Reject blank
+Use inline **Add label** or **Edit label** with Save and Cancel. Reject blank
 or whitespace-only labels. Only **Remove label** clears an existing
 label. Enter saves and Escape cancels. On a concurrent edit preserve the
 draft, show refreshed information and require a new explicit save.
@@ -245,13 +303,18 @@ A stale default change likewise requires fresh confirmation.
 
 ### View and download source
 
-Warn that original inputs may contain unmasked sensitive values. Keep
-the namespace, job ID and version visible. **View source** retrieves
-both inputs on demand. A failure leaves version details usable.
+Communicate that original inputs may contain unmasked sensitive values through
+a concise keyboard- and touch-accessible cue attached to **View source**, not
+a standalone explanatory sentence. Keep the namespace and job visible; omit the
+current version from the source context line because the page already
+identifies it. **View source** retrieves both inputs on demand. A failure
+leaves version details usable.
 
 Open an inline read-only viewer on Jobspec. Switch locally between
-Jobspec and Variables. **Hide source** closes both, as does leaving the
-selection. Follow the [source fidelity rules](../architecture/decisions/0019-browser-inputs.md).
+Jobspec and Variables. Syntax-highlight HCL and JSON and keep a stable code
+viewport height and page scroll position across tab switches. **Hide source**
+closes both, as does leaving the selection. Follow the
+[source fidelity rules](../architecture/decisions/0019-browser-inputs.md).
 
 Download the active input separately. For example, use
 `production_catalog-api_v3.nomad` and
@@ -263,8 +326,9 @@ comments, any byte order mark, Unicode and line endings. The variables
 viewer and download use compact JSON that preserves values, key order
 where applicable, Unicode and exact numeric tokens, while insignificant
 JSON whitespace and line endings are normalized. If no separate values
-were supplied, explain this and offer `{}` for download. Defaults
-declared in HCL stay in the jobspec. There is no resolved export.
+were supplied, state that briefly and offer `{}` for download. Defaults
+declared in HCL stay in the jobspec. There is no resolved export; do not add
+a separate explanatory paragraph beside the download action.
 
 ### Unregister a job
 
@@ -295,25 +359,51 @@ this view. Omit it from subsequent populated lists unless it is `default`.
   data and offer scoped retries. Never present failed reads as empty or
   safe. Show progress on the active button and prevent duplicate submits.
   Never replay writes automatically.
-- **Messages.** Keep errors, warnings and uncertain outcomes visible in
-  context. Announce important changes once. Success notices are dismissible
+- **Messages and copy.** Keep copy minimal and specific. Name actions by
+  their target or effect (for example, `Edit label`). Show context once:
+  omit labels, versions or namespace/job context already visible in the
+  current view. Do not scatter arbitrary explanatory or instructional
+  sentences beside controls; keep required warnings, errors and recovery
+  guidance concise, contextual and attached to the relevant control or
+  state. Announce important changes once. Success notices are dismissible
   and last about five seconds, pausing on hover or focus.
+- **Navigation.** Keep the brand lockup linked to the landing Jobs page.
+  Present primary navigation as tab-like links, not buttons. Use the
+  secondary job header with a clickable location trail and job tabs, and
+  keep navigation controls visually distinct from action buttons.
+- **Stability.** Preserve the user's reading position when an interaction
+  changes content height: source viewer open/loading/ready/hide, tabs,
+  disclosures, inline edits, dependency rows, validation messages, alerts
+  and notices. Reserve space for predictable loading/ready states, move
+  focus locally without scrolling when the target is already visible, and
+  avoid moving clicked controls unexpectedly. When validation, alerts,
+  notices or step transitions focus an offscreen target, reveal it so the
+  feedback and focus remain visible. Keep modal dialog action controls
+  stationary while dialog content loads or changes height. Intentional
+  route/page navigation may move focus to the destination heading. Never
+  leave a height-changing control or the content being read displaced under
+  the viewport.
 - **Keyboard.** Provide a skip link, logical tab order and visible focus.
   Focus the heading after navigation. Preserve focus during filtering and
   refresh. Allow Tab to leave editors. Trap focus only in modal dialogs,
   support Escape to cancel and restore focus on close. Make tooltips
   available on focus and dismissible with Escape. Preserve browser
   shortcuts. Use no custom global shortcuts.
-- **Appearance.** Offer System, Light and Dark in the header. Start with
-  System and remember the choice across visits and tabs. Only System
-  follows OS changes. Apply the scheme to editors and dialogs too. Use
-  compact neutral surfaces, subtle dividers, the primary color for primary
-  actions and selection, the amber thread accent for brand and active or
-  in-flight emphasis, and text alongside status colors.
+- **Appearance.** Offer System, Light and Dark in the header without a
+  visible `Appearance` label; expose an accessible name and adequate
+  control padding. Start with System and remember the choice across visits
+  and tabs. Only System follows OS changes. Apply the scheme to editors and
+  dialogs too. Use compact neutral surfaces, subtle dividers, the primary
+  color for primary actions and selection, the amber thread accent for brand
+  and active or in-flight emphasis, and text alongside status colors. Give
+  cards and expandable cards the same rounded corner and border treatment
+  regardless of sibling position, and use delicate row dividers for tabular
+  summaries.
 - **Accessibility.** Target WCAG 2.2 AA. Provide persistent labels,
   associated errors, accessible names for icon controls and adequate
-  contrast. Respect reduced motion and zoom. Maintain comfortable touch
-  targets and keyboard access to pickers and menus.
+  contrast. Make dependency direction available as accessible text or
+  labels, not color alone. Respect reduced motion and zoom. Maintain
+  comfortable touch targets and keyboard access to pickers and menus.
 - **Narrow screens.** Preserve all actions. Stack filters and dependency
   rows, use labeled job lists and move history into an expandable list
   above version details. Wrap identifiers and scroll code locally. Use

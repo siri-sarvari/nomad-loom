@@ -21,6 +21,8 @@ import type { JobDetail, VersionDetail } from "../../loaders";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import { focusWithReveal, focusWithoutScroll } from "../../shared/viewport";
+import { VersionIdentity } from "../../shared/VersionMetadata";
 import {
   useInspectionWriteNavigation,
   type InspectionWriteKind,
@@ -246,20 +248,20 @@ export function VersionActions({
   }, []);
 
   useEffect(() => {
-    if (labelEditing) labelInput.current?.focus();
+    if (labelEditing) focusWithoutScroll(labelInput.current);
   }, [labelEditing]);
 
   useEffect(() => {
     if (!labelEditing && focusLabelTrigger.current) {
       focusLabelTrigger.current = false;
-      labelTrigger.current?.focus();
+      focusWithoutScroll(labelTrigger.current);
     }
   }, [labelEditing]);
 
   useEffect(() => {
     if (!labelEditing && !refreshing && focusLabelAfterRefresh.current) {
       focusLabelAfterRefresh.current = false;
-      labelTrigger.current?.focus();
+      focusWithoutScroll(labelTrigger.current);
     }
   }, [labelEditing, refreshing]);
 
@@ -275,20 +277,20 @@ export function VersionActions({
   }, [defaultFlow, refreshing, onFocusSelectedVersion]);
 
   useEffect(() => {
-    if (labelConflictRefreshed) labelConflictNotice.current?.focus();
+    if (labelConflictRefreshed) focusWithReveal(labelConflictNotice.current);
   }, [labelConflictRefreshed]);
 
   useEffect(() => {
-    if (labelWriteError) labelWriteErrorNotice.current?.focus();
+    if (labelWriteError) focusWithReveal(labelWriteErrorNotice.current);
   }, [labelWriteError]);
 
   useEffect(() => {
     if ((defaultRefreshed && defaultReason) || defaultRecoveryFailed)
-      defaultWarning.current?.focus();
+      focusWithReveal(defaultWarning.current);
   }, [defaultRefreshed, defaultReason, defaultRecoveryFailed]);
 
   useEffect(() => {
-    if (defaultFlowError) defaultError.current?.focus();
+    if (defaultFlowError) focusWithReveal(defaultError.current);
   }, [defaultFlowError]);
 
   function beginWrite(kind: InspectionWriteKind) {
@@ -344,7 +346,7 @@ export function VersionActions({
           ? "Enter a label, or use Remove label to clear the existing label."
           : "Enter a label before saving.",
       );
-      labelInput.current?.focus();
+      focusWithoutScroll(labelInput.current);
       return;
     }
     const index =
@@ -599,9 +601,19 @@ export function VersionActions({
           justifyContent: "space-between",
         }}
       >
-        <Typography variant="h6" component="h2">
-          Selected version v{version}
-        </Typography>
+        {detail ? (
+          <VersionIdentity
+            version={version}
+            label={detail.label}
+            isDefault={detail.is_default}
+            registeredAt={detail.registered_at}
+            headingComponent="h2"
+          />
+        ) : (
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 650 }}>
+            Version v{version}
+          </Typography>
+        )}
         {detail && (
           <Stack
             direction="row"
@@ -677,7 +689,7 @@ export function VersionActions({
                 onClick={startLabelEdit}
                 disabled={labelBusy}
               >
-                {currentLabel !== null ? "Edit" : "Add label"}
+                {currentLabel !== null ? "Edit label" : "Add label"}
               </Button>
             )}
             {job.default_version !== version && (

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createBrowserRouter, createMemoryRouter } from "react-router";
 import { App } from "./App";
@@ -51,6 +58,14 @@ it("redirects, focuses headings and restores the exact selection on Back", async
   expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "Jobs" }),
   );
+  expect(
+    screen.getByRole("link", { name: "Nomad Loom" }).getAttribute("href"),
+  ).toBe("/ui/jobs?namespace=default");
+  expect(
+    within(screen.getByRole("navigation", { name: "Main" }))
+      .getByRole("link", { name: "Jobs" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
   await act(async () => {
     await router.navigate(
       versionUrl({ id: "a%2F", namespace: "dev", version: 2, q: "cat" }),
@@ -58,12 +73,14 @@ it("redirects, focuses headings and restores the exact selection on Back", async
   });
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "a%2F v2" }),
+      screen.getByRole("heading", { name: "a%2F" }),
     ),
   );
-  expect(screen.getByRole("link", { name: "Jobs" }).getAttribute("href")).toBe(
-    "/ui/jobs?namespace=dev&q=cat",
-  );
+  expect(
+    within(screen.getByRole("navigation", { name: "Main" }))
+      .getByRole("link", { name: "Jobs" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs?namespace=dev&q=cat");
   screen.getByRole("link", { name: "Register job" }).focus();
   await user.keyboard("{Enter}");
   const heading = await screen.findByRole("heading", {
@@ -72,7 +89,7 @@ it("redirects, focuses headings and restores the exact selection on Back", async
   expect(document.activeElement).toBe(heading);
   expect(getComputedStyle(heading).outlineStyle).toBe("none");
   history.back();
-  expect(await screen.findByRole("heading", { name: "a%2F v2" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "a%2F" })).toBeTruthy();
 });
 it("starts with System and remembers an explicit choice", async () => {
   const router = createMemoryRouter(routes, {
@@ -82,6 +99,7 @@ it("starts with System and remembers an explicit choice", async () => {
   const view = render(<App router={router} />);
   const picker = () =>
     screen.getByRole<HTMLSelectElement>("combobox", { name: /Appearance/ });
+  expect(screen.queryByText("Appearance")).toBeNull();
   expect(picker().value).toBe("system");
   await userEvent.selectOptions(picker(), "dark");
   view.unmount();

@@ -130,19 +130,23 @@ function overviewData({
     resourceKey("version", namespace, id, defaultVersion),
     versionDetail(id, namespace, defaultVersion),
   ),
+  versions = ready(resourceKey("versions", namespace, id), [
+    versionSummary(defaultVersion),
+  ]),
   dependents = ready(resourceKey("dependents", namespace, id), [dependent()]),
 }: {
   namespace?: string;
   id?: string;
   defaultVersion?: number;
   job?: Read<JobDetail>;
+  versions?: Read<VersionSummary[]> | null;
   version?: Read<VersionDetail> | null;
   dependents?: Read<Dependent[]> | null;
 } = {}): LoadedOverview {
   return {
     resource: resourceKey("overview", namespace, id),
     selection: { page: "overview", namespace, id },
-    reads: { job, version, dependents },
+    reads: { job, versions, version, dependents },
   };
 }
 
@@ -254,11 +258,13 @@ it("retains the same-resource Overview snapshot on transient job and version fai
       resourceKey("job", "dev", "catalog-api"),
       "Job refresh unavailable.",
     ),
+    versions: null,
     version: null,
     dependents: null,
   });
   rerender({ data: jobFailure });
   expect(result.current.data.reads.job).toEqual(initial.reads.job);
+  expect(result.current.data.reads.versions).toEqual(initial.reads.versions);
   expect(result.current.data.reads.version).toEqual(initial.reads.version);
   expect(result.current.data.reads.dependents).toEqual(
     initial.reads.dependents,
@@ -285,6 +291,7 @@ it("retains the same-resource Overview snapshot on transient job and version fai
   rerender({ data: versionFailure });
   expect(result.current.data.reads.job).toEqual(initial.reads.job);
   expect(result.current.data.reads.version).toEqual(initial.reads.version);
+  expect(result.current.data.reads.versions).toEqual(initial.reads.versions);
   expect(result.current.data.reads.dependents).toEqual(currentDependents);
   expect(result.current.stale).toBe(
     "Could not refresh job details. The previous details are still shown. Could not refresh default version v2. Version refresh unavailable.",
@@ -347,6 +354,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
       "Job not found.",
       "job_not_found",
     ),
+    versions: null,
     version: null,
     dependents: null,
   });
@@ -355,6 +363,7 @@ it("keeps failed Overview dependents independent and discards snapshots on defau
   expect(result.current.stale).toBeNull();
   const jobFailure = overviewData({
     job: failed(resourceKey("job", "dev", "catalog-api"), "Job unavailable."),
+    versions: null,
     version: null,
     dependents: null,
   });

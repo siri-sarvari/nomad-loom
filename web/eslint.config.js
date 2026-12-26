@@ -74,10 +74,32 @@ const colorSyntax = [
   },
 ];
 
-function withColorRestriction(rules) {
+const selectMessage =
+  "Use the shared SelectField control instead of a raw select.";
+const selectSyntax = [
+  {
+    selector: "JSXOpeningElement[name.name='select']",
+    message: selectMessage,
+  },
+  {
+    selector: "JSXAttribute[name.name='component'][value.value='select']",
+    message: selectMessage,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name='TextField'] > JSXAttribute[name.name='select']",
+    message: selectMessage,
+  },
+];
+
+function withColorRestriction(rules, { includeSelect = true } = {}) {
   return {
     ...rules,
-    "no-restricted-syntax": [...rules["no-restricted-syntax"], ...colorSyntax],
+    "no-restricted-syntax": [
+      ...rules["no-restricted-syntax"],
+      ...colorSyntax,
+      ...(includeSelect ? selectSyntax : []),
+    ],
   };
 }
 
@@ -104,7 +126,7 @@ export default [
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/api/**", "src/theme/**"],
+    ignores: ["src/api/**", "src/theme/**", "src/shared/SelectField.tsx"],
     languageOptions: {
       globals: { window: "readonly", self: "readonly", globalThis: "readonly" },
     },
@@ -152,6 +174,7 @@ export default [
   },
   {
     files: ["src/shared/**"],
+    ignores: ["src/shared/SelectField.tsx"],
     rules: withColorRestriction(
       withBlockerRestriction(
         restrictImports(transport, {
@@ -163,6 +186,35 @@ export default [
         }),
       ),
     ),
+  },
+  {
+    files: ["src/shared/SelectField.tsx"],
+    languageOptions: {
+      globals: { window: "readonly", self: "readonly", globalThis: "readonly" },
+    },
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          globals: [
+            { name: "fetch", message: "Use registry operations in api." },
+          ],
+          checkGlobalObject: true,
+        },
+      ],
+      ...withColorRestriction(
+        withBlockerRestriction(
+          restrictImports(transport, {
+            regex:
+              /(^|\/)(api|loaders|reads|resources|scopedReads|snapshotReads)(\/|$)|(^|\/)features\/.+/
+                .source,
+            message:
+              "Keep shared controls independent of the API, features and registry reads.",
+          }),
+        ),
+        { includeSelect: false },
+      ),
+    },
   },
   {
     files: ["browser/**/*.{ts,tsx}"],

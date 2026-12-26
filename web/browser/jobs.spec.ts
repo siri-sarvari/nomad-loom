@@ -175,7 +175,11 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / shared")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Job summary" })
+      .getByRole("cell", { name: "dev", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -225,7 +229,11 @@ test("@focused browses, searches and navigates identical job IDs across namespac
   await expect(
     page.getByRole("heading", { level: 1, name: "shared" }),
   ).toBeFocused();
-  await expect(page.getByText("default / shared")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Job summary" })
+      .getByRole("cell", { name: "default", exact: true }),
+  ).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(
@@ -349,11 +357,11 @@ test("@focused keeps narrow tables and alert actions readable", async ({
   const headers = [
     page.getByRole("columnheader", { name: "Job ID" }),
     page.getByRole("columnheader", { name: "Default version" }),
-    page.getByRole("columnheader", { name: "Versions" }),
+    page.getByRole("columnheader", { name: "Version count" }),
   ];
   expect(await lineCount(headers[0])).toBe(1);
   expect(await lineCount(headers[1])).toBeLessThanOrEqual(2);
-  expect(await lineCount(headers[2])).toBe(1);
+  expect(await lineCount(headers[2])).toBeLessThanOrEqual(2);
   const leftPositions = async () =>
     Promise.all(
       headers.map(async (header) =>

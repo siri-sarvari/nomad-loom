@@ -128,7 +128,7 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=production",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
 
   expect(sourceRequests).toEqual([]);
@@ -138,18 +138,21 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   });
   await expect(sourceSection).toBeVisible();
   await expect(
-    sourceSection.getByText(
-      "Namespace: production · Job: catalog-api · Version: 1",
-    ),
+    sourceSection.getByText("Namespace: production · Job: catalog-api"),
   ).toBeVisible();
   await expect(
     sourceSection.getByText(
       "Original inputs may contain unmasked sensitive values.",
     ),
-  ).toBeVisible();
-  await expect(
-    sourceSection.getByRole("button", { name: "View source" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  const viewSource = sourceSection.getByRole("button", {
+    name: "View source",
+  });
+  await expect(viewSource).toBeVisible();
+  await viewSource.hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "Original inputs may contain unmasked sensitive values.",
+  );
 
   await sourceSection.getByRole("button", { name: "View source" }).click();
   const sourceRegion = page.getByRole("region", {
@@ -165,12 +168,27 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   await expect(jobspecEditor).toBeVisible();
   await expect(jobspecEditor).toHaveAttribute("contenteditable", "false");
   await expect(jobspecEditor).toContainText("café 雪 sentinel-secret");
+  const jobspecOverflow = await jobspecEditor.evaluate((element) => {
+    const scroller = element.closest(".cm-scroller");
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : null;
+  });
+  expect(jobspecOverflow).not.toBeNull();
+  expect(jobspecOverflow!).toBeLessThanOrEqual(0);
+  const hclColors = await jobspecEditor.evaluate(
+    (element) =>
+      new Set(
+        Array.from(element.querySelectorAll("span")).map(
+          (span) => getComputedStyle(span).color,
+        ),
+      ).size,
+  );
+  expect(hclColors).toBeGreaterThan(1);
   await expect(
     sourceRegion.getByRole("tab", { name: "Jobspec" }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
     sourceRegion.getByText(/no resolved jobspec is exported\./),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expectNoAxeViolations(page);
 
   const jobspecDownload = await downloadBytes(page, "Download jobspec");
@@ -186,6 +204,12 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   await expect(variablesViewer).toContainText(
     '{"serial":9007199254740993,"token":"sentinel-secret"}',
   );
+  const variablesOverflow = await variablesViewer.evaluate((element) => {
+    const scroller = element.closest(".cm-scroller");
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : null;
+  });
+  expect(variablesOverflow).not.toBeNull();
+  expect(variablesOverflow!).toBeLessThanOrEqual(0);
   const variablesDownload = await downloadBytes(page, "Download variables");
   expect(variablesDownload.filename).toBe(
     "production_catalog-api_v1.variables.json",
@@ -315,7 +339,7 @@ test("@focused normalizes pretty-printed variables while preserving exact values
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=production",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   expect(registerBodies).toHaveLength(1);
   expect(sentVariables(registerBodies[0]!)).toBe(normalizedVariables);
@@ -360,6 +384,59 @@ test("@focused normalizes pretty-printed variables while preserving exact values
   expect(downloadedVariables).toContain("0.10000000000000001");
 });
 
+test("@focused keeps the source viewport height and page scroll stable across tabs", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const comments = Array.from(
+    { length: 50 },
+    (_, index) => `# source line ${index + 1}`,
+  ).join("\n");
+  const jobspec = `${comments}\njob "long-source" {\n  namespace = "production"\n  task "app" { driver = "docker" }\n}\n`;
+  const registered = await request.post(loom.origin + "/v1/jobs", {
+    data: { jobspec },
+  });
+  expect(registered.status()).toBe(201);
+
+  await page.goto(
+    loom.origin + "/ui/jobs/long-source/versions/1?namespace=production",
+  );
+  const sourceSection = page.getByRole("region", {
+    name: "Source",
+    exact: true,
+  });
+  await sourceSection.getByRole("button", { name: "View source" }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(
+    panel.getByRole("textbox", { name: "Original jobspec HCL" }),
+  ).toBeVisible();
+  const before = await panel.boundingBox();
+  expect(before).not.toBeNull();
+  const scrollBefore = await page.evaluate(() => {
+    window.scrollTo(
+      0,
+      Math.min(180, document.documentElement.scrollHeight - innerHeight),
+    );
+    return window.scrollY;
+  });
+  expect(scrollBefore).toBeGreaterThan(0);
+
+  await sourceSection.getByRole("tab", { name: "Variables" }).click();
+  await expect(
+    panel.getByRole("textbox", { name: "Variable values JSON" }),
+  ).toBeVisible();
+  const after = await panel.boundingBox();
+  expect(after).not.toBeNull();
+  expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    panel.getByText("No separate variable values were supplied."),
+  ).toBeVisible();
+});
+
 test("@focused keeps metadata usable after a source failure and downloads {} for omitted variables", async ({
   page,
   consoleGuard,
@@ -396,10 +473,10 @@ test("@focused keeps metadata usable after a source failure and downloads {} for
     loom.origin + "/ui/jobs/plain/versions/1?namespace=production",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "plain v1" }),
+    page.getByRole("heading", { level: 1, name: "plain" }),
   ).toBeFocused();
   const selected = page.getByRole("region", {
-    name: "Selected version",
+    name: "Version details",
   });
   await selected.getByRole("button", { name: "View source" }).click();
   await expect(
@@ -453,15 +530,13 @@ test("@focused serves escaped job identities with read-only viewers and distinct
       encodeURIComponent(id) +
       "/versions/1?namespace=production",
   );
-  await expect(
-    page.getByRole("heading", { level: 1, name: `${id} v1` }),
-  ).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: id })).toBeFocused();
   const sourceSection = page.getByRole("region", {
     name: "Source",
     exact: true,
   });
   await expect(
-    sourceSection.getByText(`Namespace: production · Job: ${id} · Version: 1`),
+    sourceSection.getByText(`Namespace: production · Job: ${id}`),
   ).toBeVisible();
   await sourceSection.getByRole("button", { name: "View source" }).click();
   const sourceRegion = page.getByRole("region", {
@@ -506,7 +581,7 @@ test("@focused serves escaped job identities with read-only viewers and distinct
         "/versions/1?namespace=production",
     );
     await expect(
-      page.getByRole("heading", { level: 1, name: `${collisionId} v1` }),
+      page.getByRole("heading", { level: 1, name: collisionId }),
     ).toBeFocused();
     const collisionSection = page.getByRole("region", {
       name: "Source",

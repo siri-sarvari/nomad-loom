@@ -49,6 +49,35 @@ it("allows palette tokens and non-color strings", async () => {
 });
 
 it.each([
+  ["src/features/Probe.tsx", "export const C = () => <select />;"],
+  [
+    "src/shared/Probe.tsx",
+    'export const C = () => <Box component="select" />;',
+  ],
+  ["src/features/Probe.tsx", "export const C = () => <TextField select />;"],
+  [
+    "src/shared/Probe.tsx",
+    "export const C = () => <TextField select={true} />;",
+  ],
+])("rejects raw select controls in %s", async (filePath, code) => {
+  const [result] = await eslint.lintText(code, { filePath });
+  expect(result.messages).toContainEqual(
+    expect.objectContaining({
+      ruleId: "no-restricted-syntax",
+      message: "Use the shared SelectField control instead of a raw select.",
+    }),
+  );
+});
+
+it("allows the shared SelectField implementation to own its MUI select", async () => {
+  const [result] = await eslint.lintText(
+    "export const C = () => <TextField select />;",
+    { filePath: "src/shared/SelectField.tsx" },
+  );
+  expect(result.messages).toEqual([]);
+});
+
+it.each([
   "src/features/inspection/UnregisterJob.tsx",
   "src/features/inspection/VersionActions.tsx",
   "src/shared/Example.tsx",

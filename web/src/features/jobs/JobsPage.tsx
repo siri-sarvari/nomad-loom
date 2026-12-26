@@ -32,6 +32,7 @@ import { readJobsResource, readNamespacesResource } from "../../resources";
 import { useScopedRead } from "../../scopedReads";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { useJobsSnapshot } from "../../snapshotReads";
+import { focusWithoutScroll } from "../../shared/viewport";
 import {
   NamespaceSelector,
   type NamespaceDiscovery,
@@ -182,7 +183,7 @@ function JobsList({
                   Default version
                 </TableCell>
                 <TableCell sx={{ width: { xs: "33%", sm: "23%", md: "18%" } }}>
-                  Versions
+                  Version count
                 </TableCell>
               </TableRow>
             </TableHead>
@@ -297,7 +298,7 @@ export function JobsPage({
   const search = useRef<HTMLInputElement>(null);
   function clearSearch() {
     onSearchChange("");
-    search.current?.focus();
+    focusWithoutScroll(search.current);
   }
 
   return (

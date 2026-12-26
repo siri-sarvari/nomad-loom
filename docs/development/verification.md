@@ -272,7 +272,8 @@ checking. Only full verification clears `web/dist`, bundles production
 assets with Vite, verifies the entry point and assets, writes the bundle
 manifest and runs integration. Palette completeness and contrast checks run
 with the ordinary tests in `web/src/theme/tokens.test.ts`; ESLint rejects
-literal colors outside the theme module.
+literal colors outside the theme module and raw select controls outside the
+shared select component.
 
 Frontend tests fail by default on unexpected `console.error` and
 `console.warn` output. A deliberate case must declare its exact message
@@ -350,6 +351,9 @@ child output and tells you to rerun the command in `web/` for diagnostics.
 It propagates cancellation to child process groups and removes temporary
 files.
 
+Layout and viewport stability browser checks use the shared anchor-position
+helpers in `web/browser/stability.ts` and live in
+[`web/browser/layout-stability.spec.ts`](../../web/browser/layout-stability.spec.ts).
 The Playwright fixture in `web/browser/fixture.ts` fails tests on uncaught
 page errors and unexpected console errors. Intentional failure simulations
 must declare only narrow, test-local expected console errors through the
@@ -366,7 +370,8 @@ For native debugging, run the same tests directly from `web/`; see
 for commands. To check navigation manually, start the embedded executable
 with Vite stopped, visit
 `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm
-the heading remains `a/b v2` and the script loads from the same origin.
+the page heading remains `a/b`, the document title is `a/b v2 · Nomad Loom`
+and the script loads from the same origin.
 
 ## Verify interface changes visually
 
@@ -391,6 +396,43 @@ checks](#verify-in-browsers); it does not replace them.
   scan or DOM assertion does not replace this inspection. Inspect live
   interaction or a trace where motion, timed feedback or transient states
   make a still image insufficient.
+- Check navigation and controls: the brand links home, primary navigation
+  uses tab/link affordances with active state, job screens show a clickable
+  `Jobs / <job-id>` trail with secondary tabs and actions visible, and
+  selects/dropdowns (including the registration dependency version picker)
+  keep comfortable inner padding from their borders.
+- Check card and table surfaces: outlined cards and expandable cards have
+  matching rounded corners and border color on all four corners regardless
+  of sibling position, and tabular summaries (such as **Job summary**) have
+  delicate row dividers with no heavy grid or trailing last-row border.
+- Check Overview job-wide context: the Job summary card shows namespace,
+  version/registration summary, labels and incoming usage as organized
+  label/value rows; namespace is not repeated in the header, and version-summary
+  failures stay local with a working retry.
+- Check information structure: version titles include the user label,
+  `Default` badges and registration dates are separated and aligned,
+  default-version details are visibly separated from job-wide sections,
+  and no label or version/namespace context repeats information already on
+  screen.
+- Check semantics and copy: action labels name their target (for example,
+  `Edit label`), incoming and outgoing dependency directions are visibly
+  distinct, and no arbitrary instructional or defensive prose is scattered
+  around controls. Required warnings and recovery messages stay concise and
+  contextual.
+- For source viewers, confirm HCL and JSON are syntax-highlighted and that
+  opening, loading, ready, hiding and switching between tabs keep the viewer
+  height and page reading position stable.
+- Check layout stability for height-changing interactions across the app:
+  accordions, disclosures, inline edits, dependency rows, validation/alerts,
+  notices, filtering and dialogs. Test at a non-zero scroll position too,
+  including alerts or notices appearing or disappearing above the visible
+  content, and confirm the reading anchor remains at the same viewport
+  position instead of jumping. Confirm dialog action controls stay put as
+  dialog content loads or changes height. After scrolling to a submit
+  action, confirm an offscreen validation summary or error alert is revealed
+  when focused, while local inline-edit and visible retry focus stays in
+  place. Scroll a retry control to the top of a narrow viewport and confirm
+  the refreshed result region is revealed and intersects the viewport.
 - For theme, palette or brand changes, also check the header mark and
   wordmark, favicon, alerts, editor colors and disabled controls in both
   light and dark appearance against the [visual identity

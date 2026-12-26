@@ -3,14 +3,17 @@ import {
   Alert,
   Box,
   Button,
+  Skeleton,
   Stack,
   Tab,
   Tabs,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { getSource } from "../../api";
 import { CodeEditor } from "../../shared/CodeEditor";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import { focusWithoutScroll, useViewportAnchor } from "../../shared/viewport";
 import type { InspectionTarget } from "./VersionDetails";
 
 export type SourceInput = "jobspec" | "variables";
@@ -75,10 +78,12 @@ export function SourceViewer({
   const controllerRef = useRef<AbortController | null>(null);
   const attemptRef = useRef(0);
   const downloadUrls = useRef(new Set<string>());
+  const sectionRef = useRef<HTMLDivElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const focusAfterLoad = useRef(false);
   const identity = `${target.namespace} / ${target.id} v${version}`;
+  useViewportAnchor(sectionRef);
 
   useEffect(() => {
     const urls = downloadUrls.current;
@@ -95,10 +100,10 @@ export function SourceViewer({
     if (!focusAfterLoad.current) return;
     if (state.status === "ready") {
       focusAfterLoad.current = false;
-      regionRef.current?.focus();
+      focusWithoutScroll(regionRef.current);
     } else if (state.status === "failed") {
       focusAfterLoad.current = false;
-      errorRef.current?.focus();
+      focusWithoutScroll(errorRef.current);
     }
   }, [state]);
 
@@ -172,6 +177,7 @@ export function SourceViewer({
     state.status === "ready" && state.source.variables === "{}";
   return (
     <Box
+      ref={sectionRef}
       component="section"
       aria-label="Source"
       sx={{ pt: 1, borderTop: 1, borderColor: "divider", minWidth: 0 }}
@@ -192,23 +198,13 @@ export function SourceViewer({
               Source
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Namespace: {target.namespace} · Job: {target.id} · Version:{" "}
-              {version}
+              Namespace: {target.namespace} · Job: {target.id}
             </Typography>
           </Box>
-          <Stack
-            direction="row"
-            spacing={1.5}
-            useFlexGap
-            sx={{ alignItems: "center", flexWrap: "wrap" }}
+          <Tooltip
+            title="Original inputs may contain unmasked sensitive values."
+            describeChild
           >
-            <Typography
-              variant="body2"
-              color="warning.main"
-              sx={{ fontWeight: 600 }}
-            >
-              Original inputs may contain unmasked sensitive values.
-            </Typography>
             <Button
               type="button"
               variant="outlined"
@@ -217,7 +213,7 @@ export function SourceViewer({
             >
               {open ? "Hide source" : "View source"}
             </Button>
-          </Stack>
+          </Tooltip>
         </Stack>
         {state.status !== "closed" && (
           <Box
@@ -227,9 +223,20 @@ export function SourceViewer({
             aria-label={`Source for ${identity}`}
           >
             {state.status === "loading" && (
-              <Typography role="status" color="text.secondary">
-                Loading source…
-              </Typography>
+              <Stack spacing={1.5}>
+                <Skeleton variant="rounded" height={48} aria-hidden="true" />
+                <Box sx={{ position: "relative" }}>
+                  <Skeleton variant="rounded" height={360} aria-hidden="true" />
+                  <Typography
+                    role="status"
+                    color="text.secondary"
+                    sx={{ position: "absolute", top: 8, left: 8 }}
+                  >
+                    Loading source…
+                  </Typography>
+                </Box>
+                <Skeleton variant="rounded" height={40} aria-hidden="true" />
+              </Stack>
             )}
             {state.status === "failed" && (
               <Alert
@@ -274,13 +281,6 @@ export function SourceViewer({
                   }
                 >
                   <Stack spacing={1.5}>
-                    {activeInput === "variables" && emptyVariables && (
-                      <Alert severity="info">
-                        No separate variable values were supplied. The download
-                        contains {"{}"}. Defaults declared in HCL stay in the
-                        jobspec.
-                      </Alert>
-                    )}
                     <CodeEditor
                       label={
                         activeInput === "jobspec"
@@ -294,8 +294,7 @@ export function SourceViewer({
                       }
                       readOnly
                       language={activeInput === "jobspec" ? "hcl" : "json"}
-                      minHeight={220}
-                      maxHeight={480}
+                      height={360}
                     />
                     <Stack
                       direction={narrow ? "column" : "row"}
@@ -307,11 +306,13 @@ export function SourceViewer({
                         justifyContent: "space-between",
                       }}
                     >
-                      <Typography variant="body2" color="text.secondary">
-                        Downloads contain the original inputs only. Defaults
-                        declared in HCL stay in the jobspec; no resolved jobspec
-                        is exported.
-                      </Typography>
+                      {activeInput === "variables" && emptyVariables ? (
+                        <Typography variant="body2" color="text.secondary">
+                          No separate variable values were supplied.
+                        </Typography>
+                      ) : (
+                        <Box sx={{ flexGrow: 1 }} />
+                      )}
                       <Button
                         type="button"
                         variant="contained"

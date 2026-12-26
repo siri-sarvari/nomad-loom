@@ -170,11 +170,13 @@ it("fetches source only on request and downloads exact inputs separately", async
   );
 
   expect(
-    screen.getByText("Namespace: production · Job: catalog-api · Version: 3"),
+    screen.getByText("Namespace: production · Job: catalog-api"),
   ).toBeTruthy();
   expect(
-    screen.getByText("Original inputs may contain unmasked sensitive values."),
-  ).toBeTruthy();
+    screen.queryByText(
+      "Original inputs may contain unmasked sensitive values.",
+    ),
+  ).toBeNull();
   expect(screen.getByRole("button", { name: "View source" })).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
 
@@ -280,14 +282,13 @@ it("explains omitted variables and offers {} for download", async () => {
 
   await user.click(screen.getByRole("button", { name: "View source" }));
   await screen.findByRole("textbox", { name: "Original jobspec HCL" });
+  expect(
+    screen.queryByText(/No separate variable values were supplied\./),
+  ).toBeNull();
   await user.click(screen.getByRole("tab", { name: "Variables" }));
   expect(
     await screen.findByText(/No separate variable values were supplied\./),
   ).toBeTruthy();
-  expect(
-    screen.getByText(/Defaults declared in HCL stay in the jobspec\./),
-  ).toBeTruthy();
-  expect(screen.getByText(/no resolved jobspec is exported\./)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Download {}" }));
   expect(downloads.anchors.at(-1)).toEqual({
     download: "production_catalog-api_v3.variables.json",
