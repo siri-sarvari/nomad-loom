@@ -211,12 +211,39 @@ between standard controls and shared Loom behavior.
 - Compose one version details component in summary and full modes. Both
   receive an exact version and its relationships. The containing feature
   owns version selection, history, mutations and source retrieval.
+- Render version identity through shared metadata components in Overview,
+  Version history and version details. Include the user-set label in the
+  version title (`Version vN · label`), keep the `Default` badge and
+  registration date as separate structured fields, and do not build loose
+  one-off version metadata rows in features.
 - Share the namespace selector, exact version links, confirmation dialog
   and incoming references table across their consumers. Keep confirmation
   focus behavior in the dialog and eligibility checks in the feature using server data.
+- Own primary navigation, job-section tabs, the brand home link and the
+  clickable job breadcrumb through shared navigation components. Use links
+  with current-page semantics and tab affordances rather than button variants
+  for navigation. Keep the global header and the secondary job header
+  distinct; features own only their tab content and header actions.
+- Render version relationships through shared direction headings. Keep
+  `Depends on` marked as outgoing and `Required by` marked as incoming with
+  an icon plus accessible direction text, not color alone. Separate
+  default-version details from job-wide reference sections with distinct
+  surfaces or sections and clear scope labels.
+- Keep select controls on the shared `SelectField` component and control
+  geometry in `web/src/theme/controls.ts`. Features and shared controls must
+  not render raw select elements; the frontend lint configuration rejects
+  them. Keep comfortable inner padding and minimum control heights in the
+  shared control/theme boundary rather than styling individual dropdowns.
+- Keep interface copy minimal and contextual. Features own state, error,
+  warning and recovery messages; avoid arbitrary instructional prose and
+  repeated context. Essential warnings may be attached to the relevant
+  action through a compact accessible cue instead of standalone sentences.
 - Only the shared editor imports CodeMirror. It presents editable inputs,
   read-only previews and diagnostics. Local syntax feedback cannot certify
   a jobspec. Keep syntax extensions and editor styling inside this boundary.
+  Provide HCL and JSON syntax highlighting there, and use a stable fixed-height
+  viewport for read-only source viewers so switching inputs does not shift
+  page height or scroll position.
 - Define semantic colors, spacing, typography, focus and control defaults
   in one theme, following the [visual identity](visual-identity.md) and
   [ADR-0020](decisions/0020-visual-identity-and-design-tokens.md). Palette

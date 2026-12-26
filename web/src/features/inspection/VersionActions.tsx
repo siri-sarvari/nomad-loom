@@ -21,6 +21,7 @@ import type { JobDetail, VersionDetail } from "../../loaders";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
+import { VersionIdentity } from "../../shared/VersionMetadata";
 import {
   useInspectionWriteNavigation,
   type InspectionWriteKind,
@@ -599,9 +600,19 @@ export function VersionActions({
           justifyContent: "space-between",
         }}
       >
-        <Typography variant="h6" component="h2">
-          Selected version v{version}
-        </Typography>
+        {detail ? (
+          <VersionIdentity
+            version={version}
+            label={detail.label}
+            isDefault={detail.is_default}
+            registeredAt={detail.registered_at}
+            headingComponent="h2"
+          />
+        ) : (
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 650 }}>
+            Version v{version}
+          </Typography>
+        )}
         {detail && (
           <Stack
             direction="row"
@@ -677,7 +688,7 @@ export function VersionActions({
                 onClick={startLabelEdit}
                 disabled={labelBusy}
               >
-                {currentLabel !== null ? "Edit" : "Add label"}
+                {currentLabel !== null ? "Edit label" : "Add label"}
               </Button>
             )}
             {job.default_version !== version && (

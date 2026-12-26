@@ -455,7 +455,7 @@ it("shows the default version summary and links Versions to that exact default",
   expect(
     await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("dev / catalog-api")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(
     within(nav)
@@ -475,6 +475,7 @@ it("shows the default version summary and links Versions to that exact default",
   expect(within(details).getByText("Default version")).toBeTruthy();
   expect(within(details).getByText("v2")).toBeTruthy();
   expect(within(details).getByText("stable")).toBeTruthy();
+  expect(within(details).queryByText(/Selected version/)).toBeNull();
   const time = details.querySelector("time")!;
   expect(time.getAttribute("datetime")).toBe("2026-12-15T14:30:00Z");
   expect(time.textContent).toBe("15 Dec 2026");
@@ -483,6 +484,28 @@ it("shows the default version summary and links Versions to that exact default",
       .getByRole("link", { name: "View version" })
       .getAttribute("href"),
   ).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
+  expect(
+    within(details).getByText("Namespace: dev · Job: catalog-api"),
+  ).toBeTruthy();
+  expect(within(details).queryByText(/Version:/)).toBeNull();
+  expect(screen.getByRole("img", { name: "Outgoing dependency" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Incoming dependency" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", {
+      name: /Required by other jobs \(all versions\)/,
+    }),
+  ).toBeTruthy();
+  const brand = screen.getByRole("link", { name: "Nomad Loom" });
+  expect(brand.getAttribute("href")).toBe("/ui/jobs?namespace=default");
+  const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+  expect(
+    within(crumbs).getByRole("link", { name: "Jobs" }).getAttribute("href"),
+  ).toBe("/ui/jobs?namespace=dev&q=cat");
+  expect(
+    within(crumbs)
+      .getByRole("link", { name: "catalog-api" })
+      .getAttribute("href"),
+  ).toBe("/ui/jobs/catalog-api?namespace=dev&q=cat");
 
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/catalog-api?namespace=dev",
@@ -525,10 +548,10 @@ it("lists version history newest first with dates, labels and independent defaul
   expect(
     await screen.findByRole("heading", {
       level: 1,
-      name: "catalog-api v2",
+      name: "catalog-api",
     }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("dev / catalog-api")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(
     within(nav)
@@ -549,10 +572,10 @@ it("lists version history newest first with dates, labels and independent defaul
       .getAttribute("href"),
   ).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
 
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(
     within(selected).getByRole("heading", {
-      name: "Selected version v2",
+      name: /^Version v2/,
     }),
   ).toBeTruthy();
   expect(within(selected).getByText("stable")).toBeTruthy();
@@ -629,7 +652,7 @@ it("selects a historical version and restores selection with browser history", a
   });
   vi.stubGlobal("fetch", send);
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   const historyLength = history.length;
 
   await chooseVersion(user, /v1/);
@@ -640,9 +663,9 @@ it("selects a historical version and restores selection with browser history", a
   );
   expect(history.length).toBe(historyLength + 1);
   expect(
-    await screen.findByRole("heading", { level: 1, name: "catalog-api v1" }),
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBe(document.activeElement);
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(within(selected).getByText("legacy")).toBeTruthy();
   expect(within(selected).queryByText("Default")).toBeNull();
   expect(within(selected).getByText("10 Dec 2026")).toBeTruthy();
@@ -670,10 +693,10 @@ it("selects a historical version and restores selection with browser history", a
     ),
   );
   expect(
-    await screen.findByRole("heading", { level: 1, name: "catalog-api v2" }),
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBe(document.activeElement);
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "Default",
     ),
   ).toBeTruthy();
@@ -687,7 +710,7 @@ it("handles a missing job with a return to Jobs preserving namespace and search"
   expect(
     await screen.findByRole("heading", { level: 1, name: "missing" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("dev / missing")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   expect(screen.getByText("Job not found in namespace “dev”.")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "Return to Jobs" }).getAttribute("href"),
@@ -717,10 +740,10 @@ it("offers the job overview when a selected version is missing", async () => {
   expect(
     await screen.findByRole("heading", {
       level: 1,
-      name: "catalog-api v9",
+      name: "catalog-api",
     }),
   ).toBe(document.activeElement);
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(
     within(selected).getByText("Version v9 was not found in namespace “dev”."),
   ).toBeTruthy();
@@ -791,7 +814,7 @@ it("retries only the failed version history read and restores focus", async () =
     ),
   ).toBeTruthy();
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "Default",
     ),
   ).toBeTruthy();
@@ -863,7 +886,7 @@ it("retries only the failed selected version read and restores focus", async () 
   expect(screen.getByRole("button", { name: "Retry version" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Retry version" }));
   const selected = await screen.findByRole("region", {
-    name: "Selected version",
+    name: "Version details",
   });
   expect(await within(selected).findByText("stable")).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(selected));
@@ -966,7 +989,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(
     await screen.findByRole("heading", { level: 1, name: "a/versions" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("dev / a/versions")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "Versions (1)" }).getAttribute("href"),
   ).toBe("/ui/jobs/a%2Fversions/versions/1?namespace=dev");
@@ -983,7 +1006,7 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(
     await screen.findByRole("heading", { level: 1, name: "a%2Fversions" }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("dev / a%2Fversions")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   expect(requestedPaths(send)).toEqual([
     "/v1/jobs/a%252Fversions?namespace=dev",
     "/v1/jobs/a%252Fversions/versions/1?namespace=dev",
@@ -997,10 +1020,10 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   expect(
     await screen.findByRole("heading", {
       level: 1,
-      name: "a/versions v1",
+      name: "a/versions",
     }),
   ).toBe(document.activeElement);
-  expect(screen.getByText("dev / a/versions")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   expect(new Set(requestedPaths(send))).toEqual(
     new Set([
       "/v1/jobs/a%2Fversions?namespace=dev",
@@ -1014,10 +1037,10 @@ it("encodes job IDs containing slashes and percent signs as one API segment", as
   for (const router of routers.splice(0)) router.dispose();
   send.mockClear();
   renderApp("/ui/jobs/a/versions/2?namespace=dev");
-  expect(await screen.findByRole("heading", { level: 1, name: "a v2" })).toBe(
+  expect(await screen.findByRole("heading", { level: 1, name: "a" })).toBe(
     document.activeElement,
   );
-  expect(screen.getByText("dev / a")).toBeTruthy();
+  expect(screen.getByText("Namespace: dev")).toBeTruthy();
   expect(new Set(requestedPaths(send))).toEqual(
     new Set([
       "/v1/jobs/a?namespace=dev",
@@ -1092,7 +1115,7 @@ it("shows default prerequisites, filtered dependents and the job-wide reference 
   ]);
 
   const toggle = screen.getByRole("button", {
-    name: "Incoming references across all versions (3)",
+    name: "Required by other jobs (all versions) (3)",
   });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   await user.click(toggle);
@@ -1149,9 +1172,9 @@ it("lists selected version prerequisites and locates dependents from one job-wid
   renderApp("/ui/jobs/database/versions/1?namespace=dev&q=cat");
 
   expect(
-    await screen.findByRole("heading", { level: 1, name: "database v1" }),
+    await screen.findByRole("heading", { level: 1, name: "database" }),
   ).toBe(document.activeElement);
-  let selected = screen.getByRole("region", { name: "Selected version" });
+  let selected = screen.getByRole("region", { name: "Version details" });
   const dependsOn = within(selected).getByRole("region", {
     name: "Depends on",
   });
@@ -1186,9 +1209,9 @@ it("lists selected version prerequisites and locates dependents from one job-wid
   const history = screen.getByRole("region", { name: "Version history" });
   await user.click(within(history).getByRole("link", { name: /v2/ }));
   expect(
-    await screen.findByRole("heading", { level: 1, name: "database v2" }),
+    await screen.findByRole("heading", { level: 1, name: "database" }),
   ).toBe(document.activeElement);
-  selected = screen.getByRole("region", { name: "Selected version" });
+  selected = screen.getByRole("region", { name: "Version details" });
   const emptyDepends = within(selected).getByRole("region", {
     name: "Depends on",
   });
@@ -1247,7 +1270,7 @@ it("encodes escaped job IDs in relationship links and API requests", async () =>
   ).toBe("/ui/jobs/consumer%2Fone%252Ftwo/versions/1?namespace=dev&q=cat");
   await user.click(
     screen.getByRole("button", {
-      name: "Incoming references across all versions (1)",
+      name: "Required by other jobs (all versions) (1)",
     }),
   );
   const table = screen.getByRole("table", { name: "Incoming references" });
@@ -1302,12 +1325,12 @@ it("distinguishes empty incoming references from a known zero total", async () =
   ).toContain("None");
 
   const toggle = screen.getByRole("button", {
-    name: "Incoming references across all versions (0)",
+    name: "Required by other jobs (all versions) (0)",
   });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   await user.click(toggle);
   const incoming = screen.getByRole("region", {
-    name: "Incoming references across all versions",
+    name: "Required by other jobs (all versions)",
   });
   expect(within(incoming).getByText("No incoming references.")).toBeTruthy();
   expect(within(incoming).queryByRole("alert")).toBeNull();
@@ -1368,7 +1391,7 @@ it("keeps relationships usable when dependents fail and retries only that read",
   });
   expect(within(requiredBy).queryByText("None")).toBeNull();
   const toggle = screen.getByRole("button", {
-    name: "Incoming references across all versions",
+    name: "Required by other jobs (all versions)",
   });
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
@@ -1385,7 +1408,7 @@ it("keeps relationships usable when dependents fail and retries only that read",
     screen.getByRole("button", { name: "Retry incoming references" }),
   );
   const incoming = screen.getByRole("region", {
-    name: "Incoming references across all versions",
+    name: "Required by other jobs (all versions)",
   });
   const table = await within(incoming).findByRole("table", {
     name: "Incoming references",
@@ -1395,7 +1418,7 @@ it("keeps relationships usable when dependents fail and retries only that read",
   ).toBeTruthy();
   expect(
     screen.getByRole("button", {
-      name: "Incoming references across all versions (1)",
+      name: "Required by other jobs (all versions) (1)",
     }),
   ).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(incoming));
@@ -1443,14 +1466,14 @@ it("keeps selected version details usable when dependents fail", async () => {
   renderApp("/ui/jobs/database/versions/2?namespace=dev");
 
   expect(
-    await screen.findByRole("heading", { level: 1, name: "database v2" }),
+    await screen.findByRole("heading", { level: 1, name: "database" }),
   ).toBe(document.activeElement);
   expect(
     await screen.findByText(
       "Could not load incoming references. Dependents unavailable.",
     ),
   ).toBeTruthy();
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(within(selected).getByText("stable")).toBeTruthy();
   const dependsOn = within(selected).getByRole("region", {
     name: "Depends on",
@@ -1503,10 +1526,10 @@ it("moves history into an expandable section above selected details on narrow sc
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   const toggle = screen.getByRole("button", { name: "History" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(selected).toBeTruthy();
   expect(
     within(
@@ -1557,13 +1580,15 @@ it("disables version navigation when job metadata is missing on a version route"
   renderApp("/ui/jobs/missing/versions/2?namespace=dev");
 
   expect(
-    await screen.findByRole("heading", { level: 1, name: "missing v2" }),
+    await screen.findByRole("heading", { level: 1, name: "missing" }),
   ).toBe(document.activeElement);
   expect(screen.getByText("Job not found in namespace “dev”.")).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(within(nav).queryByRole("link", { name: "Versions" })).toBeNull();
-  const versions = within(nav).getByRole("button", { name: "Versions" });
-  expect(versions.hasAttribute("disabled")).toBe(true);
+  const versions = within(nav).getByText("Versions", {
+    selector: "[aria-disabled]",
+  });
+  expect(versions.getAttribute("aria-disabled")).toBe("true");
   expect(versions.getAttribute("aria-current")).toBe("page");
   expect(
     within(nav)
@@ -1589,8 +1614,8 @@ it("confirms a new default, refreshes metadata and keeps the selected version an
   vi.stubGlobal("fetch", store.send);
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat");
 
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  let selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  let selected = screen.getByRole("region", { name: "Version details" });
   expect(
     within(selected).getByRole("button", { name: "Add label" }),
   ).toBeTruthy();
@@ -1646,7 +1671,7 @@ it("confirms a new default, refreshes metadata and keeps the selected version an
     ).not.toContain("Default");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
-  selected = screen.getByRole("region", { name: "Selected version" });
+  selected = screen.getByRole("region", { name: "Version details" });
   expect(within(selected).getByText("Default")).toBeTruthy();
   expect(
     within(selected).queryByRole("button", { name: "Make default" }),
@@ -1696,8 +1721,8 @@ it("adds, edits and clears a label inline while rejecting blank labels", async (
   vi.stubGlobal("fetch", store.send);
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
 
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  let selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  let selected = screen.getByRole("region", { name: "Version details" });
   expect(
     within(selected).queryByRole("button", { name: "Make default" }),
   ).toBeNull();
@@ -1732,14 +1757,14 @@ it("adds, edits and clears a label inline while rejecting blank labels", async (
     ),
   ).toBeTruthy();
   await waitFor(() => {
-    selected = screen.getByRole("region", { name: "Selected version" });
+    selected = screen.getByRole("region", { name: "Version details" });
     expect(within(selected).getByText("stable")).toBeTruthy();
     const history = screen.getByRole("region", { name: "Version history" });
     expect(
       within(history).getByRole("link", { name: /v1/ }).textContent,
     ).toContain("stable");
   });
-  const edit = within(selected).getByRole("button", { name: "Edit" });
+  const edit = within(selected).getByRole("button", { name: "Edit label" });
   await waitFor(() => expect(document.activeElement).toBe(edit));
   expect(
     within(selected).queryByRole("button", { name: "Add label" }),
@@ -1753,11 +1778,13 @@ it("adds, edits and clears a label inline while rejecting blank labels", async (
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      within(selected).getByRole("button", { name: "Edit" }),
+      within(selected).getByRole("button", { name: "Edit label" }),
     ),
   );
 
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   input = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -1790,7 +1817,7 @@ it("adds, edits and clears a label inline while rejecting blank labels", async (
     ),
   ).toBeTruthy();
   await waitFor(() => {
-    selected = screen.getByRole("region", { name: "Selected version" });
+    selected = screen.getByRole("region", { name: "Version details" });
     expect(
       within(selected).getByRole("button", { name: "Add label" }),
     ).toBeTruthy();
@@ -1829,8 +1856,8 @@ it("cancels label edits with Escape and prevents duplicate saves while pending",
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
 
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   await user.type(
@@ -1932,11 +1959,11 @@ it("preserves a stale label draft and refreshes newer changes before requiring a
   });
   vi.stubGlobal("fetch", store.send);
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   store.updateDefaultExternally(2);
   store.updateLabelExternally(1, "newer");
 
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   let input = screen.getByRole("textbox", {
     name: "Version label",
@@ -1978,14 +2005,14 @@ it("preserves a stale label draft and refreshes newer changes before requiring a
     ).not.toContain("Default");
   });
   expect(
-    within(
-      screen.getByRole("region", { name: "Selected version" }),
-    ).queryByText("Default"),
+    within(screen.getByRole("region", { name: "Version details" })).queryByText(
+      "Default",
+    ),
   ).toBeNull();
   expect(store.writes).toHaveLength(1);
 
   await user.click(
-    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+    within(screen.getByRole("region", { name: "Version details" })).getByRole(
       "button",
       { name: "Save" },
     ),
@@ -2012,9 +2039,9 @@ it("preserves a stale label draft and refreshes newer changes before requiring a
   await waitFor(() => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByText("fresh"),
+      within(screen.getByRole("region", { name: "Version details" })).getByText(
+        "fresh",
+      ),
     ).toBeTruthy();
     expect(
       within(history).getByRole("link", { name: /v2/ }).textContent,
@@ -2039,10 +2066,10 @@ it("refreshes a stale default confirmation and requires fresh confirmation", asy
   });
   vi.stubGlobal("fetch", store.send);
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   store.updateDefaultExternally(3);
 
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -2099,9 +2126,9 @@ it("refreshes a stale default confirmation and requires fresh confirmation", asy
       within(history).getByRole("link", { name: /v3/ }).textContent,
     ).not.toContain("Default");
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByText("Default"),
+      within(screen.getByRole("region", { name: "Version details" })).getByText(
+        "Default",
+      ),
     ).toBeTruthy();
   });
   expect(locationNow()).toBe("/ui/jobs/catalog-api/versions/2?namespace=dev");
@@ -2147,8 +2174,8 @@ it("refreshes after an unknown label outcome without replaying the write", async
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   await user.type(
     screen.getByRole("textbox", { name: "Version label" }),
@@ -2179,7 +2206,7 @@ it("refreshes after an unknown label outcome without replaying the write", async
   expect(input.value).toBe("risky");
   expect(input.disabled).toBe(false);
   const save = within(
-    screen.getByRole("region", { name: "Selected version" }),
+    screen.getByRole("region", { name: "Version details" }),
   ).getByRole("button", { name: "Save" }) as HTMLButtonElement;
   await waitFor(() => expect(save.disabled).toBe(false));
   await user.click(save);
@@ -2227,8 +2254,8 @@ it("requires fresh confirmation after an unknown default outcome that did not co
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -2301,8 +2328,8 @@ it("shows an already-default result after an unknown default outcome that commit
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -2328,7 +2355,7 @@ it("shows an already-default result after an unknown default outcome that commit
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      screen.getByRole("region", { name: "Selected version" }),
+      screen.getByRole("region", { name: "Version details" }),
     ),
   );
   expect(
@@ -2373,8 +2400,8 @@ it.each(["Cancel", "Escape"] as const)(
       }),
     );
     renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-    await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-    const selected = screen.getByRole("region", { name: "Selected version" });
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+    const selected = screen.getByRole("region", { name: "Version details" });
     await user.click(
       within(selected).getByRole("button", { name: "Make default" }),
     );
@@ -2395,7 +2422,7 @@ it.each(["Cancel", "Escape"] as const)(
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("region", { name: "Selected version" }),
+        screen.getByRole("region", { name: "Version details" }),
       ),
     );
     expect(puts).toBe(1);
@@ -2425,8 +2452,8 @@ it("keeps the label draft when the server confirms a rejected update", async () 
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   const input = screen.getByRole("textbox", {
     name: "Version label",
@@ -2468,8 +2495,8 @@ it("focuses a confirmed label rejection after a blocked navigation and preserves
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   const input = screen.getByRole("textbox", {
     name: "Version label",
@@ -2529,8 +2556,8 @@ it("shows a confirmed rejection in the default dialog and keeps it open", async 
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -2606,11 +2633,13 @@ it.each(["job", "version"] as const)(
       }),
     );
     renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-    await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" });
     const selected = screen.getByRole("region", {
-      name: "Selected version",
+      name: "Version details",
     });
-    await user.click(within(selected).getByRole("button", { name: "Edit" }));
+    await user.click(
+      within(selected).getByRole("button", { name: "Edit label" }),
+    );
     const draft = screen.getByRole("textbox", {
       name: "Version label",
     }) as HTMLInputElement;
@@ -2650,9 +2679,10 @@ it.each(["job", "version"] as const)(
     expect(draft.value).toBe("fresh");
     await waitFor(() => expect(draft.disabled).toBe(false));
     await user.click(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByRole("button", { name: "Save" }),
+      within(screen.getByRole("region", { name: "Version details" })).getByRole(
+        "button",
+        { name: "Save" },
+      ),
     );
     await waitFor(() =>
       expect(store.writes).toEqual([
@@ -2677,7 +2707,7 @@ it.each(["job", "version"] as const)(
       expect(screen.queryByRole("textbox")).toBeNull();
       expect(
         within(
-          screen.getByRole("region", { name: "Selected version" }),
+          screen.getByRole("region", { name: "Version details" }),
         ).getByText("fresh"),
       ).toBeTruthy();
     });
@@ -2729,8 +2759,8 @@ it("preserves the default review when recovery refresh fails and retries it", as
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -2804,9 +2834,9 @@ it("preserves the default review when recovery refresh fails and retries it", as
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() =>
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByText("Default"),
+      within(screen.getByRole("region", { name: "Version details" })).getByText(
+        "Default",
+      ),
     ).toBeTruthy(),
   );
   expect(store.currentJob().default_version).toBe(2);
@@ -2845,8 +2875,8 @@ it("keeps the success notice and previous details when post-write refresh fails"
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(within(selected).getByRole("button", { name: "Add label" }));
   await user.type(
     screen.getByRole("textbox", { name: "Version label" }),
@@ -2863,9 +2893,9 @@ it("keeps the success notice and previous details when post-write refresh fails"
     await screen.findByText(/The previous details are still shown\./),
   ).toBeTruthy();
   expect(
-    within(
-      screen.getByRole("region", { name: "Selected version" }),
-    ).queryByText("saved"),
+    within(screen.getByRole("region", { name: "Version details" })).queryByText(
+      "saved",
+    ),
   ).toBeNull();
   await user.click(screen.getByRole("button", { name: "Retry refresh" }));
   await waitFor(() =>
@@ -2875,9 +2905,9 @@ it("keeps the success notice and previous details when post-write refresh fails"
   );
   await waitFor(() =>
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByText("saved"),
+      within(screen.getByRole("region", { name: "Version details" })).getByText(
+        "saved",
+      ),
     ).toBeTruthy(),
   );
 });
@@ -2891,10 +2921,12 @@ it("shows an already-removed result when a stale Remove label conflicts", async 
   });
   vi.stubGlobal("fetch", store.send);
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   store.updateLabelExternally(1, null);
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   await user.click(
     within(selected).getByRole("button", { name: "Remove label" }),
   );
@@ -2921,9 +2953,10 @@ it("shows an already-removed result when a stale Remove label conflicts", async 
   await user.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() =>
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByRole("button", { name: "Add label" }),
+      within(screen.getByRole("region", { name: "Version details" })).getByRole(
+        "button",
+        { name: "Add label" },
+      ),
     ).toBeTruthy(),
   );
   await waitFor(() =>
@@ -2942,10 +2975,12 @@ it("asks to remove the label again when a stale removal finds a different label"
   });
   vi.stubGlobal("fetch", store.send);
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   store.updateLabelExternally(1, "renamed");
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   await user.click(
     within(selected).getByRole("button", { name: "Remove label" }),
   );
@@ -2960,14 +2995,14 @@ it("asks to remove the label again when a stale removal finds a different label"
   ).toBeTruthy();
   expect(screen.queryByText(/choose Save again/i)).toBeNull();
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+    within(screen.getByRole("region", { name: "Version details" })).getByRole(
       "button",
       { name: "Remove label" },
     ),
   ).toBeTruthy();
   expect(store.writes).toHaveLength(1);
   await user.click(
-    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+    within(screen.getByRole("region", { name: "Version details" })).getByRole(
       "button",
       { name: "Remove label" },
     ),
@@ -3018,9 +3053,11 @@ it("shows an already-removed result after an unknown removal that committed", as
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   await user.click(
     within(selected).getByRole("button", { name: "Remove label" }),
   );
@@ -3049,9 +3086,10 @@ it("shows an already-removed result after an unknown removal that committed", as
   await user.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() =>
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByRole("button", { name: "Add label" }),
+      within(screen.getByRole("region", { name: "Version details" })).getByRole(
+        "button",
+        { name: "Add label" },
+      ),
     ).toBeTruthy(),
   );
   expect(puts).toBe(1);
@@ -3099,9 +3137,11 @@ it("blocks navigation through conflict recovery refresh", async () => {
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   const input = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -3137,7 +3177,7 @@ it("blocks navigation through conflict recovery refresh", async () => {
     expect(
       (
         within(
-          screen.getByRole("region", { name: "Selected version" }),
+          screen.getByRole("region", { name: "Version details" }),
         ).getByRole("button", { name: "Save" }) as HTMLButtonElement
       ).disabled,
     ).toBe(false),
@@ -3191,8 +3231,8 @@ it("blocks navigation through default conflict recovery and focuses the refreshe
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -3285,8 +3325,8 @@ it("shows only the update-in-progress dialog while a default change is pending",
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -3357,9 +3397,11 @@ it("keeps the recovered label review index frozen across a background refresh", 
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   const input = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -3385,7 +3427,7 @@ it("keeps the recovered label review index frozen across a background refresh", 
     screen.queryByText(/current label for catalog-api v1 is “background”/),
   ).toBeNull();
   await user.click(
-    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+    within(screen.getByRole("region", { name: "Version details" })).getByRole(
       "button",
       { name: "Save" },
     ),
@@ -3433,8 +3475,8 @@ it("keeps the recovered default review index frozen across a background refresh"
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -3556,17 +3598,15 @@ it("fetches source only on request and closes it when the selection changes", as
   );
   vi.stubGlobal("fetch", send);
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  let selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  let selected = screen.getByRole("region", { name: "Version details" });
   expect(
-    within(selected).getByText(
+    within(selected).queryByText(
       "Original inputs may contain unmasked sensitive values.",
     ),
-  ).toBeTruthy();
+  ).toBeNull();
   expect(
-    within(selected).getByText(
-      "Namespace: dev · Job: catalog-api · Version: 2",
-    ),
+    within(selected).getByText("Namespace: dev · Job: catalog-api"),
   ).toBeTruthy();
   expect(requestedPaths(send).some((path) => path.includes("/source"))).toBe(
     false,
@@ -3587,15 +3627,13 @@ it("fetches source only on request and closes it when the selection changes", as
       "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
     ),
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
     screen.queryByRole("textbox", { name: "Original jobspec HCL" }),
   ).toBeNull();
-  selected = screen.getByRole("region", { name: "Selected version" });
+  selected = screen.getByRole("region", { name: "Version details" });
   expect(
-    within(selected).getByText(
-      "Namespace: dev · Job: catalog-api · Version: 1",
-    ),
+    within(selected).getByText("Namespace: dev · Job: catalog-api"),
   ).toBeTruthy();
   await user.click(
     within(selected).getByRole("button", { name: "View source" }),
@@ -3625,9 +3663,7 @@ it("fetches source only on request and closes it when the selection changes", as
     name: "Default version",
   });
   expect(
-    within(defaultVersion).getByText(
-      "Namespace: dev · Job: catalog-api · Version: 2",
-    ),
+    within(defaultVersion).getByText("Namespace: dev · Job: catalog-api"),
   ).toBeTruthy();
   await user.click(
     within(defaultVersion).getByRole("button", { name: "View source" }),
@@ -3681,11 +3717,11 @@ it("keeps version details usable when source fails and retries only source", asy
   );
   vi.stubGlobal("fetch", send);
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   const metadataBefore = requestedPaths(send).filter(
     (path) => !path.includes("/source"),
   ).length;
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "View source" }),
   );
@@ -4128,11 +4164,11 @@ it.each(["job", "version"] as const)(
       }),
     );
     const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-    await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" });
     expect(
-      within(
-        screen.getByRole("region", { name: "Selected version" }),
-      ).getByText("stable"),
+      within(screen.getByRole("region", { name: "Version details" })).getByText(
+        "stable",
+      ),
     ).toBeTruthy();
 
     store.updateLabelExternally(2, "refreshed");
@@ -4145,7 +4181,7 @@ it.each(["job", "version"] as const)(
         ? "Could not refresh the latest job details. The previous details are still shown. Could not refresh job metadata. job refresh unavailable."
         : "Could not refresh the latest job details. The previous details are still shown. Could not refresh version v2. version refresh unavailable.";
     expect(await screen.findByText(staleMessage)).toBeTruthy();
-    let selected = screen.getByRole("region", { name: "Selected version" });
+    let selected = screen.getByRole("region", { name: "Version details" });
     expect(within(selected).getByText("stable")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry refresh" })).toBeTruthy();
     const history = screen.getByRole("region", { name: "Version history" });
@@ -4157,7 +4193,7 @@ it.each(["job", "version"] as const)(
         screen.queryByText(/The previous details are still shown/),
       ).toBeNull(),
     );
-    selected = screen.getByRole("region", { name: "Selected version" });
+    selected = screen.getByRole("region", { name: "Version details" });
     expect(await within(selected).findByText("refreshed")).toBeTruthy();
     await waitFor(() =>
       expect(document.activeElement).toBe(
@@ -4205,9 +4241,9 @@ it("shows the missing-job state instead of stale version details after a confirm
   const router = renderApp(
     "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "stable",
     ),
   ).toBeTruthy();
@@ -4222,13 +4258,15 @@ it("shows the missing-job state instead of stale version details after a confirm
   expect(
     screen.getByRole("link", { name: "Return to Jobs" }).getAttribute("href"),
   ).toBe("/ui/jobs?namespace=dev&q=cat");
-  expect(screen.queryByRole("region", { name: "Selected version" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Version details" })).toBeNull();
   expect(screen.queryByText("stable")).toBeNull();
   expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Retry refresh" })).toBeNull();
   const nav = screen.getByRole("navigation", { name: "Job sections" });
-  const versions = within(nav).getByRole("button", { name: "Versions" });
-  expect(versions.hasAttribute("disabled")).toBe(true);
+  const versions = within(nav).getByText("Versions", {
+    selector: "[aria-disabled]",
+  });
+  expect(versions.getAttribute("aria-disabled")).toBe("true");
 });
 
 it("shows the missing-version state instead of stale version details after a confirmed 404 refresh", async () => {
@@ -4268,9 +4306,9 @@ it("shows the missing-version state instead of stale version details after a con
   const router = renderApp(
     "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "stable",
     ),
   ).toBeTruthy();
@@ -4282,7 +4320,7 @@ it("shows the missing-version state instead of stale version details after a con
   expect(
     await screen.findByText("Version v2 was not found in namespace “dev”."),
   ).toBeTruthy();
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(
     within(selected)
       .getByRole("link", { name: "Job overview" })
@@ -4328,9 +4366,9 @@ it("discards stale version data when the selected version changes", async () => 
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "stable",
     ),
   ).toBeTruthy();
@@ -4345,12 +4383,12 @@ it("discards stale version data when the selected version changes", async () => 
     await router.navigate("/ui/jobs/catalog-api/versions/1?namespace=dev");
   });
   expect(
-    await screen.findByRole("heading", { level: 1, name: "catalog-api v1" }),
+    await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeTruthy();
   expect(
     await screen.findByText("Could not load job. Job unavailable."),
   ).toBeTruthy();
-  expect(screen.queryByRole("region", { name: "Selected version" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Version details" })).toBeNull();
   expect(screen.queryByText("stable")).toBeNull();
   expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
 });
@@ -4387,9 +4425,9 @@ it("does not combine a stale version snapshot with a changed default version", a
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "old-default",
     ),
   ).toBeTruthy();
@@ -4405,7 +4443,7 @@ it("does not combine a stale version snapshot with a changed default version", a
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(within(selected).queryByText("old-default")).toBeNull();
   expect(
     within(selected).getByRole("button", { name: "Retry version" }),
@@ -4454,7 +4492,7 @@ it("keeps a failed history refresh independent from current version details", as
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   store.updateLabelExternally(2, "refreshed");
   failHistory = true;
   await act(async () => {
@@ -4466,7 +4504,7 @@ it("keeps a failed history refresh independent from current version details", as
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   expect(within(selected).getByText("refreshed")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Retry history" }));
@@ -4522,9 +4560,9 @@ it("preserves the displayed label index across a stale version refresh and requi
     }),
   );
   const router = renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "stable",
     ),
   ).toBeTruthy();
@@ -4539,9 +4577,11 @@ it("preserves the displayed label index across a stale version refresh and requi
       "Could not refresh the latest job details. The previous details are still shown. Could not refresh version v2. Version refresh unavailable.",
     ),
   ).toBeTruthy();
-  let selected = screen.getByRole("region", { name: "Selected version" });
+  let selected = screen.getByRole("region", { name: "Version details" });
   expect(within(selected).getByText("stable")).toBeTruthy();
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   let input = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -4572,7 +4612,7 @@ it("preserves the displayed label index across a stale version refresh and requi
   expect(input.value).toBe("draft");
   expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
 
-  selected = screen.getByRole("region", { name: "Selected version" });
+  selected = screen.getByRole("region", { name: "Version details" });
   await user.click(within(selected).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(store.writes).toHaveLength(2));
   expect(store.writes[1]).toMatchObject({
@@ -4626,9 +4666,9 @@ it("shows the missing-job state when the history refresh confirms the job is gon
   const router = renderApp(
     "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   expect(
-    within(screen.getByRole("region", { name: "Selected version" })).getByText(
+    within(screen.getByRole("region", { name: "Version details" })).getByText(
       "stable",
     ),
   ).toBeTruthy();
@@ -4643,7 +4683,7 @@ it("shows the missing-job state when the history refresh confirms the job is gon
   expect(
     screen.getByRole("link", { name: "Return to Jobs" }).getAttribute("href"),
   ).toBe("/ui/jobs?namespace=dev&q=cat");
-  expect(screen.queryByRole("region", { name: "Selected version" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Version details" })).toBeNull();
   expect(screen.queryByText("stable")).toBeNull();
   expect(screen.queryByText(/The previous details are still shown/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Retry refresh" })).toBeNull();
@@ -4651,9 +4691,9 @@ it("shows the missing-job state when the history refresh confirms the job is gon
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   expect(
     within(nav)
-      .getByRole("button", { name: "Versions" })
-      .hasAttribute("disabled"),
-  ).toBe(true);
+      .getByText("Versions", { selector: "[aria-disabled]" })
+      .getAttribute("aria-disabled"),
+  ).toBe("true");
 });
 
 it("offers Retry refresh when default conflict recovery changes the default and the version read fails", async () => {
@@ -4699,8 +4739,8 @@ it("offers Retry refresh when default conflict recovery changes the default and 
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -4801,9 +4841,11 @@ it("offers Retry refresh when label conflict recovery changes the default and th
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   let draft = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -4889,9 +4931,11 @@ it("settles label conflict recovery when the scoped version retry restores detai
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   let draft = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -4907,7 +4951,7 @@ it("settles label conflict recovery when the scoped version retry restores detai
     within(conflictAlert).getByRole("button", { name: "Retry refresh" }),
   ).toBeTruthy();
   await user.click(
-    within(screen.getByRole("region", { name: "Selected version" })).getByRole(
+    within(screen.getByRole("region", { name: "Version details" })).getByRole(
       "button",
       { name: "Retry version" },
     ),
@@ -4972,9 +5016,11 @@ it("settles label conflict recovery into the missing-version state when the refr
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
-  await user.click(within(selected).getByRole("button", { name: "Edit" }));
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
+  await user.click(
+    within(selected).getByRole("button", { name: "Edit label" }),
+  );
   const draft = screen.getByRole("textbox", {
     name: "Version label",
   }) as HTMLInputElement;
@@ -4991,7 +5037,7 @@ it("settles label conflict recovery into the missing-version state when the refr
   expect(screen.queryByText(/Refreshing the latest job details/)).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Version label" })).toBeNull();
   expect(
-    within(screen.getByRole("region", { name: "Selected version" }))
+    within(screen.getByRole("region", { name: "Version details" }))
       .getByRole("link", { name: "Job overview" })
       .getAttribute("href"),
   ).toBe("/ui/jobs/catalog-api?namespace=dev");
@@ -5040,8 +5086,8 @@ it("settles default conflict recovery into the missing-version state when the re
     }),
   );
   renderApp("/ui/jobs/catalog-api/versions/2?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
-  const selected = screen.getByRole("region", { name: "Selected version" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
+  const selected = screen.getByRole("region", { name: "Version details" });
   await user.click(
     within(selected).getByRole("button", { name: "Make default" }),
   );
@@ -5066,7 +5112,7 @@ it("settles default conflict recovery into the missing-version state when the re
     screen.queryByText(/latest job details could not be refreshed/i),
   ).toBeNull();
   expect(
-    within(screen.getByRole("region", { name: "Selected version" }))
+    within(screen.getByRole("region", { name: "Version details" }))
       .getByRole("link", { name: "Job overview" })
       .getAttribute("href"),
   ).toBe("/ui/jobs/catalog-api?namespace=dev");

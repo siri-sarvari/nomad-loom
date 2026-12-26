@@ -14,10 +14,11 @@ test("@focused renders the shell and navigates with existing controls", async ({
   await expect(page).toHaveTitle("Jobs · Nomad Loom");
   const heading = page.getByRole("heading", { level: 1, name: "Jobs" });
   await expect(heading).toBeFocused();
-  await expect(page.getByRole("link", { name: "Jobs" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Jobs" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("link", { name: "Skip to content" }),
   ).toBeAttached();
@@ -29,7 +30,10 @@ test("@focused renders the shell and navigates with existing controls", async ({
   await expect(
     page.getByRole("link", { name: "Register job" }),
   ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=default");
   await expect(heading).toBeFocused();
   await page.getByRole("combobox", { name: /Appearance/ }).selectOption("dark");
@@ -50,6 +54,19 @@ test("@focused applies the visual identity palette, mark and favicon", async ({
   await page
     .getByRole("combobox", { name: /Appearance/ })
     .selectOption("light");
+  const appearancePadding = await page
+    .getByRole("combobox", { name: /Appearance/ })
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        top: Number.parseFloat(style.paddingTop),
+        left: Number.parseFloat(style.paddingLeft),
+        right: Number.parseFloat(style.paddingRight),
+      };
+    });
+  expect(appearancePadding.top).toBeGreaterThanOrEqual(8);
+  expect(appearancePadding.left).toBeGreaterThanOrEqual(12);
+  expect(appearancePadding.right).toBeGreaterThanOrEqual(32);
   const readScheme = () =>
     page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
@@ -79,7 +96,9 @@ test("@focused applies the visual identity palette, mark and favicon", async ({
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await expectScheme("dark");
 
-  await expect(page.locator('header svg[aria-hidden="true"]')).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Nomad Loom" }).locator("svg"),
+  ).toBeVisible();
   const icon = page.locator('link[rel="icon"]');
   const href = await icon.getAttribute("href");
   expect(href).toMatch(/^\/ui\/assets\/favicon-[\w-]+\.svg$/);
@@ -183,13 +202,13 @@ test("@focused reloads a direct route and restores history selections", async ({
   await page.goto(loom.origin + route);
   await expect(page).toHaveURL(loom.origin + route);
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b v2" }),
+    page.getByRole("heading", { level: 1, name: "a/b" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / a/b")).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page).toHaveTitle("a/b v2 · Nomad Loom");
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b v2" }),
+    page.getByRole("heading", { level: 1, name: "a/b" }),
   ).toBeFocused();
   const origins = await page.evaluate(() =>
     performance
@@ -201,11 +220,11 @@ test("@focused reloads a direct route and restores history selections", async ({
   await expect(
     page.getByText("Job not found in namespace “dev”."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Versions" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Versions" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  const disabledVersions = page
+    .getByRole("navigation", { name: "Job sections" })
+    .getByText("Versions", { exact: true });
+  await expect(disabledVersions).toHaveAttribute("aria-disabled", "true");
+  await expect(disabledVersions).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Return to Jobs" }).click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   await expect(
@@ -214,8 +233,56 @@ test("@focused reloads a direct route and restores history selections", async ({
   await page.goBack();
   await expect(page).toHaveURL(loom.origin + route);
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b v2" }),
+    page.getByRole("heading", { level: 1, name: "a/b" }),
   ).toBeFocused();
+});
+
+test("@focused exposes the brand link, primary navigation and clickable job breadcrumb", async ({
+  page,
+  loom,
+  request,
+}) => {
+  const registered = await request.post(loom.origin + "/v1/jobs", {
+    data: {
+      jobspec:
+        'job "catalog-api" {\n  namespace = "dev"\n  task "app" { driver = "docker" }\n}\n',
+    },
+  });
+  expect(registered.status()).toBe(201);
+
+  await page.goto(
+    loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  const mainNav = page.getByRole("navigation", { name: "Main" });
+  await expect(mainNav.getByRole("link", { name: "Jobs" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(breadcrumb.getByRole("link", { name: "Jobs" })).toHaveAttribute(
+    "href",
+    "/ui/jobs?namespace=dev",
+  );
+  await expect(
+    breadcrumb.getByRole("link", { name: "catalog-api" }),
+  ).toHaveAttribute("href", "/ui/jobs/catalog-api?namespace=dev");
+
+  await breadcrumb.getByRole("link", { name: "catalog-api" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/catalog-api?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeFocused();
+  await expect(
+    breadcrumb.getByRole("link", { name: "catalog-api" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("link", { name: "Nomad Loom" }).click();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=default");
 });
 
 test("@focused verifies loader metadata requests and escaped browser identity", async ({
@@ -249,7 +316,10 @@ test("@focused verifies loader metadata requests and escaped browser identity", 
     page.getByRole("heading", { level: 1, name: "a%2Fb" }),
   ).toBeFocused();
 
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   await expect(
     page.getByRole("heading", { level: 1, name: "Jobs" }),
@@ -309,6 +379,11 @@ test("@focused preserves shell focus and appearance while metadata loads", async
   await expect(
     page.getByRole("combobox", { name: /Appearance/ }),
   ).toBeVisible();
+  await expect(page.getByText("Appearance", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Nomad Loom" })).toHaveAttribute(
+    "href",
+    "/ui/jobs?namespace=default",
+  );
   release();
   await navigation;
   await expect(

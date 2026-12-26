@@ -74,10 +74,27 @@ const colorSyntax = [
   },
 ];
 
+const selectMessage =
+  "Use the shared SelectField control instead of a raw select.";
+const selectSyntax = [
+  {
+    selector: "JSXOpeningElement[name.name='select']",
+    message: selectMessage,
+  },
+  {
+    selector: "JSXAttribute[name.name='component'][value.value='select']",
+    message: selectMessage,
+  },
+];
+
 function withColorRestriction(rules) {
   return {
     ...rules,
-    "no-restricted-syntax": [...rules["no-restricted-syntax"], ...colorSyntax],
+    "no-restricted-syntax": [
+      ...rules["no-restricted-syntax"],
+      ...colorSyntax,
+      ...selectSyntax,
+    ],
   };
 }
 

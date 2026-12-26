@@ -136,3 +136,47 @@ it("renders an empty-line diagnostic as a point without an invalid range", async
     expect(container.querySelector(".cm-lintRange-error")).toBeNull();
   });
 });
+
+it("applies syntax highlighting to HCL and JSON source", async () => {
+  const { container, rerender } = render(
+    <CodeEditor
+      label="Original jobspec HCL"
+      language="hcl"
+      readOnly
+      value={
+        'variable "replicas" { type = number }\njob "api" {\n  namespace = "default"\n}\n'
+      }
+    />,
+  );
+
+  await waitFor(() => {
+    const tokens = Array.from(container.querySelectorAll(".cm-line span"));
+    expect(tokens.length).toBeGreaterThan(3);
+    expect(tokens.some((token) => token.className.length > 0)).toBe(true);
+  });
+
+  rerender(
+    <CodeEditor
+      label="Variable values JSON"
+      language="json"
+      readOnly
+      value={'{"serial":9007199254740993,"enabled":true}'}
+    />,
+  );
+  await waitFor(() => {
+    const tokens = Array.from(container.querySelectorAll(".cm-line span"));
+    expect(tokens.length).toBeGreaterThan(3);
+    expect(tokens.some((token) => token.className.length > 0)).toBe(true);
+  });
+});
+
+it("supports a fixed viewer height for stable layouts", () => {
+  const { container } = render(
+    <CodeEditor label="Read only" readOnly height={240} value="job {}" />,
+  );
+  const host = container.firstElementChild as HTMLElement;
+  const style = getComputedStyle(host);
+  expect(style.height).toBe("240px");
+  expect(style.minHeight).toBe("240px");
+  expect(style.maxHeight).toBe("240px");
+});

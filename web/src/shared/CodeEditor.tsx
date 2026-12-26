@@ -16,6 +16,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { hcl } from "codemirror-lang-hcl";
 import { borderVars } from "../theme/cssVariables";
 
 export type EditorDiagnostic = {
@@ -35,11 +36,20 @@ type Props = {
   describedBy?: string;
   minHeight?: number;
   maxHeight?: number;
+  height?: number;
 };
+
+function languageSupport(language: "json" | "hcl") {
+  return language === "json" ? json() : hcl();
+}
 
 const highlight = HighlightStyle.define([
   {
     tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword],
+    color: "var(--mui-palette-primary-main)",
+  },
+  {
+    tag: [tags.typeName, tags.namespace, tags.labelName],
     color: "var(--mui-palette-primary-main)",
   },
   {
@@ -52,9 +62,35 @@ const highlight = HighlightStyle.define([
   },
   { tag: tags.bool, color: "var(--mui-palette-info-main)" },
   { tag: tags.null, color: "var(--mui-palette-text-secondary)" },
-  { tag: tags.propertyName, color: "var(--mui-palette-text-primary)" },
   {
-    tag: [tags.punctuation, tags.separator, tags.bracket],
+    tag: [
+      tags.propertyName,
+      tags.variableName,
+      tags.function(tags.variableName),
+    ],
+    color: "var(--mui-palette-text-primary)",
+  },
+  {
+    tag: [tags.comment, tags.lineComment, tags.blockComment],
+    color: "var(--mui-palette-text-secondary)",
+    fontStyle: "italic",
+  },
+  {
+    tag: [
+      tags.punctuation,
+      tags.separator,
+      tags.bracket,
+      tags.brace,
+      tags.paren,
+      tags.squareBracket,
+      tags.operator,
+      tags.arithmeticOperator,
+      tags.compareOperator,
+      tags.logicOperator,
+      tags.definitionOperator,
+      tags.controlOperator,
+      tags.derefOperator,
+    ],
     color: "var(--mui-palette-text-secondary)",
   },
 ]);
@@ -174,10 +210,14 @@ export function CodeEditor({
   describedBy,
   minHeight = 160,
   maxHeight = 360,
+  height,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [attributes] = useState(() => new Compartment());
+  const [languageConfig] = useState(() => new Compartment());
+  const initialLanguage = useRef(language);
+  const appliedLanguage = useRef(language);
   const onChangeRef = useRef(onChange);
   const appliedValue = useRef(value);
   const valueRef = useRef(value);
@@ -209,6 +249,7 @@ export function CodeEditor({
 
   useEffect(() => {
     if (!host.current) return;
+    appliedLanguage.current = initialLanguage.current;
     const state = EditorState.create({
       doc: valueRef.current,
       extensions: [
@@ -218,7 +259,7 @@ export function CodeEditor({
         bracketMatching(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         syntaxHighlighting(highlight),
-        ...(language === "json" ? [json()] : []),
+        languageConfig.of(languageSupport(initialLanguage.current)),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
         attributes.of(
@@ -251,7 +292,16 @@ export function CodeEditor({
       instance.destroy();
       view.current = null;
     };
-  }, [language, readOnly, attributes]);
+  }, [readOnly, attributes, languageConfig]);
+
+  useEffect(() => {
+    const instance = view.current;
+    if (!instance || appliedLanguage.current === language) return;
+    appliedLanguage.current = language;
+    instance.dispatch({
+      effects: languageConfig.reconfigure(languageSupport(language)),
+    });
+  }, [language, languageConfig]);
 
   useEffect(() => {
     const instance = view.current;
@@ -274,6 +324,8 @@ export function CodeEditor({
     );
   }, [diagnostics, value]);
 
+  const resolvedMinHeight = height ?? minHeight;
+  const resolvedMaxHeight = height ?? maxHeight;
   return (
     <Box
       ref={host}
@@ -282,10 +334,19 @@ export function CodeEditor({
         borderColor: invalid ? "error.main" : borderVars.control,
         borderRadius: 1,
         overflow: "hidden",
-        maxHeight,
-        "--loom-editor-min-height": `${minHeight}px`,
+        ...(height !== undefined
+          ? { height, minHeight: height, maxHeight: height }
+          : {}),
+        maxHeight: resolvedMaxHeight,
+        "--loom-editor-min-height": `${resolvedMinHeight}px`,
         bgcolor: "background.paper",
-        "& .cm-editor": { maxHeight },
+        "& .cm-editor": {
+          maxHeight: resolvedMaxHeight,
+          ...(height !== undefined ? { height: "100%" } : {}),
+        },
+        ...(height !== undefined
+          ? { "& .cm-scroller": { height: "100%", overflow: "auto" } }
+          : {}),
         "& .cm-content:focus-visible": {
           outline: "2px solid var(--mui-palette-primary-main) !important",
           outlineOffset: "-2px",

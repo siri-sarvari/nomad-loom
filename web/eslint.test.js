@@ -49,6 +49,22 @@ it("allows palette tokens and non-color strings", async () => {
 });
 
 it.each([
+  ["src/features/Probe.tsx", "export const C = () => <select />;"],
+  [
+    "src/shared/Probe.tsx",
+    'export const C = () => <Box component="select" />;',
+  ],
+])("rejects raw select controls in %s", async (filePath, code) => {
+  const [result] = await eslint.lintText(code, { filePath });
+  expect(result.messages).toContainEqual(
+    expect.objectContaining({
+      ruleId: "no-restricted-syntax",
+      message: "Use the shared SelectField control instead of a raw select.",
+    }),
+  );
+});
+
+it.each([
   "src/features/inspection/UnregisterJob.tsx",
   "src/features/inspection/VersionActions.tsx",
   "src/shared/Example.tsx",

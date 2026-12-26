@@ -1,49 +1,61 @@
 import type { ReactNode } from "react";
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Link,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Link, Stack, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router";
 import type { Dependent, VersionDetail } from "../../loaders";
 import { failureCode, type Read } from "../../reads";
 import type { ScopedRead } from "../../scopedReads";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
 import { useRetryFocus } from "../../shared/useRetryFocus";
+import { VersionIdentity } from "../../shared/VersionMetadata";
 import { VersionLink } from "../../shared/VersionLink";
 import { jobUrl, jobsUrl, versionUrl } from "../../urls";
 
 export type InspectionTarget = { namespace: string; id: string };
 
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function formatRegisteredAt(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
-
-export function RegisteredAt({ value }: { value: string }) {
+function RelationshipHeading({
+  direction,
+  children,
+}: {
+  direction: "outgoing" | "incoming";
+  children: ReactNode;
+}) {
+  const label =
+    direction === "outgoing" ? "Outgoing dependency" : "Incoming dependency";
   return (
-    <time dateTime={value} title={value}>
-      {formatRegisteredAt(value)}
-    </time>
-  );
-}
-
-function RelationshipHeading({ children }: { children: ReactNode }) {
-  return (
-    <Typography variant="h6" component="h3" sx={{ fontWeight: 600 }}>
-      {children}
-    </Typography>
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+      <Box
+        component="svg"
+        role="img"
+        aria-label={label}
+        width={20}
+        height={20}
+        viewBox="0 0 24 24"
+        sx={{ color: "text.secondary", flexShrink: 0 }}
+      >
+        {direction === "outgoing" ? (
+          <path
+            d="M4 12h15M13 6l6 6-6 6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : (
+          <path
+            d="M20 12H5M11 6l-6 6 6 6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+      </Box>
+      <Typography variant="h6" component="h3" sx={{ fontWeight: 600 }}>
+        {children}
+      </Typography>
+    </Stack>
   );
 }
 
@@ -194,7 +206,9 @@ function DependenciesList({
       sx={{ minWidth: 0 }}
     >
       <Stack spacing={1}>
-        <RelationshipHeading>{heading}</RelationshipHeading>
+        <RelationshipHeading direction="outgoing">
+          {heading}
+        </RelationshipHeading>
         {content}
       </Stack>
     </Box>
@@ -292,79 +306,55 @@ function RequiredByList({
       sx={{ minWidth: 0 }}
     >
       <Stack spacing={1}>
-        <RelationshipHeading>{heading}</RelationshipHeading>
+        <RelationshipHeading direction="incoming">
+          {heading}
+        </RelationshipHeading>
         {content}
       </Stack>
     </Box>
   );
 }
 
-function VersionMetadata({
-  mode,
+function SummaryVersionMetadata({
   target,
   q,
   detail,
 }: {
-  mode: "summary" | "full";
   target: InspectionTarget;
   q: string;
   detail: VersionDetail;
 }) {
   const narrow = useNarrowLayout();
-  if (mode === "summary")
-    return (
-      <Stack
-        direction={narrow ? "column" : "row"}
-        spacing={1.5}
-        useFlexGap
-        sx={{
-          alignItems: narrow ? "flex-start" : "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <Typography variant="h6" component="span" sx={{ fontWeight: 650 }}>
-          v{detail.version}
-        </Typography>
-        {detail.label && (
-          <Typography component="span">{detail.label}</Typography>
-        )}
-        <Typography variant="body2" color="text.secondary" component="span">
-          Registered <RegisteredAt value={detail.registered_at} />
-        </Typography>
-        {!narrow && <Box sx={{ flexGrow: 1 }} />}
-        <Link
-          component={RouterLink}
-          to={versionUrl({
-            namespace: target.namespace,
-            id: target.id,
-            version: detail.version,
-            q,
-          })}
-        >
-          View version
-        </Link>
-      </Stack>
-    );
   return (
     <Stack
-      direction="row"
-      spacing={1.25}
+      direction={narrow ? "column" : "row"}
+      spacing={1.5}
       useFlexGap
-      sx={{ alignItems: "center", flexWrap: "wrap" }}
+      sx={{
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+      }}
     >
-      {detail.label && <Typography>{detail.label}</Typography>}
-      {detail.is_default && (
-        <Chip
-          label="Default"
-          size="small"
-          color="primary"
-          variant="outlined"
-          sx={{ height: 22, fontSize: "0.75rem" }}
-        />
-      )}
-      <Typography variant="body2" color="text.secondary">
-        Registered <RegisteredAt value={detail.registered_at} />
-      </Typography>
+      <VersionIdentity
+        version={detail.version}
+        label={detail.label}
+        isDefault={detail.is_default}
+        registeredAt={detail.registered_at}
+        headingComponent="h3"
+        showDefault={false}
+      />
+      <Link
+        component={RouterLink}
+        to={versionUrl({
+          namespace: target.namespace,
+          id: target.id,
+          version: detail.version,
+          q,
+        })}
+      >
+        View version
+      </Link>
     </Stack>
   );
 }
@@ -400,8 +390,8 @@ export function VersionDetails({
               : `Loading version v${version}…`}
           </Typography>
         </Box>
-      ) : ready ? (
-        <VersionMetadata mode={mode} target={target} q={q} detail={ready} />
+      ) : mode === "summary" && ready ? (
+        <SummaryVersionMetadata target={target} q={q} detail={ready} />
       ) : null}
       <Stack
         direction={narrow ? "column" : "row"}

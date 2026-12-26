@@ -240,11 +240,11 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
   });
   await expect(defaultCheckbox).toBeChecked();
   await expect(defaultCheckbox).toBeDisabled();
-  await expect(
-    page.getByText(
-      "The first version of a job automatically becomes the default.",
-    ),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "About the default version" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "The first version of a job automatically becomes the default.",
+  );
+  await page.keyboard.press("Escape");
   await expect(
     page.getByText("Registration does not start workloads."),
   ).toBeVisible();
@@ -255,7 +255,7 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   const successNotice = page.getByRole("status").filter({
     hasText:
@@ -267,7 +267,7 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
   await expect(successNotice).toHaveCount(0);
   await page.reload();
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(successNotice).toHaveCount(0);
 
@@ -338,7 +338,7 @@ test("@focused reports an unconfirmed default when post-registration metadata fa
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(
     page.getByText(
@@ -547,9 +547,11 @@ test("@focused retries job lookup and allows a standalone registration when depe
   });
   await expect(defaultCheckbox).not.toBeChecked();
   await expect(defaultCheckbox).toBeDisabled();
-  await expect(
-    page.getByText("The default choice is unavailable until job details load."),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "About the default version" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "The default choice is unavailable until job details load.",
+  );
+  await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Register version" }),
   ).toBeDisabled();
@@ -686,11 +688,11 @@ test("@focused registers a dependent subsequent version with exact pins", async 
   });
   await expect(defaultCheckbox).not.toBeChecked();
   await expect(defaultCheckbox).toBeEnabled();
-  await expect(
-    page.getByText(
-      "Later registrations preserve the current default unless you choose to make this version the default.",
-    ),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "About the default version" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "Later registrations preserve the current default unless you choose to make this version the default.",
+  );
+  await page.keyboard.press("Escape");
 
   await addDependency(page);
   const first = await dependencyRow(page, 1);
@@ -718,7 +720,7 @@ test("@focused registers a dependent subsequent version with exact pins", async 
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   const successNotice = page.getByRole("status").filter({
     hasText:
@@ -738,7 +740,7 @@ test("@focused registers a dependent subsequent version with exact pins", async 
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(successNotice).toHaveCount(0);
   await expectNoAxeViolations(page);
@@ -1736,7 +1738,10 @@ test("@focused prevents duplicate pending requests and does not abandon a pendin
     page.getByRole("button", { name: "Register version" }),
   ).toBeDisabled();
 
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   const progress = page.getByRole("dialog", {
     name: "Registration in progress",
   });
@@ -1751,14 +1756,17 @@ test("@focused prevents duplicate pending requests and does not abandon a pendin
   await expect(progress).toHaveCount(0);
   await expect(page).toHaveURL(loom.origin + "/ui/register");
 
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   await expect(progress).toBeVisible();
   releaseRegister();
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(
     page.getByText(/Registered catalog-api v1 in namespace dev/),
@@ -1861,7 +1869,10 @@ test("@focused surfaces a rejection when a pending navigation dialog is open", a
   });
   await page.getByRole("button", { name: "Register version" }).click();
   await registerStarted;
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   const progress = page.getByRole("dialog", {
     name: "Registration in progress",
   });
@@ -2134,7 +2145,10 @@ test("@focused warns before discarding a modified draft", async ({
   await page.goto(loom.origin + "/ui/register");
   const jobspec = normalJobspec("catalog-api", "dev");
   await fillPaste(page, jobspec);
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   let dialog = page.getByRole("dialog", {
     name: "Discard registration draft?",
   });
@@ -2147,7 +2161,10 @@ test("@focused warns before discarding a modified draft", async ({
     await editorLines(page.getByRole("textbox", { name: "HCL jobspec" })),
   ).toEqual(expectedLines(jobspec));
 
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   dialog = page.getByRole("dialog", { name: "Discard registration draft?" });
   await dialog.getByRole("button", { name: "Discard draft" }).click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=default");

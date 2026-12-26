@@ -14,12 +14,12 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Link,
+  Paper,
   Skeleton,
   Stack,
   Typography,
@@ -50,6 +50,7 @@ import {
 import { useScopedRead, type ScopedRead } from "../../scopedReads";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { IncomingReferencesTable } from "../../shared/IncomingReferencesTable";
+import { NavTabs, NavTabLink, NavTabText } from "../../shared/NavigationTabs";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
 import {
   formatRegistrationNotice,
@@ -58,14 +59,11 @@ import {
 import { useRetryFocus } from "../../shared/useRetryFocus";
 import { useOverviewSnapshot, useVersionSnapshot } from "../../snapshotReads";
 import { jobUrl, jobsUrl, readRoute, versionUrl } from "../../urls";
+import { VersionIdentity } from "../../shared/VersionMetadata";
 import { SourceViewer } from "./SourceViewer";
 import { UnregisterJob } from "./UnregisterJob";
 import { VersionActions } from "./VersionActions";
-import {
-  RegisteredAt,
-  VersionDetails,
-  type InspectionTarget,
-} from "./VersionDetails";
+import { VersionDetails, type InspectionTarget } from "./VersionDetails";
 import {
   InspectionWriteNavigationContext,
   type InspectionWriteDestination,
@@ -176,28 +174,7 @@ function InspectionWriteGuard({ children }: { children: ReactNode }) {
   );
 }
 
-const tabSx = (selected: boolean) => ({
-  minHeight: 40,
-  px: 1.5,
-  py: 1,
-  borderRadius: 0,
-  borderBottomStyle: "solid" as const,
-  borderBottomWidth: 2,
-  borderBottomColor: selected ? "primary.main" : "transparent",
-  color: selected ? "primary.main" : "text.secondary",
-  "&:hover": {
-    borderBottomColor: selected ? "primary.main" : "divider",
-    backgroundColor: "action.hover",
-  },
-});
-
-const disabledTabSx = (selected: boolean) => ({
-  ...tabSx(selected),
-  "&.Mui-disabled": {
-    color: selected ? "primary.main" : "text.secondary",
-    opacity: selected ? 1 : 0.65,
-  },
-});
+const JOB_WIDE_DEPENDENTS_TITLE = "Required by other jobs (all versions)";
 
 function InspectionHeader({
   target,
@@ -226,58 +203,54 @@ function InspectionHeader({
     ? `Versions (${readyJob.version_count})`
     : "Versions";
   return (
-    <Stack component="header" spacing={1.5}>
+    <Stack
+      component="header"
+      direction={{ xs: "column", sm: "row" }}
+      spacing={1}
+      useFlexGap
+      sx={{
+        alignItems: { xs: "stretch", sm: "center" },
+        justifyContent: "space-between",
+        borderBottom: 1,
+        borderColor: "divider",
+      }}
+    >
+      <NavTabs label="Job sections" sx={{ borderBottom: 0, flexGrow: 1 }}>
+        <NavTabLink
+          to={jobUrl({ namespace: target.namespace, id: target.id, q })}
+          current={active === "overview"}
+        >
+          Overview
+        </NavTabLink>
+        {versionsHref ? (
+          <NavTabLink to={versionsHref} current={active === "version"}>
+            {versionsLabel}
+          </NavTabLink>
+        ) : (
+          <NavTabText current={active === "version"} disabled>
+            {versionsLabel}
+          </NavTabText>
+        )}
+      </NavTabs>
       <Stack
         direction="row"
         spacing={1}
+        useFlexGap
         sx={{
           alignItems: "center",
-          justifyContent: "space-between",
           flexWrap: "wrap",
+          justifyContent: { xs: "flex-end", sm: "flex-start" },
+          pb: { xs: 1, sm: 0 },
         }}
       >
-        <Typography variant="body2" color="text.secondary" component="p">
-          {target.namespace} / {target.id}
+        <Typography variant="body2" color="text.secondary">
+          Namespace: {target.namespace}
         </Typography>
         <UnregisterJob
           key={`${target.namespace}\u0000${target.id}`}
           target={target}
           q={q}
         />
-      </Stack>
-      <Stack
-        component="nav"
-        aria-label="Job sections"
-        direction="row"
-        spacing={1}
-        sx={{ borderBottom: 1, borderColor: "divider" }}
-      >
-        <Button
-          component={RouterLink}
-          to={jobUrl({ namespace: target.namespace, id: target.id, q })}
-          aria-current={active === "overview" ? "page" : undefined}
-          sx={tabSx(active === "overview")}
-        >
-          Overview
-        </Button>
-        {versionsHref ? (
-          <Button
-            component={RouterLink}
-            to={versionsHref}
-            aria-current={active === "version" ? "page" : undefined}
-            sx={tabSx(active === "version")}
-          >
-            {versionsLabel}
-          </Button>
-        ) : (
-          <Button
-            disabled
-            aria-current={active === "version" ? "page" : undefined}
-            sx={disabledTabSx(active === "version")}
-          >
-            {versionsLabel}
-          </Button>
-        )}
       </Stack>
     </Stack>
   );
@@ -426,7 +399,8 @@ function IncomingReferencesSection({
         }
       >
         <Typography component="span" sx={{ fontWeight: 600 }}>
-          Incoming references across all versions{count}
+          {JOB_WIDE_DEPENDENTS_TITLE}
+          {count}
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
@@ -434,7 +408,7 @@ function IncomingReferencesSection({
           ref={region}
           tabIndex={-1}
           role="region"
-          aria-label="Incoming references across all versions"
+          aria-label={JOB_WIDE_DEPENDENTS_TITLE}
         >
           {content}
         </Box>
@@ -481,35 +455,37 @@ function OverviewDetails({
   const dependentsState = useScopedRead(dependents, loadDependents);
   return (
     <Stack spacing={2.5}>
-      <Box
-        ref={region}
-        tabIndex={-1}
-        role="region"
-        aria-label="Default version"
-      >
-        <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-          Default version
-        </Typography>
-        <VersionDetails
-          mode="summary"
-          target={target}
-          q={q}
-          version={job.default_version}
-          detail={versionState}
-          dependents={dependentsState}
-          onRetryDetail={() => {
-            beginRetry();
-            versionState.retry();
-          }}
-          source={
-            <SourceViewer
-              key={`${target.namespace}\u0000${target.id}\u0000${job.default_version}`}
-              target={target}
-              version={job.default_version}
-            />
-          }
-        />
-      </Box>
+      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+        <Box
+          ref={region}
+          tabIndex={-1}
+          role="region"
+          aria-label="Default version"
+        >
+          <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+            Default version
+          </Typography>
+          <VersionDetails
+            mode="summary"
+            target={target}
+            q={q}
+            version={job.default_version}
+            detail={versionState}
+            dependents={dependentsState}
+            onRetryDetail={() => {
+              beginRetry();
+              versionState.retry();
+            }}
+            source={
+              <SourceViewer
+                key={`${target.namespace}\u0000${target.id}\u0000${job.default_version}`}
+                target={target}
+                version={job.default_version}
+              />
+            }
+          />
+        </Box>
+      </Paper>
       <IncomingReferencesSection
         target={target}
         q={q}
@@ -705,48 +681,14 @@ function HistoryContent({
                 },
               }}
             >
-              <Stack spacing={0.5}>
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  useFlexGap
-                  sx={{ alignItems: "center", flexWrap: "wrap" }}
-                >
-                  <Typography component="span" sx={{ fontWeight: 650 }}>
-                    v{summary.version}
-                  </Typography>
-                  <Typography
-                    component="span"
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    <RegisteredAt value={summary.registered_at} />
-                  </Typography>
-                </Stack>
-                {(summary.label || summary.is_default) && (
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    useFlexGap
-                    sx={{ alignItems: "center", flexWrap: "wrap" }}
-                  >
-                    {summary.label && (
-                      <Typography component="span" variant="body2">
-                        {summary.label}
-                      </Typography>
-                    )}
-                    {summary.is_default && (
-                      <Chip
-                        label="Default"
-                        size="small"
-                        color="primary"
-                        variant="outlined"
-                        sx={{ height: 22, fontSize: "0.75rem" }}
-                      />
-                    )}
-                  </Stack>
-                )}
-              </Stack>
+              <VersionIdentity
+                version={summary.version}
+                label={summary.label}
+                isDefault={summary.is_default}
+                registeredAt={summary.registered_at}
+                headingComponent="span"
+                headingVariant="body1"
+              />
             </Link>
           </Box>
         );
@@ -857,7 +799,7 @@ function VersionsDetails({
       ref={versionRegionRef}
       tabIndex={-1}
       role="region"
-      aria-label="Selected version"
+      aria-label="Version details"
     >
       <VersionActions
         key={`${target.namespace}\u0000${target.id}\u0000${selectedVersion}${versionMissing ? "\u0000missing" : ""}`}
@@ -1038,19 +980,21 @@ function VersionsLoaderView({ data, q }: { data: LoadedVersion; q: string }) {
             effective.reads.versions &&
             effective.reads.version &&
             effective.reads.dependents ? (
-            <VersionsDetails
-              target={target}
-              q={q}
-              job={job.value}
-              selectedVersion={data.selection.version}
-              versions={effective.reads.versions}
-              version={effective.reads.version}
-              dependents={effective.reads.dependents}
-              refreshFailure={snapshot.refreshFailure}
-              staleRefreshAvailable={snapshot.stale !== null}
-              versionMissing={snapshot.versionMissing}
-              onRetryRefresh={retryRefresh}
-            />
+            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+              <VersionsDetails
+                target={target}
+                q={q}
+                job={job.value}
+                selectedVersion={data.selection.version}
+                versions={effective.reads.versions}
+                version={effective.reads.version}
+                dependents={effective.reads.dependents}
+                refreshFailure={snapshot.refreshFailure}
+                staleRefreshAvailable={snapshot.stale !== null}
+                versionMissing={snapshot.versionMissing}
+                onRetryRefresh={retryRefresh}
+              />
+            </Paper>
           ) : (
             <Alert severity="error">Could not load version details.</Alert>
           )}
@@ -1073,24 +1017,12 @@ export function VersionsRoute() {
 }
 
 export function InspectionPending() {
-  const route = readRoute(useLocation());
-  const target =
-    route && (route.page === "overview" || route.page === "version")
-      ? route
-      : null;
   return (
     <Stack spacing={2.5}>
-      {target && (
-        <Stack spacing={1.5}>
-          <Typography variant="body2" color="text.secondary" component="p">
-            {target.namespace} / {target.id}
-          </Typography>
-          <Stack direction="row" spacing={1} aria-hidden="true">
-            <Skeleton variant="rounded" width={96} height={40} />
-            <Skeleton variant="rounded" width={124} height={40} />
-          </Stack>
-        </Stack>
-      )}
+      <Stack direction="row" spacing={1} aria-hidden="true">
+        <Skeleton variant="rounded" width={96} height={40} />
+        <Skeleton variant="rounded" width={124} height={40} />
+      </Stack>
       <Box role="status" aria-live="polite">
         <Typography sx={{ mb: 1.5 }}>Loading job…</Typography>
         <Stack spacing={1} aria-hidden="true">

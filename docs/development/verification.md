@@ -272,7 +272,8 @@ checking. Only full verification clears `web/dist`, bundles production
 assets with Vite, verifies the entry point and assets, writes the bundle
 manifest and runs integration. Palette completeness and contrast checks run
 with the ordinary tests in `web/src/theme/tokens.test.ts`; ESLint rejects
-literal colors outside the theme module.
+literal colors outside the theme module and raw select controls outside the
+shared select component.
 
 Frontend tests fail by default on unexpected `console.error` and
 `console.warn` output. A deliberate case must declare its exact message
@@ -391,6 +392,23 @@ checks](#verify-in-browsers); it does not replace them.
   scan or DOM assertion does not replace this inspection. Inspect live
   interaction or a trace where motion, timed feedback or transient states
   make a still image insufficient.
+- Check navigation and controls: the brand links home, primary navigation
+  uses tab/link affordances with active state, job screens show a clickable
+  `Jobs / <job-id>` trail with secondary tabs and actions visible, and
+  selects/dropdowns keep comfortable inner padding from their borders.
+- Check information structure: version titles include the user label,
+  `Default` badges and registration dates are separated and aligned,
+  default-version details are visibly separated from job-wide sections,
+  and no label or version/namespace context repeats information already on
+  screen.
+- Check semantics and copy: action labels name their target (for example,
+  `Edit label`), incoming and outgoing dependency directions are visibly
+  distinct, and no arbitrary instructional or defensive prose is scattered
+  around controls. Required warnings and recovery messages stay concise and
+  contextual.
+- For source viewers, confirm HCL and JSON are syntax-highlighted and that
+  switching between tabs keeps the viewer height and page scroll position
+  stable.
 - For theme, palette or brand changes, also check the header mark and
   wordmark, favicon, alerts, editor colors and disabled controls in both
   light and dark appearance against the [visual identity

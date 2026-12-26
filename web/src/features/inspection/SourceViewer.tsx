@@ -6,6 +6,7 @@ import {
   Stack,
   Tab,
   Tabs,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { getSource } from "../../api";
@@ -192,23 +193,13 @@ export function SourceViewer({
               Source
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Namespace: {target.namespace} · Job: {target.id} · Version:{" "}
-              {version}
+              Namespace: {target.namespace} · Job: {target.id}
             </Typography>
           </Box>
-          <Stack
-            direction="row"
-            spacing={1.5}
-            useFlexGap
-            sx={{ alignItems: "center", flexWrap: "wrap" }}
+          <Tooltip
+            title="Original inputs may contain unmasked sensitive values."
+            describeChild
           >
-            <Typography
-              variant="body2"
-              color="warning.main"
-              sx={{ fontWeight: 600 }}
-            >
-              Original inputs may contain unmasked sensitive values.
-            </Typography>
             <Button
               type="button"
               variant="outlined"
@@ -217,7 +208,7 @@ export function SourceViewer({
             >
               {open ? "Hide source" : "View source"}
             </Button>
-          </Stack>
+          </Tooltip>
         </Stack>
         {state.status !== "closed" && (
           <Box
@@ -274,13 +265,6 @@ export function SourceViewer({
                   }
                 >
                   <Stack spacing={1.5}>
-                    {activeInput === "variables" && emptyVariables && (
-                      <Alert severity="info">
-                        No separate variable values were supplied. The download
-                        contains {"{}"}. Defaults declared in HCL stay in the
-                        jobspec.
-                      </Alert>
-                    )}
                     <CodeEditor
                       label={
                         activeInput === "jobspec"
@@ -294,8 +278,7 @@ export function SourceViewer({
                       }
                       readOnly
                       language={activeInput === "jobspec" ? "hcl" : "json"}
-                      minHeight={220}
-                      maxHeight={480}
+                      height={360}
                     />
                     <Stack
                       direction={narrow ? "column" : "row"}
@@ -307,11 +290,13 @@ export function SourceViewer({
                         justifyContent: "space-between",
                       }}
                     >
-                      <Typography variant="body2" color="text.secondary">
-                        Downloads contain the original inputs only. Defaults
-                        declared in HCL stay in the jobspec; no resolved jobspec
-                        is exported.
-                      </Typography>
+                      {activeInput === "variables" && emptyVariables ? (
+                        <Typography variant="body2" color="text.secondary">
+                          No separate variable values were supplied.
+                        </Typography>
+                      ) : (
+                        <Box sx={{ flexGrow: 1 }} />
+                      )}
                       <Button
                         type="button"
                         variant="contained"

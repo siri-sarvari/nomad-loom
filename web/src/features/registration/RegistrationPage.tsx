@@ -1710,9 +1710,7 @@ export function RegistrationPage() {
                   }
                   inputRef={labelInput}
                   error={Boolean(review.labelError)}
-                  helperText={
-                    review.labelError ?? "Optional. Leave blank for no label."
-                  }
+                  helperText={review.labelError ?? undefined}
                   disabled={Boolean(submitting)}
                   size="small"
                   sx={{ maxWidth: narrow ? undefined : 480 }}
@@ -1750,9 +1748,6 @@ export function RegistrationPage() {
                     </Button>
                   </Tooltip>
                 </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  {defaultHelp}
-                </Typography>
               </Stack>
 
               <Box component="section" aria-label="Depends on">
@@ -1853,8 +1848,7 @@ export function RegistrationPage() {
                     review.candidates.value.length === 0 &&
                     review.dependencies.length === 0 && (
                       <Typography variant="body2" color="text.secondary">
-                        No other jobs are registered in this namespace. This
-                        registration can stand alone.
+                        No other jobs are registered in this namespace.
                       </Typography>
                     )}
                   {review.dependencyRefresh.status === "pending" && (

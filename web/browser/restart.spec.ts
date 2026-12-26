@@ -156,7 +156,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/1?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v1" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(
     page.getByRole("status").filter({
@@ -181,7 +181,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/catalog-api/versions/1?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(
     page.getByRole("status").filter({
@@ -211,7 +211,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/2?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v2" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(
     page.getByRole("status").filter({
@@ -219,7 +219,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     }),
   ).toBeVisible();
 
-  const selected = page.getByRole("region", { name: "Selected version" });
+  const selected = page.getByRole("region", { name: "Version details" });
   const history = page.getByRole("region", { name: "Version history" });
   await expect(history.getByRole("link", { name: /v1/ })).toContainText(
     "Default",
@@ -259,7 +259,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     selected.getByRole("button", { name: "Make default" }),
   ).toHaveCount(0);
 
-  await selected.getByRole("button", { name: "Edit" }).click();
+  await selected.getByRole("button", { name: "Edit label" }).click();
   const labelInput = page.getByRole("textbox", { name: "Version label" });
   await expect(labelInput).toHaveValue("candidate");
   await labelInput.fill("stable");
@@ -354,7 +354,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/1?namespace=${namespace}&q=cat`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v1" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(history.getByRole("link", { name: /v1/ })).toContainText(
     "original",
@@ -384,7 +384,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/2?namespace=${namespace}&q=cat`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v2" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(selected.getByText("stable", { exact: true })).toBeVisible();
   await expect(selected.getByText("Default", { exact: true })).toBeVisible();
@@ -410,7 +410,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
       .getByText("None"),
   ).toBeVisible();
   const incomingToggle = page.getByRole("button", {
-    name: "Incoming references across all versions (1)",
+    name: "Required by other jobs (all versions) (1)",
   });
   await incomingToggle.click();
   const incomingTable = page.getByRole("table", {
@@ -446,7 +446,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     sourceSection.getByText(
       "Original inputs may contain unmasked sensitive values.",
     ),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await sourceSection.getByRole("button", { name: "View source" }).click();
   const sourceRegion = page.getByRole("region", {
     name: `Source for ${namespace} / database v1`,
@@ -489,7 +489,10 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     page.getByRole("region", { name: "Review and register" }),
   ).toHaveCount(0);
   await expect(invalidEditor).toContainText('job "broken" {');
-  await page.getByRole("link", { name: "Jobs" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   const discardDialog = page.getByRole("dialog", {
     name: "Discard registration draft?",
   });
@@ -585,7 +588,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
       .getByText("None"),
   ).toBeVisible();
   const persistedIncoming = page.getByRole("button", {
-    name: "Incoming references across all versions (1)",
+    name: "Required by other jobs (all versions) (1)",
   });
   await persistedIncoming.click();
   const persistedIncomingTable = page.getByRole("table", {
@@ -615,7 +618,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/2?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v2" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   const persistedHistory = page.getByRole("region", {
     name: "Version history",
@@ -633,7 +636,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     persistedHistory.getByRole("link", { name: /v1/ }),
   ).not.toContainText("Default");
   const persistedSelected = page.getByRole("region", {
-    name: "Selected version",
+    name: "Version details",
   });
   await expect(
     persistedSelected.getByText("stable", { exact: true }),
@@ -643,7 +646,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/1?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v1" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(
     persistedSelected
@@ -681,10 +684,10 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/catalog-api/versions/1?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   const catalogSelected = page.getByRole("region", {
-    name: "Selected version",
+    name: "Version details",
   });
   await expect(
     catalogSelected
@@ -796,7 +799,7 @@ test("@focused completes the registry workflow across a Loom restart", async ({
     loom.origin + `/ui/jobs/database/versions/3?namespace=${namespace}`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v3" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(
     page.getByRole("status").filter({

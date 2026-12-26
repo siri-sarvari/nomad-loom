@@ -182,7 +182,7 @@ function JobsList({
                   Default version
                 </TableCell>
                 <TableCell sx={{ width: { xs: "33%", sm: "23%", md: "18%" } }}>
-                  Versions
+                  Version count
                 </TableCell>
               </TableRow>
             </TableHead>

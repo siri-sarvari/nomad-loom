@@ -174,7 +174,7 @@ test("@focused inspects the default version, selects history and restores it aft
   await expect(
     page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / catalog-api")).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Job sections" });
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
@@ -201,6 +201,12 @@ test("@focused inspects the default version, selects history and restores it aft
     "href",
     "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
+  await expect(
+    page.getByRole("img", { name: "Outgoing dependency" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Incoming dependency" }),
+  ).toBeVisible();
   await expectNoAxeViolations(page);
 
   await nav.getByRole("link", { name: "Versions (3)" }).click();
@@ -208,7 +214,7 @@ test("@focused inspects the default version, selects history and restores it aft
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute(
     "href",
@@ -218,9 +224,9 @@ test("@focused inspects the default version, selects history and restores it aft
     "aria-current",
     "page",
   );
-  const selected = page.getByRole("region", { name: "Selected version" });
+  const selected = page.getByRole("region", { name: "Version details" });
   await expect(
-    selected.getByRole("heading", { name: "Selected version v2" }),
+    selected.getByRole("heading", { name: /^Version v\d+/ }),
   ).toBeVisible();
   await expect(selected.getByText("stable")).toBeVisible();
   await expect(selected.getByText("Default", { exact: true })).toBeVisible();
@@ -254,7 +260,7 @@ test("@focused inspects the default version, selects history and restores it aft
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(selected.getByText("legacy")).toBeVisible();
   await expect(selected.getByText("Default", { exact: true })).toHaveCount(0);
@@ -266,7 +272,7 @@ test("@focused inspects the default version, selects history and restores it aft
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(selected.getByText("legacy")).toBeVisible();
   await expect(historyLinks.nth(1)).toContainText("Default");
@@ -276,7 +282,7 @@ test("@focused inspects the default version, selects history and restores it aft
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(selected.getByText("stable")).toBeVisible();
   await page.goForward();
@@ -284,7 +290,7 @@ test("@focused inspects the default version, selects history and restores it aft
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(selected.getByText("legacy")).toBeVisible();
   await page.goBack();
@@ -292,13 +298,13 @@ test("@focused inspects the default version, selects history and restores it aft
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await nav.getByRole("link", { name: "Overview" }).click();
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs/catalog-api?namespace=dev&q=cat",
   );
-  await expect(page.getByText("dev / catalog-api")).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await expect(defaultVersion.getByText("v2")).toBeVisible();
 
   expect(sent.length).toBeGreaterThan(0);
@@ -332,7 +338,7 @@ test("@focused handles missing jobs and versions while preserving namespace and 
   await expect(
     page.getByRole("heading", { level: 1, name: "missing" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / missing")).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Job not found in namespace “dev”."),
   ).toBeVisible();
@@ -357,9 +363,9 @@ test("@focused handles missing jobs and versions while preserving namespace and 
     loom.origin + "/ui/jobs/catalog-api/versions/99?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v99" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
-  const selected = page.getByRole("region", { name: "Selected version" });
+  const selected = page.getByRole("region", { name: "Version details" });
   await expect(
     selected.getByText("Version v99 was not found in namespace “dev”."),
   ).toBeVisible();
@@ -407,7 +413,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a/versions" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / a/versions")).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole("region", { name: "Default version" })
@@ -422,7 +428,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
     loom.origin + "/ui/jobs/a%2Fversions/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/versions v1" }),
+    page.getByRole("heading", { level: 1, name: "a/versions" }),
   ).toBeFocused();
   await expect(
     page.getByRole("region", { name: "Version history" }).getByRole("link"),
@@ -432,7 +438,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "a%2Fversions" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / a%2Fversions")).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole("region", { name: "Default version" })
@@ -441,9 +447,9 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
 
   await page.goto(loom.origin + "/ui/jobs/a/versions/2?namespace=dev");
   await expect(
-    page.getByRole("heading", { level: 1, name: "a v2" }),
+    page.getByRole("heading", { level: 1, name: "a" }),
   ).toBeFocused();
-  await expect(page.getByText("dev / a", { exact: true })).toBeVisible();
+  await expect(page.getByText("Namespace: dev", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Version history" }).getByRole("link"),
   ).toHaveCount(2);
@@ -506,12 +512,12 @@ test("@focused retries only the failed history read", async ({
   ).toBeVisible();
   await expect(
     page
-      .getByRole("region", { name: "Selected version" })
-      .getByRole("heading", { name: "Selected version v2" }),
+      .getByRole("region", { name: "Version details" })
+      .getByRole("heading", { name: /^Version v\d+/ }),
   ).toBeVisible();
   await expect(
     page
-      .getByRole("region", { name: "Selected version" })
+      .getByRole("region", { name: "Version details" })
       .getByText("Default", { exact: true }),
   ).toBeVisible();
   await expectNoAxeViolations(page);
@@ -554,12 +560,12 @@ test("@focused keeps narrow version history expandable without overflow", async 
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   const toggle = page.getByRole("button", { name: "History" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(
-    page.getByRole("region", { name: "Selected version" }),
+    page.getByRole("region", { name: "Version details" }),
   ).toBeVisible();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -573,10 +579,10 @@ test("@focused keeps narrow version history expandable without overflow", async 
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(
-    page.getByRole("region", { name: "Selected version" }).getByText("legacy"),
+    page.getByRole("region", { name: "Version details" }).getByText("legacy"),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -599,7 +605,7 @@ test("@focused announces pending version navigation", async ({
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -631,14 +637,14 @@ test("@focused announces pending version navigation", async ({
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeVisible();
   release();
   await expect(page).toHaveURL(
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await expect(page.getByText("Loading version v1…")).toHaveCount(0);
 });
@@ -702,7 +708,7 @@ test("@focused shows exact prerequisites and dependents including historical pin
   await expectNoAxeViolations(page);
 
   const toggle = page.getByRole("button", {
-    name: "Incoming references across all versions (3)",
+    name: "Required by other jobs (all versions) (3)",
   });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
@@ -734,9 +740,9 @@ test("@focused shows exact prerequisites and dependents including historical pin
     loom.origin + "/ui/jobs/database/versions/2?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v2" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
-  const selected = page.getByRole("region", { name: "Selected version" });
+  const selected = page.getByRole("region", { name: "Version details" });
   const selectedDepends = selected.getByRole("region", { name: "Depends on" });
   await expect(selectedDepends.getByText("Depends on (0)")).toBeVisible();
   await expect(selectedDepends.getByText("None")).toBeVisible();
@@ -757,10 +763,10 @@ test("@focused shows exact prerequisites and dependents including historical pin
     loom.origin + "/ui/jobs/reports/versions/1?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "reports v1" }),
+    page.getByRole("heading", { level: 1, name: "reports" }),
   ).toBeFocused();
   const reportsSelected = page.getByRole("region", {
-    name: "Selected version",
+    name: "Version details",
   });
   await expect(
     reportsSelected
@@ -823,7 +829,7 @@ test("@focused retries only a failed dependent-reference read", async ({
     ),
   ).toHaveCount(2);
   const toggle = page.getByRole("button", {
-    name: "Incoming references across all versions",
+    name: "Required by other jobs (all versions)",
   });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expectNoAxeViolations(page);
@@ -837,7 +843,7 @@ test("@focused retries only a failed dependent-reference read", async ({
   ).toBeVisible();
   await expect(requiredBy).toBeFocused();
   const updatedToggle = page.getByRole("button", {
-    name: "Incoming references across all versions (1)",
+    name: "Required by other jobs (all versions) (1)",
   });
   await expect(updatedToggle).toHaveAttribute("aria-expanded", "false");
   await updatedToggle.click();
@@ -888,7 +894,7 @@ test("@focused stacks relationship sections without overflow on narrow screens",
   expect(requiredBox).not.toBeNull();
   expect(requiredBox!.y).toBeGreaterThan(dependsBox!.y);
   const toggle = page.getByRole("button", {
-    name: "Incoming references across all versions (1)",
+    name: "Required by other jobs (all versions) (1)",
   });
   await toggle.click();
   await expect(
@@ -907,10 +913,10 @@ test("@focused stacks relationship sections without overflow on narrow screens",
 
   await page.goto(loom.origin + "/ui/jobs/database/versions/1?namespace=dev");
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v1" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   await expect(page.getByRole("button", { name: "History" })).toBeVisible();
-  const selected = page.getByRole("region", { name: "Selected version" });
+  const selected = page.getByRole("region", { name: "Version details" });
   const selectedDepends = selected.getByRole("region", {
     name: "Depends on",
   });
@@ -971,13 +977,13 @@ test("@focused changes defaults and labels while preserving registered inputs an
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
-  const selected = page.getByRole("region", { name: "Selected version" });
+  const selected = page.getByRole("region", { name: "Version details" });
   await expect(
     selected.getByRole("button", { name: "Make default" }),
   ).toHaveCount(0);
-  await selected.getByRole("button", { name: "Edit" }).click();
+  await selected.getByRole("button", { name: "Edit label" }).click();
   const labelInput = page.getByRole("textbox", { name: "Version label" });
   await expect(labelInput).toHaveValue("stable");
   await labelInput.fill("current");
@@ -998,11 +1004,13 @@ test("@focused changes defaults and labels while preserving registered inputs an
     loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   await selected.getByRole("button", { name: "Make default" }).click();
   const dialog = page.getByRole("dialog", { name: "Make v2 the default?" });
-  await expect(dialog.getByText("Namespace: dev")).toBeVisible();
+  await expect(
+    dialog.getByText("Namespace: dev", { exact: true }),
+  ).toBeVisible();
   await expect(dialog.getByText("Job ID: catalog-api")).toBeVisible();
   await expect(dialog.getByText("Current default: v1")).toBeVisible();
   await expect(dialog.getByText("Proposed default: v2")).toBeVisible();
@@ -1041,7 +1049,7 @@ test("@focused changes defaults and labels while preserving registered inputs an
       /Set the label for catalog-api v2 in namespace dev to “candidate”\./,
     ),
   ).toBeVisible();
-  await selected.getByRole("button", { name: "Edit" }).click();
+  await selected.getByRole("button", { name: "Edit label" }).click();
   await selected.getByRole("button", { name: "Remove label" }).click();
   await expect(
     page.getByText(/Removed the label from catalog-api v2 in namespace dev\./),
@@ -1133,24 +1141,24 @@ test("@focused preserves the newer default when a stale label edit conflicts acr
       loom.origin + "/ui/jobs/catalog-api/versions/2?namespace=dev",
     );
     await expect(
-      page.getByRole("heading", { level: 1, name: "catalog-api v2" }),
+      page.getByRole("heading", { level: 1, name: "catalog-api" }),
     ).toBeFocused();
     await second.goto(
       loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev",
     );
     await expect(
-      second.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+      second.getByRole("heading", { level: 1, name: "catalog-api" }),
     ).toBeFocused();
     const staleSelected = second.getByRole("region", {
-      name: "Selected version",
+      name: "Version details",
     });
     await expect(staleSelected.getByText("baseline")).toBeVisible();
     await expect(
-      staleSelected.getByRole("button", { name: "Edit" }),
+      staleSelected.getByRole("button", { name: "Edit label" }),
     ).toBeVisible();
 
     await page
-      .getByRole("region", { name: "Selected version" })
+      .getByRole("region", { name: "Version details" })
       .getByRole("button", { name: "Make default" })
       .click();
     const dialog = page.getByRole("dialog", { name: "Make v2 the default?" });
@@ -1165,7 +1173,7 @@ test("@focused preserves the newer default when a stale label edit conflicts acr
       currentPageHistory.getByRole("link", { name: /v2/ }),
     ).toContainText("Default");
 
-    await staleSelected.getByRole("button", { name: "Edit" }).click();
+    await staleSelected.getByRole("button", { name: "Edit label" }).click();
     const draft = second.getByRole("textbox", { name: "Version label" });
     await draft.fill("updated-label");
     await staleSelected.getByRole("button", { name: "Save" }).click();
@@ -1286,10 +1294,10 @@ test("@focused blocks leaving a version while unregister is pending and returns 
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat";
   await expect(page).toHaveURL(versionLocation);
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   const selected = page.locator(
-    '[role="region"][aria-label="Selected version"]',
+    '[role="region"][aria-label="Version details"]',
   );
   const dialog = await openUnregister(page);
   await expect(dialog.getByText("Registered versions: 1")).toBeVisible();
@@ -1335,7 +1343,9 @@ test("@focused cancels unregistration from either job tab", async ({
     page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   let dialog = await openUnregister(page);
-  await expect(dialog.getByText("Namespace: dev")).toBeVisible();
+  await expect(
+    dialog.getByText("Namespace: dev", { exact: true }),
+  ).toBeVisible();
   await expect(dialog.getByText("Job ID: catalog-api")).toBeVisible();
   await expect(dialog.getByText("Registered versions: 3")).toBeVisible();
   await expect(
@@ -1371,7 +1381,7 @@ test("@focused cancels unregistration from either job tab", async ({
     loom.origin + "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-api v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
   ).toBeFocused();
   dialog = await openUnregister(page);
   await expect(dialog.getByText("Registered versions: 3")).toBeVisible();
@@ -1458,7 +1468,7 @@ test("@focused closes unregistration when following a blocker to another job ver
     loom.origin + "/ui/jobs/database/versions/1?namespace=dev&q=db",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "database v1" }),
+    page.getByRole("heading", { level: 1, name: "database" }),
   ).toBeFocused();
   const dialog = await openUnregister(page);
   const table = dialog.getByRole("table", { name: "Incoming references" });
@@ -1467,7 +1477,7 @@ test("@focused closes unregistration when following a blocker to another job ver
     loom.origin + "/ui/jobs/catalog-worker/versions/1?namespace=dev&q=db",
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "catalog-worker v1" }),
+    page.getByRole("heading", { level: 1, name: "catalog-worker" }),
   ).toBeFocused();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(sent.filter((entry) => entry.method === "DELETE")).toEqual([]);

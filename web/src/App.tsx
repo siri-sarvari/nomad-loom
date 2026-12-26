@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   Box,
-  Button,
+  Breadcrumbs,
   Container,
   CssBaseline,
   Link,
@@ -16,47 +16,30 @@ import {
   RouterProvider,
   useLocation,
 } from "react-router";
-import { jobsUrl, readRoute, registerUrl } from "./urls";
+import { jobUrl, jobsUrl, readRoute, registerUrl } from "./urls";
 import { theme } from "./theme";
-import { borderVars } from "./theme/cssVariables";
 import { invalidateDependentsResources } from "./resources";
 import { BrandMark } from "./shared/BrandMark";
+import { NavTabs, NavTabLink } from "./shared/NavigationTabs";
+import { SelectField, type SelectOption } from "./shared/SelectField";
 
 type AppRouter = Parameters<typeof RouterProvider>[0]["router"];
+
+const appearanceOptions: SelectOption[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 function Appearance() {
   const { mode, setMode } = useColorScheme();
   return (
-    <Stack
-      component="label"
-      direction="row"
-      spacing={1}
-      sx={{ alignItems: "center" }}
-    >
-      <Typography variant="body2">Appearance</Typography>
-      <Box
-        component="select"
-        value={mode ?? "system"}
-        onChange={(event) =>
-          setMode(event.target.value as NonNullable<typeof mode>)
-        }
-        sx={{
-          font: "inherit",
-          fontSize: "0.875rem",
-          border: 1,
-          borderColor: borderVars.control,
-          borderRadius: 1,
-          p: 1,
-          minHeight: 40,
-          bgcolor: "background.paper",
-          color: "text.primary",
-        }}
-      >
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </Box>
-    </Stack>
+    <SelectField
+      label="Appearance"
+      value={mode ?? "system"}
+      options={appearanceOptions}
+      onChange={(value) => setMode(value as NonNullable<typeof mode>)}
+    />
   );
 }
 
@@ -64,22 +47,26 @@ export function Shell() {
   const location = useLocation();
   const route = readRoute(location);
   const selection = route && "namespace" in route ? route : undefined;
-  const title = !route
+  const pageTitle = !route
     ? "Page not found"
     : route.page === "register"
       ? "Register job"
       : route.page === "version"
-        ? route.id + " v" + route.version
+        ? `${route.id} v${route.version}`
         : route.page === "overview"
           ? route.id
-          : "Jobs";
+          : route.page === "jobs"
+            ? "Jobs"
+            : "Page not found";
   const heading = useRef<HTMLHeadingElement>(null);
   const namespace = selection?.namespace;
   const pathname = location.pathname;
+  const inspectionRoute =
+    route?.page === "overview" || route?.page === "version";
   useEffect(() => {
-    document.title = title + " · Nomad Loom";
+    document.title = pageTitle + " · Nomad Loom";
     heading.current?.focus();
-  }, [title, pathname, namespace]);
+  }, [pageTitle, pathname, namespace]);
   if (route?.page === "redirect") return null;
   return (
     <>
@@ -96,20 +83,21 @@ export function Shell() {
       >
         Skip to content
       </Link>
-      <Box
-        component="header"
-        sx={{
-          bgcolor: "background.paper",
-          borderBottom: 1,
-          borderColor: "divider",
-        }}
-      >
+      <Box component="header" sx={{ bgcolor: "background.paper" }}>
         <Container maxWidth="lg">
-          <Stack
-            direction="row"
-            sx={{ alignItems: "center", flexWrap: "wrap", gap: 2, py: 1.5 }}
-          >
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Stack direction="row" sx={{ alignItems: "center", gap: 2, py: 1.5 }}>
+            <Link
+              component={RouterLink}
+              to={jobsUrl()}
+              underline="none"
+              sx={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 1,
+                color: "text.primary",
+                "&:hover": { color: "primary.main" },
+              }}
+            >
               <BrandMark size={40} />
               <Typography
                 variant="h6"
@@ -121,33 +109,25 @@ export function Shell() {
                   Loom
                 </Box>
               </Typography>
-            </Stack>
-            <Stack
-              component="nav"
-              aria-label="Main"
-              direction="row"
-              spacing={1}
-              sx={{ mr: "auto" }}
-            >
-              <Button
-                component={RouterLink}
-                to={jobsUrl(selection)}
-                aria-current={route?.page === "jobs" ? "page" : undefined}
-                variant={selection ? "outlined" : "text"}
-              >
-                Jobs
-              </Button>
-              <Button
-                component={RouterLink}
-                to={registerUrl}
-                aria-current={route?.page === "register" ? "page" : undefined}
-                variant={route?.page === "register" ? "outlined" : "text"}
-              >
-                Register job
-              </Button>
-            </Stack>
+            </Link>
+            <Box sx={{ flexGrow: 1 }} />
             <Appearance />
           </Stack>
+          <NavTabs label="Main">
+            <NavTabLink
+              to={jobsUrl(selection)}
+              current={
+                route?.page === "jobs" ||
+                route?.page === "overview" ||
+                route?.page === "version"
+              }
+            >
+              Jobs
+            </NavTabLink>
+            <NavTabLink to={registerUrl} current={route?.page === "register"}>
+              Register job
+            </NavTabLink>
+          </NavTabs>
         </Container>
       </Box>
       <Container
@@ -155,25 +135,71 @@ export function Shell() {
         id="main"
         tabIndex={-1}
         maxWidth="lg"
-        sx={{ py: 5 }}
+        sx={{ py: inspectionRoute ? 3 : 5 }}
       >
-        <Typography
-          component="h1"
-          variant="h1"
-          ref={heading}
-          tabIndex={-1}
-          sx={{
-            mt: 1,
-            mb: 3,
-            width: "fit-content",
-            maxWidth: "100%",
-          }}
-        >
-          {title}
-        </Typography>
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Outlet />
-        </Paper>
+        {route?.page === "overview" || route?.page === "version" ? (
+          <Stack spacing={2.5}>
+            <Breadcrumbs
+              aria-label="Breadcrumb"
+              sx={{ "& .MuiBreadcrumbs-ol": { flexWrap: "wrap" } }}
+            >
+              <Link
+                component={RouterLink}
+                to={jobsUrl({ namespace: route.namespace, q: route.q })}
+                underline="hover"
+                color="inherit"
+              >
+                Jobs
+              </Link>
+              <Typography
+                component="h1"
+                variant="h5"
+                ref={heading}
+                tabIndex={-1}
+                sx={{
+                  fontWeight: 650,
+                  width: "fit-content",
+                  maxWidth: "100%",
+                }}
+              >
+                <Link
+                  component={RouterLink}
+                  to={jobUrl({
+                    namespace: route.namespace,
+                    id: route.id,
+                    q: route.q,
+                  })}
+                  underline="hover"
+                  color="inherit"
+                  aria-current={route.page === "overview" ? "page" : undefined}
+                >
+                  {route.id}
+                </Link>
+              </Typography>
+            </Breadcrumbs>
+            <Outlet />
+          </Stack>
+        ) : (
+          <>
+            <Typography
+              component="h1"
+              variant="h1"
+              ref={heading}
+              tabIndex={-1}
+              sx={{
+                mt: 1,
+                mb: 3,
+                width: "fit-content",
+                maxWidth: "100%",
+              }}
+            >
+              {pageTitle}
+            </Typography>
+            <Paper variant="outlined" sx={{ p: 3 }}>
+              <Outlet />
+            </Paper>
+          </>
+        )}
       </Container>
     </>
   );

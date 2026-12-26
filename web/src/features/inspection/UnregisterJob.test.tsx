@@ -362,7 +362,7 @@ it("keeps Unregister job in the header menu on both tabs and cancels with focus 
 
   const nav = screen.getByRole("navigation", { name: "Job sections" });
   await user.click(within(nav).getByRole("link", { name: "Versions (3)" }));
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v2" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
   const versionActions = screen.getByRole("button", { name: "Actions" });
   await user.click(versionActions);
   await user.click(
@@ -695,7 +695,7 @@ it("closes the dialog and requires a fresh check when navigating to another job"
   });
   vi.stubGlobal("fetch", store.send);
   const router = renderApp("/ui/jobs/job-a/versions/1?namespace=dev");
-  await screen.findByRole("heading", { level: 1, name: "job-a v1" });
+  await screen.findByRole("heading", { level: 1, name: "job-a" });
 
   const { dialog } = await openUnregister(user);
   await waitForEligible(dialog);
@@ -704,7 +704,7 @@ it("closes the dialog and requires a fresh check when navigating to another job"
   await act(async () => {
     await router.navigate("/ui/jobs/job-b/versions/1?namespace=dev");
   });
-  await screen.findByRole("heading", { level: 1, name: "job-b v1" });
+  await screen.findByRole("heading", { level: 1, name: "job-b" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(store.deletes).toEqual([]);
 
@@ -734,7 +734,7 @@ it.each([
   {
     tab: "version",
     path: "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
-    heading: "catalog-api v1",
+    heading: "catalog-api",
   },
 ])(
   "blocks navigation during removal on the $tab route and returns to Jobs after the pending write succeeds",
@@ -753,7 +753,7 @@ it.each([
     await screen.findByRole("heading", { level: 1, name: heading });
     const selected =
       tab === "version"
-        ? screen.getByRole("region", { name: "Selected version" })
+        ? screen.getByRole("region", { name: "Version details" })
         : null;
 
     const { dialog } = await openUnregister(user);
@@ -818,7 +818,7 @@ it("keeps the removal destination when an unrelated navigation races the success
   const router = renderApp(
     "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
 
   const { dialog } = await openUnregister(user);
   await waitForEligible(dialog);
@@ -855,7 +855,7 @@ it("returns to Jobs after staying on a blocked removal and then completing the w
   const router = renderApp(
     "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
 
   const { dialog } = await openUnregister(user);
   await waitForEligible(dialog);
@@ -909,7 +909,7 @@ it("keeps an unknown removal on the version route with a focused warning, retry 
   const router = renderApp(
     "/ui/jobs/catalog-api/versions/1?namespace=dev&q=cat",
   );
-  await screen.findByRole("heading", { level: 1, name: "catalog-api v1" });
+  await screen.findByRole("heading", { level: 1, name: "catalog-api" });
 
   const { dialog } = await openUnregister(user);
   await waitForEligible(dialog);
