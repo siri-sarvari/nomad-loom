@@ -370,7 +370,8 @@ For native debugging, run the same tests directly from `web/`; see
 for commands. To check navigation manually, start the embedded executable
 with Vite stopped, visit
 `/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm
-the heading remains `a/b v2` and the script loads from the same origin.
+the page heading remains `a/b`, the document title is `a/b v2 · Nomad Loom`
+and the script loads from the same origin.
 
 ## Verify interface changes visually
 
@@ -398,7 +399,8 @@ checks](#verify-in-browsers); it does not replace them.
 - Check navigation and controls: the brand links home, primary navigation
   uses tab/link affordances with active state, job screens show a clickable
   `Jobs / <job-id>` trail with secondary tabs and actions visible, and
-  selects/dropdowns keep comfortable inner padding from their borders.
+  selects/dropdowns (including the registration dependency version picker)
+  keep comfortable inner padding from their borders.
 - Check card and table surfaces: outlined cards and expandable cards have
   matching rounded corners and border color on all four corners regardless
   of sibling position, and tabular summaries (such as **Job summary**) have
@@ -422,9 +424,13 @@ checks](#verify-in-browsers); it does not replace them.
   height and page reading position stable.
 - Check layout stability for height-changing interactions across the app:
   accordions, disclosures, inline edits, dependency rows, validation/alerts,
-  notices, filtering and dialogs. Scroll to the affected control, trigger the
-  action, and confirm the anchor/control remains at the same viewport
-  position instead of jumping.
+  notices, filtering and dialogs. Test at a non-zero scroll position too,
+  including alerts or notices appearing or disappearing above the visible
+  content, and confirm the reading anchor remains at the same viewport
+  position instead of jumping. Confirm dialog action controls stay put as
+  dialog content loads or changes height. After scrolling to a submit
+  action, confirm an offscreen validation summary or error alert is revealed
+  when focused, while local inline-edit and retry focus stays in place.
 - For theme, palette or brand changes, also check the header mark and
   wordmark, favicon, alerts, editor colors and disabled controls in both
   light and dark appearance against the [visual identity

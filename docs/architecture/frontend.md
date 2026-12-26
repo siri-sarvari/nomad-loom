@@ -233,9 +233,11 @@ between standard controls and shared Loom behavior.
   surfaces or sections and clear scope labels.
 - Keep select controls on the shared `SelectField` component and control
   geometry in `web/src/theme/controls.ts`. Features and shared controls must
-  not render raw select elements; the frontend lint configuration rejects
-  them. Keep comfortable inner padding and minimum control heights in the
-  shared control/theme boundary rather than styling individual dropdowns.
+  not render raw select elements or feature-owned MUI `TextField select`
+  controls; the frontend lint configuration rejects them outside the shared
+  `SelectField` implementation. Keep comfortable inner padding and minimum
+  control heights in the shared control/theme boundary rather than styling
+  individual dropdowns.
 - Own card surfaces in the theme so outlined `Paper` cards and `Accordion`
   cards share one border radius and border color regardless of sibling
   position or expanded state. Do not rely on MUI's first/last-of-type
@@ -251,15 +253,21 @@ between standard controls and shared Loom behavior.
   repeated context. Essential warnings may be attached to the relevant
   action through a compact accessible cue instead of standalone sentences.
 - Own focus and viewport stability through the shared helpers in
-  `web/src/shared/viewport.ts`. Local programmatic focus moves use
-  `focusWithoutScroll` (`preventScroll: true`) so retries, alerts, inline edits
-  and source/viewer focus do not scroll the page; route-level heading focus
-  remains intentional navigation. Use `useViewportAnchor` on the stable
-  container/heading of height-changing interactions so the user's reading
-  position is preserved when content above expands, collapses or changes.
-  Reserve predictable space for loading/ready/error states where practical
-  (for example source viewer skeletons and fixed code viewport), and keep
-  height-changing controls and actions from moving under the pointer.
+  `web/src/shared/viewport.ts`. Use `focusWithoutScroll` (`preventScroll:
+  true`) for local programmatic focus moves whose targets are already visible:
+  inline edits, retries at clicked controls, closing dialogs, source viewer
+  focus and search clearing. Use `focusWithReveal` for validation summaries,
+  alerts, notices and step-transition regions that may sit offscreen, revealing
+  them so focused feedback remains visible; route-level heading focus remains
+  intentional navigation. Use `useViewportAnchor` on the stable
+  container/heading of height-changing interactions so the user's visible
+  reading position is preserved when content above expands, collapses or
+  changes. Offscreen anchors and scroll changes from user input or native
+  scroll anchoring take precedence over the hook's adjustment. Reserve
+  predictable space for loading/ready/error states where practical (for
+  example source viewer skeletons and fixed code viewport), keep
+  height-changing controls and actions from moving under the pointer, and
+  keep modal dialog action controls stationary with `ConfirmDialog`.
 - Only the shared editor imports CodeMirror. It presents editable inputs,
   read-only previews and diagnostics. Local syntax feedback cannot certify
   a jobspec. Keep syntax extensions and editor styling inside this boundary.

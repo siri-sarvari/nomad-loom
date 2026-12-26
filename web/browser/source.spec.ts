@@ -168,6 +168,12 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   await expect(jobspecEditor).toBeVisible();
   await expect(jobspecEditor).toHaveAttribute("contenteditable", "false");
   await expect(jobspecEditor).toContainText("café 雪 sentinel-secret");
+  const jobspecOverflow = await jobspecEditor.evaluate((element) => {
+    const scroller = element.closest(".cm-scroller");
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : null;
+  });
+  expect(jobspecOverflow).not.toBeNull();
+  expect(jobspecOverflow!).toBeLessThanOrEqual(0);
   const hclColors = await jobspecEditor.evaluate(
     (element) =>
       new Set(
@@ -198,6 +204,12 @@ test("@focused retrieves and downloads uploaded source with exact fidelity and b
   await expect(variablesViewer).toContainText(
     '{"serial":9007199254740993,"token":"sentinel-secret"}',
   );
+  const variablesOverflow = await variablesViewer.evaluate((element) => {
+    const scroller = element.closest(".cm-scroller");
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : null;
+  });
+  expect(variablesOverflow).not.toBeNull();
+  expect(variablesOverflow!).toBeLessThanOrEqual(0);
   const variablesDownload = await downloadBytes(page, "Download variables");
   expect(variablesDownload.filename).toBe(
     "production_catalog-api_v1.variables.json",

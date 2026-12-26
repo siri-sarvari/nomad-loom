@@ -25,7 +25,6 @@ import {
   DialogTitle,
   FormControlLabel,
   Link,
-  MenuItem,
   Stack,
   Tab,
   Tabs,
@@ -46,8 +45,9 @@ import {
 import { invalidateDependentsResources } from "../../resources";
 import { CodeEditor, type EditorDiagnostic } from "../../shared/CodeEditor";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { SelectField } from "../../shared/SelectField";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
-import { focusWithoutScroll } from "../../shared/viewport";
+import { focusWithReveal } from "../../shared/viewport";
 import type { RegistrationNotice } from "../../shared/registrationNotice";
 import { borderVars } from "../../theme/cssVariables";
 import { jobUrl, jobsUrl, versionUrl } from "../../urls";
@@ -326,6 +326,20 @@ function DependencyRowEditor({
       : row.versions.status === "ready"
         ? "No versions available"
         : "Loading versions…";
+  const selectedVersion =
+    row.version !== null &&
+    choices.some((choice) => choice.version === row.version)
+      ? String(row.version)
+      : "";
+  const versionOptions = [
+    ...(selectedVersion === ""
+      ? [{ value: "", label: versionPlaceholder, disabled: true }]
+      : []),
+    ...choices.map((choice) => ({
+      value: String(choice.version),
+      label: versionLabel(choice),
+    })),
+  ];
   const invalidField =
     incomplete &&
     (!row.jobId || (row.versions.status === "ready" && row.version === null));
@@ -415,39 +429,23 @@ function DependencyRowEditor({
           )}
           sx={{ flex: narrow ? undefined : "1 1 220px", minWidth: 0 }}
         />
-        <TextField
-          select
+        <SelectField
           label="Version"
-          size="small"
-          value={
-            choices.some((choice) => choice.version === row.version)
-              ? (row.version ?? "")
-              : ""
-          }
-          onChange={(event) => {
-            const next = Number(event.target.value);
+          showLabel
+          native={false}
+          value={selectedVersion}
+          options={versionOptions}
+          onChange={(nextValue) => {
+            const next = Number(nextValue);
             if (Number.isSafeInteger(next) && next > 0) {
               onVersionChange(row.rowId, next);
             }
           }}
           disabled={disabled || !row.jobId || row.versions.status !== "ready"}
           error={invalidField && Boolean(row.jobId)}
-          sx={{
-            flex: narrow ? undefined : "1 1 150px",
-            minWidth: narrow ? undefined : 150,
-          }}
-        >
-          {choices.length === 0 && (
-            <MenuItem value="" disabled>
-              {versionPlaceholder}
-            </MenuItem>
-          )}
-          {choices.map((choice) => (
-            <MenuItem key={choice.version} value={choice.version}>
-              {versionLabel(choice)}
-            </MenuItem>
-          ))}
-        </TextField>
+          minWidth={narrow ? 0 : 150}
+          sx={{ flex: narrow ? undefined : "1 1 150px" }}
+        />
         <Button
           type="button"
           color="inherit"
@@ -685,22 +683,22 @@ export function RegistrationPage() {
     previousStep.current = draft.step;
     if (draft.step === "definition" && draft.evaluation.status === "failed")
       return;
-    focusWithoutScroll(stepRegion.current);
+    focusWithReveal(stepRegion.current);
   }, [draft.step, draft.evaluation.status]);
 
   useEffect(() => {
     if (draft.step === "definition" && evaluation.status === "failed") {
-      focusWithoutScroll(errorSummary.current);
+      focusWithReveal(errorSummary.current);
     }
   }, [draft.step, evaluation]);
 
   useEffect(() => {
-    if (review?.job.status === "failed") focusWithoutScroll(jobError.current);
+    if (review?.job.status === "failed") focusWithReveal(jobError.current);
   }, [review?.job]);
 
   useEffect(() => {
     if (review?.conflictRefresh.status === "failed" || review?.staleNotice)
-      focusWithoutScroll(conflictError.current);
+      focusWithReveal(conflictError.current);
   }, [review?.conflictRefresh, review?.staleNotice]);
 
   useEffect(() => {
@@ -708,18 +706,17 @@ export function RegistrationPage() {
       review?.submission.status === "failed" &&
       review.submission.failure.category !== "dependencies"
     )
-      focusWithoutScroll(reviewError.current);
+      focusWithReveal(reviewError.current);
   }, [review?.submission]);
 
   useEffect(() => {
-    if (review?.dependencyNotice)
-      focusWithoutScroll(dependencyNoticeRef.current);
+    if (review?.dependencyNotice) focusWithReveal(dependencyNoticeRef.current);
     else if (review?.dependencyRefresh.status === "failed")
-      focusWithoutScroll(dependencyRefreshError.current);
+      focusWithReveal(dependencyRefreshError.current);
   }, [review?.dependencyNotice, review?.dependencyRefresh]);
 
   useEffect(() => {
-    if (draft.uncertain) focusWithoutScroll(uncertainNotice.current);
+    if (draft.uncertain) focusWithReveal(uncertainNotice.current);
   }, [draft.uncertain]);
 
   function loadJob(target: JobTarget, retry: boolean) {
@@ -1094,13 +1091,13 @@ export function RegistrationPage() {
         type: "labelInvalid",
         message: "Enter a label or clear the field.",
       });
-      focusWithoutScroll(labelInput.current);
+      focusWithReveal(labelInput.current);
       return;
     }
     const incomplete = incompleteDependency(review);
     if (incomplete) {
       dispatch({ type: "incompleteDependency", rowId: incomplete.rowId });
-      focusWithoutScroll(rowRefs.current.get(incomplete.rowId));
+      focusWithReveal(rowRefs.current.get(incomplete.rowId));
       return;
     }
     const payload = buildRegistrationPayload(draft);
@@ -1738,7 +1735,7 @@ export function RegistrationPage() {
                     }
                     label="Make this version the default"
                   />
-                  <Tooltip title={defaultHelp}>
+                  <Tooltip title={defaultHelp} describeChild>
                     <Button
                       type="button"
                       color="inherit"

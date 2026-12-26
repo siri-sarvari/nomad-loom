@@ -21,7 +21,7 @@ import type { JobDetail, VersionDetail } from "../../loaders";
 import { AutoDismissNotice } from "../../shared/AutoDismissNotice";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useNarrowLayout } from "../../shared/useNarrowLayout";
-import { focusWithoutScroll } from "../../shared/viewport";
+import { focusWithReveal, focusWithoutScroll } from "../../shared/viewport";
 import { VersionIdentity } from "../../shared/VersionMetadata";
 import {
   useInspectionWriteNavigation,
@@ -277,20 +277,20 @@ export function VersionActions({
   }, [defaultFlow, refreshing, onFocusSelectedVersion]);
 
   useEffect(() => {
-    if (labelConflictRefreshed) focusWithoutScroll(labelConflictNotice.current);
+    if (labelConflictRefreshed) focusWithReveal(labelConflictNotice.current);
   }, [labelConflictRefreshed]);
 
   useEffect(() => {
-    if (labelWriteError) focusWithoutScroll(labelWriteErrorNotice.current);
+    if (labelWriteError) focusWithReveal(labelWriteErrorNotice.current);
   }, [labelWriteError]);
 
   useEffect(() => {
     if ((defaultRefreshed && defaultReason) || defaultRecoveryFailed)
-      focusWithoutScroll(defaultWarning.current);
+      focusWithReveal(defaultWarning.current);
   }, [defaultRefreshed, defaultReason, defaultRecoveryFailed]);
 
   useEffect(() => {
-    if (defaultFlowError) focusWithoutScroll(defaultError.current);
+    if (defaultFlowError) focusWithReveal(defaultError.current);
   }, [defaultFlowError]);
 
   function beginWrite(kind: InspectionWriteKind) {

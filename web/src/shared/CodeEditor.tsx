@@ -216,7 +216,7 @@ export function CodeEditor({
   const view = useRef<EditorView | null>(null);
   const [attributes] = useState(() => new Compartment());
   const [languageConfig] = useState(() => new Compartment());
-  const initialLanguage = useRef(language);
+  const languageRef = useRef(language);
   const appliedLanguage = useRef(language);
   const onChangeRef = useRef(onChange);
   const appliedValue = useRef(value);
@@ -227,6 +227,10 @@ export function CodeEditor({
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   useEffect(() => {
     diagnosticsRef.current = diagnostics;
@@ -249,7 +253,7 @@ export function CodeEditor({
 
   useEffect(() => {
     if (!host.current) return;
-    appliedLanguage.current = initialLanguage.current;
+    appliedLanguage.current = languageRef.current;
     const state = EditorState.create({
       doc: valueRef.current,
       extensions: [
@@ -259,7 +263,7 @@ export function CodeEditor({
         bracketMatching(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         syntaxHighlighting(highlight),
-        languageConfig.of(languageSupport(initialLanguage.current)),
+        languageConfig.of(languageSupport(languageRef.current)),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
         attributes.of(
@@ -338,7 +342,8 @@ export function CodeEditor({
           ? { height, minHeight: height, maxHeight: height }
           : {}),
         maxHeight: resolvedMaxHeight,
-        "--loom-editor-min-height": `${resolvedMinHeight}px`,
+        "--loom-editor-min-height":
+          height !== undefined ? "0px" : `${resolvedMinHeight}px`,
         bgcolor: "background.paper",
         "& .cm-editor": {
           maxHeight: resolvedMaxHeight,

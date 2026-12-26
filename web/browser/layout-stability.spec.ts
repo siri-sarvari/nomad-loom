@@ -1,6 +1,10 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { test } from "./fixture";
-import { captureAnchorTop, expectAnchorStable } from "./stability";
+import {
+  captureAnchorTop,
+  expectAnchorStable,
+  expectInViewport,
+} from "./stability";
 
 function jobspec(id: string, namespace = "dev") {
   return `job "${id}" {
@@ -240,4 +244,183 @@ test("@focused keeps registration dependency controls stable when adding and rem
   await row.getByRole("button", { name: "Remove" }).click();
   await expect(row).toHaveCount(0);
   await expectAnchorStable(page, addDependency, addTop);
+});
+
+test("@focused keeps the visible overview anchor stable when an offscreen source viewer rerenders", async ({
+  page,
+  consoleGuard,
+  loom,
+  request,
+}) => {
+  consoleGuard.allowHttpError(500, 1);
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "baseline",
+  });
+  await registerVersion(request, loom.origin, "dev", "catalog-api", {
+    label: "stable",
+  });
+  let failVersions = true;
+  await page.route("**/v1/jobs/catalog-api/versions?namespace=dev", (route) => {
+    if (!failVersions) return route.continue();
+    failVersions = false;
+    return route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "internal_error",
+        message: "Summary unavailable.",
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev");
+  const summaryHeading = page.getByRole("heading", { name: "Job summary" });
+  const retry = page.getByRole("button", { name: "Retry summary" });
+  await expect(retry).toBeVisible();
+  await summaryHeading.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - 80);
+  });
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  expect(scrollBefore).toBeGreaterThan(0);
+  const summaryTop = await captureAnchorTop(page, summaryHeading);
+  const sourceHeading = page.getByRole("heading", {
+    name: "Source",
+    exact: true,
+  });
+  expect(
+    await sourceHeading.evaluate(
+      (element) => element.getBoundingClientRect().top,
+    ),
+  ).toBeGreaterThan(560);
+
+  await retry.click();
+  await expect(
+    page.getByRole("region", { name: "Job summary" }).getByText("stable (v2)"),
+  ).toBeVisible();
+  await expectAnchorStable(page, summaryHeading, summaryTop);
+});
+
+test("@focused keeps visible jobs stable when a removal notice above them disappears", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  for (let index = 1; index <= 6; index += 1) {
+    await registerVersion(request, loom.origin, "dev", `job-0${index}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev");
+  await page.getByRole("button", { name: "Actions" }).click();
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "Unregister job" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Unregister job?" });
+  await dialog.getByRole("button", { name: "Unregister job" }).click();
+  await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
+
+  const notice = page.getByRole("status").filter({
+    hasText: /catalog-api was removed from namespace dev/,
+  });
+  await expect(notice).toBeVisible();
+  const anchorRow = page
+    .getByRole("table", { name: "Jobs in namespace dev" })
+    .getByRole("row", { name: /job-01/ });
+  await anchorRow.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - 120);
+  });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(
+    await notice.evaluate((element) => element.getBoundingClientRect().bottom),
+  ).toBeLessThanOrEqual(0);
+  const rowTop = await captureAnchorTop(page, anchorRow);
+  await page.mouse.move(0, 0);
+  await expect(notice).toHaveCount(0, { timeout: 8_000 });
+  await expectAnchorStable(page, anchorRow, rowTop);
+});
+
+test("@focused reveals offscreen validation and step focus without displacing controls", async ({
+  page,
+  consoleGuard,
+  loom,
+}) => {
+  consoleGuard.allowHttpError(404);
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto(loom.origin + "/ui/register");
+  const evaluate = page.getByRole("button", {
+    name: "Evaluate and continue",
+  });
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await evaluate.click();
+  const alert = page.getByRole("alert").filter({
+    hasText: "Choose an HCL jobspec file or paste a jobspec before evaluating.",
+  });
+  await expect(alert).toBeFocused();
+  await expectInViewport(page, alert);
+
+  await page.getByRole("tab", { name: "Paste HCL" }).click();
+  const editor = page.getByRole("textbox", { name: "HCL jobspec" });
+  await editor.click();
+  await page.keyboard.insertText(jobspec("catalog-api"));
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  await evaluate.click();
+  const review = page.getByRole("region", { name: "Review and register" });
+  await expect(review).toBeVisible();
+  await expect(review).toBeFocused();
+  const top = await review.evaluate(
+    (element) => element.getBoundingClientRect().top,
+  );
+  expect(top).toBeGreaterThanOrEqual(-1);
+  expect(top).toBeLessThan(500);
+});
+
+test("@focused keeps dialog actions stable while eligibility loads", async ({
+  page,
+  loom,
+  request,
+}) => {
+  await registerVersion(request, loom.origin, "dev", "catalog-api");
+  await page.goto(loom.origin + "/ui/jobs/catalog-api?namespace=dev");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "catalog-api" }),
+  ).toBeVisible();
+  let releaseJob!: () => void;
+  const jobGate = new Promise<void>((resolve) => {
+    releaseJob = resolve;
+  });
+  let releaseDependents!: () => void;
+  const dependentsGate = new Promise<void>((resolve) => {
+    releaseDependents = resolve;
+  });
+  await page.route("**/v1/jobs/catalog-api?namespace=dev", async (route) => {
+    await jobGate;
+    await route.continue();
+  });
+  await page.route(
+    "**/v1/jobs/catalog-api/dependents?namespace=dev",
+    async (route) => {
+      await dependentsGate;
+      await route.continue();
+    },
+  );
+  await page.getByRole("button", { name: "Actions" }).click();
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "Unregister job" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Unregister job?" });
+  await expect(dialog.getByText(/Checking whether/)).toBeVisible();
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  const actionsTop = await captureAnchorTop(page, cancel);
+  releaseJob();
+  releaseDependents();
+  await expect(dialog.getByText("Registered versions: 1")).toBeVisible();
+  await expectAnchorStable(page, cancel, actionsTop);
 });

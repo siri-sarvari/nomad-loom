@@ -31,3 +31,14 @@ export async function expectAnchorStable(
     `expected anchor top to stay near ${expectedTop}px but moved to ${actualTop}px`,
   ).toBeLessThanOrEqual(tolerance);
 }
+
+export async function expectInViewport(page: Page, target: Locator) {
+  await settleLayout(page);
+  const box = await target.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box, "expected target to have a bounding box").not.toBeNull();
+  expect(viewport).not.toBeNull();
+  if (!box || !viewport) return;
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+}

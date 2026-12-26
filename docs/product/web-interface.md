@@ -104,13 +104,13 @@ browser history restores that selection.
 ```text
 Jobs / api-gateway                                      Actions v
 
-Overview    Versions (2)
+Overview    Versions (3)
 
 Job summary
 Namespace             development
 Registered versions   3
 First registered      Version v1 · 10 Dec 2026
-Latest registered     Version v2 · 15 Dec 2026
+Latest registered     Version v3 · 18 Dec 2026
 Labels                stable (v2)
 Required by other jobs 1 job · 1 reference
 
@@ -120,7 +120,7 @@ Registered 15 Dec 2026                         View version
 Depends on           Required by
   database v1          gateway v1
 
-> Required by other jobs (all versions) (2)
+> Required by other jobs (all versions) (1)
 ```
 
 Overview starts with a job-wide **Job summary** card that is not specific to
@@ -151,12 +151,14 @@ direction indicators (an icon with accessible direction text) on `Depends on`
 Jobs / catalog-api                                     Actions v
  Overview  [Versions (3)]
 
-History                    Version v3
-> v3   18 Dec 2026         Edit label            Make default
-  v2   15 Dec 2026         Registered 18 Dec 2026
-       stable  Default     Depends on (1)        Required by (0)
-  v1   10 Dec 2026           database v2           None
-                           View source
+History                                Version v3
+> Version v3             18 Dec 2026   Add label      Make default
+  Version v2 · stable    15 Dec 2026   Default
+  Version v1             10 Dec 2026
+                                       Registered 18 Dec 2026
+                                       Depends on (1)   Required by (0)
+                                         database v2      None
+                                       View source
 ```
 
 List versions newest first in consistent structured rows. Include the
@@ -373,10 +375,14 @@ this view. Omit it from subsequent populated lists unless it is `default`.
   changes content height: source viewer open/loading/ready/hide, tabs,
   disclosures, inline edits, dependency rows, validation messages, alerts
   and notices. Reserve space for predictable loading/ready states, move
-  focus locally without scrolling the page, and avoid moving clicked controls
-  unexpectedly. Intentional route/page navigation may move focus to the
-  destination heading. Never leave a height-changing control or the content
-  being read displaced under the viewport.
+  focus locally without scrolling when the target is already visible, and
+  avoid moving clicked controls unexpectedly. When validation, alerts,
+  notices or step transitions focus an offscreen target, reveal it so the
+  feedback and focus remain visible. Keep modal dialog action controls
+  stationary while dialog content loads or changes height. Intentional
+  route/page navigation may move focus to the destination heading. Never
+  leave a height-changing control or the content being read displaced under
+  the viewport.
 - **Keyboard.** Provide a skip link, logical tab order and visible focus.
   Focus the heading after navigation. Preserve focus during filtering and
   refresh. Allow Tab to leave editors. Trap focus only in modal dialogs,

@@ -18,7 +18,7 @@ import type { Dependent, JobDetail } from "../../loaders";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { IncomingReferencesTable } from "../../shared/IncomingReferencesTable";
 import type { RemovalNotice } from "../../shared/removalNotice";
-import { focusWithoutScroll } from "../../shared/viewport";
+import { focusWithReveal, focusWithoutScroll } from "../../shared/viewport";
 import { jobsUrl } from "../../urls";
 import {
   useInspectionWriteNavigation,
@@ -138,21 +138,21 @@ export function UnregisterJob({ target, q }: { target: Target; q: string }) {
   }, [open]);
 
   useEffect(() => {
-    if (warning) focusWithoutScroll(warningNotice.current);
+    if (warning) focusWithReveal(warningNotice.current);
   }, [warning]);
 
   useEffect(() => {
-    if (writeError) focusWithoutScroll(writeErrorNotice.current);
+    if (writeError) focusWithReveal(writeErrorNotice.current);
   }, [writeError]);
 
   useEffect(() => {
     if (phase.kind === "failed" && !warning)
-      focusWithoutScroll(checkErrorNotice.current);
+      focusWithReveal(checkErrorNotice.current);
   }, [phase.kind, warning]);
 
   useEffect(() => {
     if (phase.kind === "missing" && !warning)
-      focusWithoutScroll(missingNotice.current);
+      focusWithReveal(missingNotice.current);
   }, [phase.kind, warning]);
 
   function finishRemoval(token?: InspectionWriteToken) {

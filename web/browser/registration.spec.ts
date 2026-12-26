@@ -240,8 +240,19 @@ test("@focused registers an uploaded jobspec and navigates to the new version", 
   });
   await expect(defaultCheckbox).toBeChecked();
   await expect(defaultCheckbox).toBeDisabled();
-  await page.getByRole("button", { name: "About the default version" }).hover();
+  const defaultInfo = page.getByRole("button", {
+    name: "About the default version",
+  });
+  await defaultInfo.hover();
   await expect(page.getByRole("tooltip")).toContainText(
+    "The first version of a job automatically becomes the default.",
+  );
+  await page.keyboard.press("Escape");
+  await defaultInfo.focus();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "The first version of a job automatically becomes the default.",
+  );
+  await expect(defaultInfo).toHaveAccessibleDescription(
     "The first version of a job automatically becomes the default.",
   );
   await page.keyboard.press("Escape");
@@ -2191,6 +2202,19 @@ test("@focused keeps registration layouts usable on narrow screens", async ({
   const row = await dependencyRow(page, 1);
   await selectDependencyJob(row, "postgres");
   await expect(row.getByText("v1 (Default)")).toBeVisible();
+  const versionPadding = await row
+    .getByRole("combobox", { name: "Version" })
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        top: Number.parseFloat(style.paddingTop),
+        left: Number.parseFloat(style.paddingLeft),
+        right: Number.parseFloat(style.paddingRight),
+      };
+    });
+  expect(versionPadding.top).toBeGreaterThanOrEqual(8);
+  expect(versionPadding.left).toBeGreaterThanOrEqual(12);
+  expect(versionPadding.right).toBeGreaterThanOrEqual(32);
   await expectNoAxeViolations(page);
 
   const layout = await page.evaluate(() => {

@@ -170,6 +170,37 @@ it("applies syntax highlighting to HCL and JSON source", async () => {
   });
 });
 
+it("keeps the current language when readOnly changes after a language switch", async () => {
+  const value = '{"serial":9007199254740993,"enabled":true}';
+  const { container, rerender } = render(
+    <CodeEditor
+      label="Source"
+      language="hcl"
+      value={'job "api" {}'}
+      readOnly
+    />,
+  );
+  rerender(
+    <CodeEditor label="Source" language="json" value={value} readOnly />,
+  );
+  await waitFor(() => {
+    expect(container.querySelector(".cm-content")?.textContent).toBe(value);
+  });
+  const expected = container.querySelector(".cm-content")!.innerHTML;
+
+  rerender(
+    <CodeEditor
+      label="Source"
+      language="json"
+      value={value}
+      readOnly={false}
+    />,
+  );
+  await waitFor(() => {
+    expect(container.querySelector(".cm-content")!.innerHTML).toBe(expected);
+  });
+});
+
 it("supports a fixed viewer height for stable layouts", () => {
   const { container } = render(
     <CodeEditor label="Read only" readOnly height={240} value="job {}" />,
