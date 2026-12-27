@@ -84,7 +84,7 @@ selects and dropdowns.
 Redirect `/` and `/ui` to `/ui/jobs?namespace=default`. A job named
 `register` remains addressable under Jobs. Follow the [exact identity
 rules](../architecture/decisions/0014-browser-identity.md) for all links,
-including IDs with slashes, literal percent escapes, Unicode, `?` or `#`.
+including IDs with literal percent escapes, Unicode, `?` or `#`.
 
 Use links that support copying, middle-click and opening a new tab.
 Carry optional search text in `q` through job and version links and back

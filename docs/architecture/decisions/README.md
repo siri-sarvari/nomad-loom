@@ -26,3 +26,4 @@ a specific decision.
 | Shared controls, styling and editor ownership | [0018 — Interface components](0018-interface-components.md) |
 | Sensitive drafts and source fidelity | [0019 — Browser inputs](0019-browser-inputs.md) |
 | Visual identity and design tokens | [0020 — Visual identity and design tokens](0020-visual-identity-and-design-tokens.md) |
+| Job IDs addressable throughout the lifecycle | [0021 — Forward slashes in job IDs](0021-job-id-slashes.md) |

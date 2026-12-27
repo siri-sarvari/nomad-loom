@@ -41,8 +41,9 @@ from the evaluated jobspec. Neither the URL nor a client assertion can
 override it.
 
 Encode each job ID as a single URL path segment. Split the escaped path
-before decoding each segment once. Otherwise an encoded slash in an ID
-such as `a%2Fversions` could be mistaken for a route separator.
+before decoding each segment once. The ID `a%2Fversions` travels as
+`a%252Fversions`. A second decoding pass would introduce a
+[forbidden slash](decisions/0021-job-id-slashes.md).
 
 Browsers can normalize `.` and `..` path segments even when percent-encoded.
 Apply the job model’s identifier restrictions at registration so every

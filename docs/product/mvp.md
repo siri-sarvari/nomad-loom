@@ -250,7 +250,6 @@ to evaluate which jobs to include in Start and Stop requests.
 | [Readiness signals and timeouts](open-questions.md#readiness) | During orchestration design |
 | [Job-level authorization](open-questions.md#job-level-authorization) | During authorization design |
 | [Nomad request identity](open-questions.md#nomad-request-identity) | Before Nomad integration |
-| [Nomad job ID routing](open-questions.md#addressing-job-ids-through-nomads-http-api) | Before implementing workload operations |
 | [Dependency permissions](open-questions.md#dependency-permissions) | During authorization and orchestration design |
 
 ## Delivery plan
