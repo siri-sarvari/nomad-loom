@@ -177,7 +177,8 @@ same order and require fresh review before retrying.
 
 Keep the reviewed default and its registry index together for Run.
 Explicit version selection targets that version independently. Preserve
-the exact operation and Nomad revision acknowledged in a confirmation.
+the operation ID and Nomad job modification index reviewed for
+[confirmation](api-conventions.md#concurrent-edits) when applicable.
 A conflict requires renewed review. Never substitute values from a poll.
 
 After success, refresh affected metadata, history and relationships.

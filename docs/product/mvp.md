@@ -389,5 +389,7 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   During a rolling update, verify that running versions follow the
   allocations. Change the job externally and confirm that Loom reports
   [unidentified versions](job-model.md#running-versions-and-external-changes)
-  without rewriting the registry. Verify Run is blocked for an unidentified
-  active version and Stop requires fresh confirmation.
+  without rewriting the registry. With one identified and one unidentified
+  running allocation, verify Run is blocked and Stop requires confirmation.
+  Change the Nomad job modification index before confirming. Verify Loom
+  requests fresh confirmation without sending the Stop.

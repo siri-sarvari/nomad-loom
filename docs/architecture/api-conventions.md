@@ -138,7 +138,10 @@ missing required indexes without partial changes. After an index conflict,
 refresh the job before retrying.
 
 A default Run can supply the registry index. Check it when resolving the
-default. For confirmation, bind acknowledgement of a prior uncertain
-attempt to its operation ID and approval of an external revision on Stop
-to the Nomad job modification index. Accept both together. Recheck both
-under per-job exclusion and request fresh confirmation if either changed.
+default. Bind acknowledgement of a prior uncertain attempt to its
+operation ID. For [unidentified versions](../product/job-model.md#running-versions-and-external-changes),
+bind Stop confirmation solely to Nomad's current job modification index
+(`JobModifyIndex`). The displayed Nomad version and Loom registry index
+cannot substitute for it. Accept both acknowledgements together. Recheck
+each required value under per-job exclusion and request fresh confirmation
+if it changed.

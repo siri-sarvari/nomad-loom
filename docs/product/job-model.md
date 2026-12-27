@@ -67,10 +67,11 @@ from what is running.
 
 Distinguish two kinds of uncertainty.
 
-- If the exact target is active but Loom cannot identify its version,
-  block Run. Allow Stop only after explicit confirmation of the observed
-  Nomad revision. Recheck that revision before acting. A change requires
-  fresh confirmation. Never import an external definition on refresh.
+- Block Run if the active Nomad revision or any running allocation
+  cannot be attributed to a Loom version. This includes a rollout with
+  both identified and unidentified allocations. Allow Stop only after
+  explicit [confirmation](../architecture/api-conventions.md#concurrent-edits)
+  of the observed job. Never import an external definition on refresh.
 - If Loom cannot verify the target's state, report that uncertainty and
   block operations that require a fresh observation. Only confirmed
   absence establishes that a missing job is stopped. An incomplete list
