@@ -157,6 +157,19 @@ containing a token. Tokenless mode forbids a token file. Reject invalid
 addresses at startup, including the optional Nomad UI address.
 Follow the [Nomad credential policy](../architecture/decisions/0022-nomad-request-identity.md).
 
+When a Nomad address is configured, require a nonblank, opaque string
+in `nomad.cluster_epoch`. The operator chooses this non-secret value.
+Keep it stable through normal restarts, upgrades and credential rotation.
+Before reconnecting Loom after a cluster replacement, rollback or
+incompatible restore of either system, choose a fresh value never used
+with this registry. If continuity is uncertain, change the epoch.
+Loom cannot reliably detect an undeclared replacement.
+
+Changing the [cluster epoch](../architecture/decisions/0025-running-versions.md)
+preserves registered definitions, versions, defaults and dependencies.
+It invalidates earlier runtime evidence without changing workloads or
+overriding the database's region restriction.
+
 Do not require a live cluster to start Loom. A Nomad outage must leave
 independent registry operations available. Report unavailability for
 actions that require Nomad and recover when connectivity returns.

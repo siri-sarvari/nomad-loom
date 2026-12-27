@@ -24,7 +24,8 @@ conflict immediately. Release the guard after handling the command
 outcome, without waiting for a deployment or dependent jobs. Allow
 operations on other jobs to proceed independently.
 
-Keep the latest admitted Run or Stop per job in durable storage. Assign
+Keep the latest admitted Run or Stop per job in the
+[current cluster epoch](0025-running-versions.md) in durable storage. Assign
 an operation ID and record the action, target, resolved version when
 applicable and timestamps. A rejected precondition leaves that record
 untouched. Before sending a write to Nomad, persist the attempt as

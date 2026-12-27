@@ -21,9 +21,17 @@ version is running.
 Keep durable associations between Loom versions and Nomad revisions
 independently of the latest command. Record an association only when
 submission evidence ties the exact revision to that version. Scope it
-to the configured cluster and region, namespace, job ID and incarnation
+to the configured cluster epoch and region, namespace, job ID and incarnation
 of the Nomad job. An observation of the latest revision after a write is
 insufficient on its own because another writer may have intervened.
+
+Use the operator's [cluster epoch](../../product/mvp.md#operational-constraints)
+as the boundary for runtime evidence. Store it with revision associations
+and command attempts. Only use records from the current epoch for
+attribution, latest-operation reads and interrupted command recovery.
+Changing it requires no deletion. Rebuild observations from Nomad and
+report unidentified versions until new evidence establishes a mapping.
+An epoch match alone never proves attribution.
 
 For each running allocation, verify that it belongs to the observed job
 incarnation and resolve its own revision. Report only proven associations.
@@ -37,6 +45,12 @@ satisfy a requirement for v3 simply because Nomad accepted it.
 
 ## Alternatives considered
 
+Clearing all runtime records on replacement would require a destructive
+reset procedure. Addresses and server membership can change during normal
+operation. A replacement cluster can reuse revision indices, and a restored
+snapshot can reproduce even allocation identifiers. These signals cannot
+establish continuity automatically with the delegated permissions.
+
 Injecting a version marker into the submitted job changes the workload
 definition and an external editor can copy that marker. Comparing
 evaluated definitions cannot distinguish identical inputs with different
@@ -47,8 +61,8 @@ dependency declarations.
 An interrupted submission can leave a running allocation without a known
 Loom version. A rollout can have both identified and unidentified
 allocations. Never infer that all allocations match a prerequisite from
-a partial result. Cluster replacement or loss of association data must
-not transfer a version label to an unrelated workload.
+a partial result. Reusing an epoch across unrelated cluster histories
+can misattribute workloads even when the address and region match.
 
 ## Conditions for reconsideration
 
