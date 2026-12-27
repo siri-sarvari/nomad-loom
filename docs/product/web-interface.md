@@ -331,7 +331,8 @@ and [dependency rules](job-model.md#reproducible-definitions-and-dependencies).
 | --- | --- |
 | Invalid inputs or request too large | Identify the affected input or configured limit and offer correction. |
 | Nomad rejects the definition | Show the sanitized reason and offer Back to edit. |
-| Integration or permission error prevents validation | Explain what needs correction and keep the draft. |
+| Integration disabled or Nomad unavailable | Register if local checks pass. Show the skipped validation warning on the new version. |
+| Nomad denies authentication or permission, or returns an invalid validation response | Block registration. Explain the integration problem and keep the draft. |
 | Evaluation capacity exhausted or confirmed timeout before commit | Explain the rejection and allow a later manual retry. |
 | Evaluated target changed | Require fresh evaluation and review before submission. |
 | Invalid dependency declaration | Show the server’s explanation above Depends on and retain the rows for correction. |
