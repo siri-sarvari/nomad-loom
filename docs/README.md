@@ -26,9 +26,13 @@ This guide defines where project information belongs and how to maintain it.
    the existing categories are insufficient before adding a new one.
 6. **Explicit status.** Distinguish implemented behavior, accepted
    requirements, proposals and unresolved questions.
-7. **Preserve intent.** When implementation and documentation disagree,
-   investigate before changing either. An implementation defect must
-   never silently become a requirement.
+7. **Document accepted behavior directly.** State agreed requirements
+   and decisions in product and architecture specifications. Investigate
+   discrepancies before changing either the specification or the code.
+   Track implementation gaps, temporary limitations and migration work
+   in GitHub issues. Keep delivery status out of requirements. Keep
+   executable contracts, configuration examples and contributor
+   instructions in sync with the implementation.
 8. **Self-contained knowledge.** Record lasting decisions and their
    rationale in the repository so readers can understand them without
    access to past conversations, issue discussions or private context.
