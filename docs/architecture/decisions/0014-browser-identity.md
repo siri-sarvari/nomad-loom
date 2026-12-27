@@ -6,9 +6,10 @@ Accepted. React Router adoption depends on verifying identity preservation.
 
 ## Context
 
-A copied prerequisite link must survive a default change. A job ID can
-contain a slash or literal escape text. If routing collapses two such
-IDs, a developer can inspect one job and inadvertently remove another.
+A copied prerequisite link must survive a default change. Nomad job IDs
+can contain literal escape text. If routing collapses two distinct IDs,
+a developer can inspect one job and inadvertently remove another.
+The [supported ID rules](0021-job-id-slashes.md) exclude literal slashes.
 
 ## Decision
 
@@ -24,8 +25,8 @@ router transformations can erase distinctions.
 ## Alternatives considered
 
 Selection held only in memory disappears on reload. Using decoded router
-parameters directly is simpler, but a second decoding pass can make
-the literal ID `a%2Fversions` indistinguishable from `a/versions`.
+parameters directly is simpler, but a second decoding pass can turn
+the literal ID `catalog%2Eapi` into a different valid ID, `catalog.api`.
 
 ## Consequences
 

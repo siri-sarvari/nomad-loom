@@ -73,7 +73,7 @@ definitions. Jobs can be operated independently.
   appearance or repository brand assets.
 - Consult the [HTTP API conventions](docs/architecture/api-conventions.md)
   and [OpenAPI contract](api/openapi.yaml) when implementing or consuming
-  registry endpoints. Follow the
+  any Loom business API endpoint. Follow the
   [API validation workflow](docs/development/verification.md#validate-the-registry-api)
   when changing the contract or handlers.
 - Read [the product overview](docs/product/overview.md) before making product

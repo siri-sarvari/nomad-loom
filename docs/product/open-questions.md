@@ -8,16 +8,6 @@ or an MVP milestone.
 When a decision is made, update the job model or relevant feature
 specification and remove the resolved question here.
 
-## Job identity
-
-### Addressing job IDs through Nomad's HTTP API
-
-How should Loom handle IDs that pass Nomad validation but are difficult
-to address through its HTTP API?
-
-Verify against a running Nomad server that a request for the job
-`catalog/versions` reaches that job instead of listing versions of `catalog`.
-
 ## Job versions
 
 ### Can a version be retired?
@@ -45,22 +35,20 @@ without exposing the server filesystem?
 Which sources could supply values, who could change them, and how would a
 developer reproduce a previous submission?
 
-## Start and restart
+## Run and restart
 
 ### Which version should Restart run?
 
 Version 1 is running when the developer makes version 2 the default. A
-separate Stop and Start would select version 2.
+separate Stop and Run would select version 2.
 
 **Preference.** Restart would keep version 1 so that routine maintenance
-does not unexpectedly deploy a release. Should moving a running job to
-another version require an explicit upgrade operation?
+does not unexpectedly deploy a release.
 
-### What happens on repeated requests?
+### How should a completed batch job be handled?
 
-If the requested version is already running, should Start report success
-or reject the request? If a batch job already completed, would Start
-request a new execution?
+If Loom supports batch jobs after the MVP, should Run request a new
+execution when the previous one has completed?
 
 ## Permissions
 
@@ -68,14 +56,6 @@ request a new execution?
 
 Should Loom restrict actions to particular jobs? For example, could an
 operator have permission to start Web but not Reports?
-
-### Nomad request identity
-
-Whose identity and credentials should Nomad evaluate for Loom requests?
-The [MVP](mvp.md#authorization) must respect Nomad ACLs. Should requests
-use the operator's own Nomad identity or an explicitly delegated identity?
-How can the chosen approach preserve
-[Loom's separation of permissions](job-model.md#delegated-permissions)?
 
 ### Dependency permissions
 
@@ -101,7 +81,7 @@ parameter overrides independently?
 ## Starting dependencies
 
 A developer registers the API with an exact database version. If that
-version is stopped, should Start include it automatically or ask the
+version is stopped, should Run include it automatically or ask the
 operator to include it? Should Loom instead explain what must be
 started first? Should the operator be able to choose?
 
@@ -136,13 +116,11 @@ do after a timeout or interrupted operation?
 
 ## Changes outside Loom
 
-### What can an operator do after an external edit?
+### Should Loom support imports after the MVP?
 
-A status refresh leaves both the workload and registered definitions
-untouched. If Loom cannot identify the running version, should the next
-Start be blocked, require confirmation, or allow an authorized user to
-register the external definition as a new version? Should a developer also
-be able to import a job that has never been registered in Loom?
+Should a developer be able to import an external definition as a new
+version or register a service that exists only in Nomad? How would an
+import preserve the [original inputs](job-model.md#reproducible-definitions-and-dependencies)?
 
 ## Loom server
 

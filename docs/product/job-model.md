@@ -19,9 +19,10 @@ namespace and ID. Changing either identifies a different job.
 Loom records the effective identity at registration. An omitted region
 uses the configured region. Loom rejects other regions.
 
-Loom rejects registration if the evaluated job ID is exactly `.`, `..`
-or `...`. The exclusion of `...` is an explicitly approved product decision.
-Other IDs can contain dots, for example `catalog.api`.
+Loom rejects an evaluated job ID that contains a
+[forward slash](../architecture/decisions/0021-job-id-slashes.md) or is
+exactly `.`, `..` or `...`. Other IDs can contain dots, for example
+`catalog.api`. A literal `%2F` in an ID remains literal text.
 
 Loom records the configured region when it initializes the database.
 If the configured region changes, Loom refuses to start and leaves the
@@ -56,12 +57,38 @@ has edited the job directly in Nomad.
 
 [ADR-0001 — Nomad is authoritative for runtime state](../architecture/decisions/0001-nomad-runtime-authority.md)
 
+## Running versions and external changes
+
+Show every [identifiable running version](../architecture/decisions/0025-running-versions.md)
+with its allocation count. During a rollout, report the versions that
+actually have running allocations. Account for unidentified allocations
+separately. The selected, default and submitted versions can all differ
+from what is running.
+
+For Run and Stop, the active revision is the current Nomad definition
+unless it is marked stopped. Evaluate non-terminal allocations separately,
+including those from older revisions. A stopped definition can still
+have draining allocations.
+
+- Block Run if the active Nomad revision or any non-terminal allocation
+  cannot be attributed to a Loom version. This includes a rollout with
+  both identified and unidentified allocations. Allow Stop only after
+  explicit [confirmation](../architecture/api-conventions.md#concurrent-edits)
+  of the observed job. Never import an external definition on refresh.
+- If Loom cannot verify the target's state, report that uncertainty and
+  block operations that require a fresh observation. Only confirmed
+  absence establishes that a missing job is stopped. An incomplete list
+  or a denied read cannot establish absence.
+
 ## Delegated permissions
 
 Loom uses access control lists (ACLs) to authorize individual actions.
 One user can register a job and declare its dependencies while another
 can start and stop it. Permission to start or stop a job alone grants
 no authority to register new versions or change the default.
+Operators can perform these actions without direct Nomad credentials.
+The [installation identity](../architecture/decisions/0022-nomad-request-identity.md)
+limits what Loom can do on their behalf.
 
 ## Version selection
 
@@ -76,18 +103,56 @@ Every registered job has a default version.
 - The first registration establishes the default. Later registrations
   preserve it unless the developer explicitly selects a new default.
 - Changing the default leaves the running job untouched.
-- Start uses the current default when the operator omits the version.
+- Run uses the current default when the operator omits the version.
   This also applies after a separate Stop.
 - Selecting a specific version requires permission. That selection
   leaves the default unchanged.
 
-In the development example, version 1 is running. After a Stop and Start,
+In the development example, version 1 is running. After a Stop and Run,
 version 2 runs even though version 3 was registered most recently. An
 authorized operator can explicitly start version 3 instead.
 
-For the MVP, operators cannot run two versions of the same registered job
-independently at the same time. Nomad controls allocation placement and
-transitions during deployments.
+## Run and Stop
+
+Each explicit Run re-evaluates and submits the selected version once,
+even when that version is already running. A Run can replace an identified
+running version without a preceding Stop. The operator targets one service.
+Nomad controls whether its definition changes and how allocations overlap
+during deployment. Versions cannot run as independent services at the same
+target.
+
+Stop requests a non-purging stop in Nomad. A fresh observation of a
+completed stop or confirmed absence satisfies Stop without another write.
+Report a stop still draining as in progress. Pending or degraded jobs
+can still require a Stop. Block the command if the target state cannot
+be verified.
+
+A revision created by Stop carries no new Loom version association.
+Keep earlier associations for observing allocations as they drain. Once
+a fresh read confirms a completed stop, an unidentified stopped revision
+no longer blocks Run. The same rule applies to an external stop.
+
+Once Nomad accepts a submission, an ongoing deployment alone does not
+block another command. See [lifecycle operations](../architecture/decisions/0024-lifecycle-operations.md)
+for concurrency and uncertain outcomes.
+
+## Unregistration
+
+Require [removal eligibility](mvp.md#registry) at confirmation time. Check
+the exact Nomad target again under the same per-job guard as Run and Stop.
+Then check the registry modification index and incoming references in
+the removal transaction. Unregistration never stops or purges a workload.
+
+Use the ordinary removal confirmation even if the latest Run or Stop
+has an uncertain outcome. No operation ID is required for removal.
+An uncertain record alone neither blocks removal nor establishes
+eligibility. A fresh check cannot rule out a
+[delayed write](../architecture/decisions/0024-lifecycle-operations.md#consequences).
+
+Remove the definitions, default, outgoing dependency declarations, latest
+operation and version associations together. Retain the version counter
+and advance the [modification index](../architecture/decisions/0010-job-modification-index.md).
+Discard cached observations so a new registration cannot inherit them.
 
 ## Reproducible definitions and dependencies
 
