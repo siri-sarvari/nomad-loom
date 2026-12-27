@@ -65,9 +65,12 @@ actually have running allocations. Account for unidentified allocations
 separately. The selected, default and submitted versions can all differ
 from what is running.
 
-Distinguish two kinds of uncertainty.
+For Run and Stop, the active revision is the current Nomad definition
+unless it is marked stopped. Evaluate non-terminal allocations separately,
+including those from older revisions. A stopped definition can still
+have draining allocations.
 
-- Block Run if the active Nomad revision or any running allocation
+- Block Run if the active Nomad revision or any non-terminal allocation
   cannot be attributed to a Loom version. This includes a rollout with
   both identified and unidentified allocations. Allow Stop only after
   explicit [confirmation](../architecture/api-conventions.md#concurrent-edits)
@@ -123,6 +126,11 @@ completed stop or confirmed absence satisfies Stop without another write.
 Report a stop still draining as in progress. Pending or degraded jobs
 can still require a Stop. Block the command if the target state cannot
 be verified.
+
+A revision created by Stop carries no new Loom version association.
+Keep earlier associations for observing allocations as they drain. Once
+a fresh read confirms a completed stop, an unidentified stopped revision
+no longer blocks Run. The same rule applies to an external stop.
 
 Once Nomad accepts a submission, an ongoing deployment alone does not
 block another command. See [lifecycle operations](../architecture/decisions/0024-lifecycle-operations.md)

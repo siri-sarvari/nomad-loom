@@ -218,7 +218,7 @@ showing the observed versions and the requested target. Allow another
 explicit Run of the same identified version.
 
 Confirm Stop inline with the namespace and job ID. Explain that registered
-versions remain. If the [active revision or any running allocation is unidentified](job-model.md#running-versions-and-external-changes),
+versions remain. If the [active revision or any non-terminal allocation is unidentified](job-model.md#running-versions-and-external-changes),
 disable Run. Show the observed Nomad revision and the unidentified
 allocation count for explicit Stop confirmation. Combine
 this with any warning about an uncertain prior operation in one prompt.
