@@ -200,16 +200,22 @@ and the [permission scenarios](open-questions.md#permissions).
 
 Accept one or more jobs in a single Run or Stop request. Developers
 declare prerequisites at registration. For coordinated execution, resolve
-all direct and transitive prerequisites of the selected jobs. Include each shared
-prerequisite once. Reuse ready prerequisites at the exact required
-version without restarting them. Leave unrelated jobs untouched.
+all direct and transitive prerequisites of the selected jobs. Include
+each job once. Leave unrelated jobs untouched.
 
 Detect and explain version conflicts before changing any workloads.
-Reject the whole request if branches require incompatible versions of one
-job or satisfying a dependency would silently replace a running version.
-Identify the conflicting requirements and the running version when known.
-An [explicit Run](job-model.md#run-and-stop) may replace an identified
-version of its target, subject to those dependency constraints.
+Compare each explicitly selected job's resolved version with every
+dependency pin for that job. Reject the whole request if any versions
+conflict or if an unselected prerequisite would replace a different
+running version. Identify the conflicting requirements and the running
+version when known.
+
+When a selected job is also a prerequisite, apply the
+[explicit Run rules](job-model.md#run-and-stop). Submit it once when
+its own prerequisites are ready, even if it is already running. A
+matching explicit selection may replace an identified running version.
+Reuse a ready job without submission only when it is an unselected
+prerequisite at the exact required version.
 
 Independent branches can start in parallel. Wait for each job's own
 prerequisites to be running and healthy at the required versions using
@@ -354,11 +360,14 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   live. Verify the database starts once and each dependent waits for
   readiness. Select all ten for one Stop and check reverse dependency order.
 - **Reuse.** Repeat startup with the required database version already
-  ready. Verify neither branch restarts it.
+  ready. Verify neither branch submits it. Then also select that database
+  version explicitly. Verify one database submission and a readiness
+  check before either branch proceeds.
 - **Conflicts.** Try a coordinated Run with incompatible database
   requirements across branches. Then run a consumer whose prerequisite
-  would replace a different running database version. In both cases
-  verify Loom identifies the versions and changes no workloads.
+  would replace a different running database version. Also select the
+  consumer together with a database version that contradicts its pin.
+  In each case verify Loom identifies the versions and changes no workloads.
 - **Failure reporting.** With Web ready, make Photo Store unavailable
   during startup of the Reports branch. Verify Web stays available.
   Verify Loom identifies the failed operation and the blocked worker.
