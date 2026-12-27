@@ -59,14 +59,6 @@ request a new execution?
 Should Loom restrict actions to particular jobs? For example, could an
 operator have permission to start Web but not Reports?
 
-### Nomad request identity
-
-Whose identity and credentials should Nomad evaluate for Loom requests?
-The [MVP](mvp.md#authorization) must respect Nomad ACLs. Should requests
-use the operator's own Nomad identity or an explicitly delegated identity?
-How can the chosen approach preserve
-[Loom's separation of permissions](job-model.md#delegated-permissions)?
-
 ### Dependency permissions
 
 An operator may start the catalog API but lacks permission to start its

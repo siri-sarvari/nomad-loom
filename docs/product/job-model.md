@@ -63,6 +63,9 @@ Loom uses access control lists (ACLs) to authorize individual actions.
 One user can register a job and declare its dependencies while another
 can start and stop it. Permission to start or stop a job alone grants
 no authority to register new versions or change the default.
+Operators can perform these actions without direct Nomad credentials.
+The [installation identity](../architecture/decisions/0022-nomad-request-identity.md)
+limits what Loom can do on their behalf.
 
 ## Version selection
 

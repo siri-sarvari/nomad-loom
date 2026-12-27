@@ -21,6 +21,10 @@ These boundaries guide implementation without prescribing a package layout.
   unchanged. See the [storage guarantees](decisions/0007-replaceable-storage.md).
 - **Isolate Nomad integration.** Keep client calls and client-specific
   types behind a boundary so tests can simulate Nomad responses locally.
+  Construct one reusable client with the configured region and
+  [installation identity](decisions/0022-nomad-request-identity.md).
+  Keep the API address and credentials private. Build browser links
+  only from the separately configured Nomad UI address.
   Loom checks jobspec structure locally without importing Nomad's agent.
   Nomad remains responsible for full validation, driver support and placement.
 - **Keep coordination separate from storage.** Replicated storage alone

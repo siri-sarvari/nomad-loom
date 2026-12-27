@@ -139,8 +139,15 @@ storage before starting components and accepting requests.
 Reject unsupported deployment configurations at startup.
 On a required startup failure, explain the error and exit with nonzero status.
 
-A Nomad outage must leave startup and independent registry operations
-available. Report unavailability for actions that require Nomad.
+An omitted Nomad address disables integration. With an address, require
+an explicit authentication mode. Token mode requires a readable file
+containing a token. Tokenless mode forbids a token file. Reject invalid
+addresses at startup, including the optional Nomad UI address.
+Follow the [Nomad credential policy](../architecture/decisions/0022-nomad-request-identity.md).
+
+Do not require a live cluster to start Loom. A Nomad outage must leave
+independent registry operations available. Report unavailability for
+actions that require Nomad and recover when connectivity returns.
 
 On termination, stop accepting requests, allow a bounded time for
 in-flight requests to finish, safely interrupt remaining operations and
@@ -155,6 +162,13 @@ internal diagnostics.
 | Storage unavailable after startup | 200 | 503 |
 | Shutting down | 200 | 503 |
 
+The separate `/health/nomad` probe returns 200 when the configured region
+has a reachable leader and the configured credential, if any, is accepted.
+Return 503 when integration is disabled or those checks cannot be satisfied.
+Report a denial specific to one action or namespace in that context.
+It does not fail the global probe. Probe success says nothing about
+individual jobs or permissions.
+
 ## Authorization
 
 Authenticate users and authorize Loom actions through both interfaces.
@@ -163,9 +177,9 @@ it without permission to register a replacement or change the default.
 Selecting an explicit version requires permission beyond starting the
 default version.
 
-Loom must respect Nomad ACLs for every request it makes to Nomad.
-A permitted action in Loom can still be denied by Nomad. Loom must
-report that denial and must never retry with elevated privileges.
+Nomad applies its ACLs to [Loom's delegated identity](../architecture/decisions/0022-nomad-request-identity.md).
+Report a cluster denial separately from a denial of the user's Loom
+permissions. Never retry with elevated privileges.
 
 Keep the initial Loom permission model limited to the actions needed for
 this workflow. See the [open decisions](#open-decisions-and-investigations)
@@ -202,9 +216,10 @@ which outcomes remain uncertain. Show current Nomad state separately
 from the interrupted request's outcome. Do not automatically resume
 the operation, replay uncertain actions or undo completed work.
 
-Link to the affected job in the Nomad UI when it exists, preserving
-its namespace and region. If submission failed before Nomad created a
-job, show the error in Loom. Nomad controls access to the destination.
+When a Nomad UI address is configured and the job exists, link to that
+job with its namespace and region. Otherwise omit the link. Explain
+failures in Loom even when no link is available. Nomad controls access to
+the destination.
 An operator may need a Nomad administrator to resolve the issue.
 
 The MVP does not require in-app troubleshooting, dedicated retry
@@ -249,14 +264,12 @@ to evaluate which jobs to include in Start and Stop requests.
 | [Stopping shared dependencies](open-questions.md#stopping-dependencies) | During orchestration design |
 | [Readiness signals and timeouts](open-questions.md#readiness) | During orchestration design |
 | [Job-level authorization](open-questions.md#job-level-authorization) | During authorization design |
-| [Nomad request identity](open-questions.md#nomad-request-identity) | Before Nomad integration |
 | [Dependency permissions](open-questions.md#dependency-permissions) | During authorization and orchestration design |
 
 ## Delivery plan
 
 This sequence is provisional. Each phase has a demonstrable outcome.
-Resolve the Nomad credential model before connecting to Nomad and test
-each phase as it lands.
+Test each phase as it lands.
 
 | Phase | Outcome |
 | --- | --- |
@@ -321,13 +334,14 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
 - **Failure reporting.** With Web ready, make Photo Store unavailable
   during startup of the Reports branch. Verify Web stays available.
   Verify Loom identifies the failed operation and the blocked worker.
-  Check the Nomad link targets the correct job, or that Loom reports a
-  submission error if no job exists.
+  With the UI address configured, verify that the link targets the
+  correct job, namespace and region. Verify that Loom reports a submission
+  error without a link if no job exists.
 - **Interruption.** Restart Loom mid-operation with completed, failed
   and uncertain actions. Verify the operator can distinguish these
   outcomes from current Nomad state. Check that Loom issues no automatic
   retries, continuations or reversals.
-- **Deployment.** Verify both health endpoints and structured logs.
+- **Deployment.** Verify all three health probes and structured logs.
   Start Loom without Nomad and retrieve a registered job. Confirm that
   shutdown leaves running workloads untouched.
 - **Recovery.** Start a replacement server with the surviving store.

@@ -27,3 +27,4 @@ a specific decision.
 | Sensitive drafts and source fidelity | [0019 — Browser inputs](0019-browser-inputs.md) |
 | Visual identity and design tokens | [0020 — Visual identity and design tokens](0020-visual-identity-and-design-tokens.md) |
 | Job IDs addressable throughout the lifecycle | [0021 — Forward slashes in job IDs](0021-job-id-slashes.md) |
+| Cluster access and permission boundaries | [0022 — Nomad request identity](0022-nomad-request-identity.md) |
