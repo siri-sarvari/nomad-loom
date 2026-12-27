@@ -76,6 +76,15 @@ remain available for the next start.
   separate JSON object. Reject JSON jobspecs. Validate locally without
   requiring a running cluster. Reject malformed or structurally invalid
   definitions without partial writes. Validation cannot guarantee placement.
+- Apply [target validation](../architecture/decisions/0023-registration-validation.md)
+  at registration through both interfaces. Reject the registration on a
+  Nomad validation error, authentication or permission failure, or an
+  invalid response. Report a configuration or access problem
+  separately from an invalid definition.
+- Return Nomad warnings with a successful registration when there are
+  no errors. When integration is disabled or Nomad is unavailable,
+  allow local registration and warn that the target check could not
+  complete. Never treat a denial as an outage.
 - Disable [filesystem functions](../architecture/decisions/0009-jobspec-evaluation.md)
   such as `file()` during HCL evaluation. Explain failures to the developer.
   Nomad still handles runtime templates and artifacts.
@@ -299,6 +308,9 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   unknown prerequisite version cannot become a registered dependency.
 - **Validation.** Submit an invalid jobspec through each interface.
   Verify that Loom explains the error and creates no registered version.
+  Repeat with a locally valid definition that the cluster rejects.
+  Verify that access denial blocks registration, while an outage allows
+  registration with a warning. Check that warnings reveal no job inputs.
 - **Source retrieval.** Retrieve the original jobspec for an earlier
   version and verify that it matches the submitted file byte for byte.
   Verify supplied variable values separately, including exact numeric

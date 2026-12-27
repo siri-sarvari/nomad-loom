@@ -65,9 +65,11 @@ define the separate permission required for release.
 The [registration review decision](decisions/0015-registration-review.md)
 defines read-only evaluation and identity checks.
 Apply the same input semantics, evaluation limits and target restrictions
-to read-only evaluation and registration. Evaluation has no registry or
-workload side effects. A successful evaluation does not reserve a job,
-version or prerequisite.
+to read-only evaluation and registration. Evaluation stays local and has
+no registry or workload side effects. It reserves no job, version or
+prerequisite. Registration reports the outcome and sanitized warnings
+from [target validation](decisions/0023-registration-validation.md)
+separately from local input diagnostics.
 
 An optional reviewed target guards against a change in evaluated identity.
 Registration independently evaluates the inputs and rejects a mismatch
