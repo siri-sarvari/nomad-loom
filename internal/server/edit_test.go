@@ -80,6 +80,8 @@ func TestRejectedEdits(t *testing.T) {
 		{labelPath, `{"label":null,"modify_index":2}`, true, 409, "modify_index_conflict"},
 		{"/v1/jobs/database/versions/2/label", update, true, 404, "version_not_found"},
 		{"/v1/jobs/database/versions/0/label", update, false, 400, "invalid_request"},
+		{"/v1/jobs/a%2Fb/default", selection, false, 400, "invalid_request"},
+		{"/v1/jobs/a%2Fb/versions/1/label", update, false, 400, "invalid_request"},
 	} {
 		c.reject(t, db, put(tc.path, tc.body), tc.valid, tc.status, tc.code)
 	}

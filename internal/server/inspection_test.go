@@ -241,6 +241,16 @@ func TestRejectUnsupportedInspectionIDs(t *testing.T) {
 			c.reject(t, db, httptest.NewRequest("GET", "/v1/jobs/"+segment, nil), false, 400, "invalid_request")
 		})
 	}
+	for _, path := range []string{
+		"/v1/jobs/a%2Fb/versions/1",
+		"/v1/jobs/a%2Fb/versions/1/source",
+		"/v1/jobs/a%2Fversions/versions/1",
+		"/v1/jobs/a%2Fversions/versions/1/source",
+	} {
+		t.Run(path, func(t *testing.T) {
+			c.reject(t, db, httptest.NewRequest("GET", path, nil), false, 400, "invalid_request")
+		})
+	}
 }
 
 func TestInvalidStoredSource(t *testing.T) {
