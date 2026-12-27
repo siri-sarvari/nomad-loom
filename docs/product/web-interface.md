@@ -320,9 +320,11 @@ Review uses local evaluation. **Register version** submits once and applies
 On success, open the returned exact version. Announce the registered
 version and that no workloads started.
 Show the actual default, which may have changed during review.
-Carry validation warnings to that version. If validation was skipped,
-explain why. Keep warnings visible until dismissed, independently of the
-success notice.
+Carry validation warnings to the exact version in the registration
+result view. Explain skipped validation. Keep warnings visible across
+background refreshes until dismissed or the user leaves or reloads the
+page. They are separate from the timed success notice and are never
+saved as version metadata.
 
 ### Registration recovery
 
@@ -335,7 +337,7 @@ and [dependency rules](job-model.md#reproducible-definitions-and-dependencies).
 | Invalid inputs or request too large | Identify the affected input or configured limit and offer correction. |
 | Nomad rejects the definition | Show the sanitized reason and offer Back to edit. |
 | Integration disabled or Nomad unavailable without an unresolved credential failure | Register if local checks pass. Show the skipped validation warning on the new version. |
-| Nomad becomes unreachable after rejecting the credential | Keep registration blocked and retain the draft until authentication succeeds. |
+| A credential rejection is still retained during an outage | Keep registration blocked and retain the draft. Follow the [process lifetime rule](mvp.md#operational-constraints). |
 | Nomad denies authentication or permission, or returns an invalid validation response | Block registration. Explain the integration problem and keep the draft. |
 | Evaluation capacity exhausted or confirmed timeout before commit | Explain the rejection and allow a later manual retry. |
 | Evaluated target changed | Require fresh evaluation and review before submission. |

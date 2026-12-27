@@ -85,8 +85,7 @@ remain available for the next start.
   no errors. Allow locally valid registration when integration is disabled
   or Nomad is unavailable and warn that the target check could not
   complete. A [confirmed credential failure](#operational-constraints)
-  takes precedence over the outage exception. Block registration until
-  authentication succeeds.
+  takes precedence over the outage exception while the failure is retained.
 - Disable [filesystem functions](../architecture/decisions/0009-jobspec-evaluation.md)
   such as `file()` during HCL evaluation. Explain failures to the developer.
   Nomad still handles runtime templates and artifacts.
@@ -178,10 +177,14 @@ internal diagnostics.
 The separate `/health/nomad` probe returns 200 when the configured region
 has a reachable leader and the configured credential, if any, is accepted.
 Return 503 when integration is disabled or those checks cannot be satisfied.
-Once Nomad rejects the configured credential, retain that failure until
-Nomad successfully authenticates the configured identity. A subsequent
-outage or a successful leader check alone cannot clear the failure.
-Report current reachability separately from the last confirmed rejection.
+Within one Loom process, retain a confirmed credential rejection until
+Nomad successfully authenticates the configured identity. Neither an
+outage nor a successful leader check clears it. Report reachability and
+its observation time separately from the retained failure and its time.
+
+Restarting Loom clears this in-memory failure. If Nomad remains unreachable
+after restart, locally valid registrations can proceed with the skipped
+validation warning. A new rejection blocks registration again.
 
 Report a denial specific to one action or namespace in that context.
 It does not fail the global probe. Probe success says nothing about
