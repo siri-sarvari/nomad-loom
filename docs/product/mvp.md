@@ -82,9 +82,11 @@ remain available for the next start.
   invalid response. Report a configuration or access problem
   separately from an invalid definition.
 - Return Nomad warnings with a successful registration when there are
-  no errors. When integration is disabled or Nomad is unavailable,
-  allow local registration and warn that the target check could not
-  complete. Never treat a denial as an outage.
+  no errors. Allow locally valid registration when integration is disabled
+  or Nomad is unavailable and warn that the target check could not
+  complete. A [confirmed credential failure](#operational-constraints)
+  takes precedence over the outage exception. Block registration until
+  authentication succeeds.
 - Disable [filesystem functions](../architecture/decisions/0009-jobspec-evaluation.md)
   such as `file()` during HCL evaluation. Explain failures to the developer.
   Nomad still handles runtime templates and artifacts.
@@ -176,6 +178,11 @@ internal diagnostics.
 The separate `/health/nomad` probe returns 200 when the configured region
 has a reachable leader and the configured credential, if any, is accepted.
 Return 503 when integration is disabled or those checks cannot be satisfied.
+Once Nomad rejects the configured credential, retain that failure until
+Nomad successfully authenticates the configured identity. A subsequent
+outage or a successful leader check alone cannot clear the failure.
+Report current reachability separately from the last confirmed rejection.
+
 Report a denial specific to one action or namespace in that context.
 It does not fail the global probe. Probe success says nothing about
 individual jobs or permissions.

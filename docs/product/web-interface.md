@@ -60,7 +60,9 @@ and an accessible name, without a visible `Appearance` label beside it.
 
 Keep a text indicator for Nomad in the global header. Show the region,
 last check time when known and a Refresh action. Distinguish disabled,
-checking, online, unavailable and authentication failure. If Loom itself
+checking, online, unavailable and authentication failure. During an outage,
+keep any [unresolved credential failure](mvp.md#operational-constraints)
+visible alongside the current connection state. If Loom itself
 is unreachable, mark the reading stale. Report a namespace permission
 failure at the affected action or read. Keep registry browsing available
 during a Nomad outage.
@@ -332,7 +334,8 @@ and [dependency rules](job-model.md#reproducible-definitions-and-dependencies).
 | --- | --- |
 | Invalid inputs or request too large | Identify the affected input or configured limit and offer correction. |
 | Nomad rejects the definition | Show the sanitized reason and offer Back to edit. |
-| Integration disabled or Nomad unavailable | Register if local checks pass. Show the skipped validation warning on the new version. |
+| Integration disabled or Nomad unavailable without an unresolved credential failure | Register if local checks pass. Show the skipped validation warning on the new version. |
+| Nomad becomes unreachable after rejecting the credential | Keep registration blocked and retain the draft until authentication succeeds. |
 | Nomad denies authentication or permission, or returns an invalid validation response | Block registration. Explain the integration problem and keep the draft. |
 | Evaluation capacity exhausted or confirmed timeout before commit | Explain the rejection and allow a later manual retry. |
 | Evaluated target changed | Require fresh evaluation and review before submission. |

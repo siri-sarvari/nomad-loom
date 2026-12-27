@@ -16,14 +16,15 @@ to register versions while the cluster is unreachable.
 
 Keep review local. On registration, evaluate the submitted inputs again
 and check the target. When integration is configured, send that evaluated
-job to Nomad's validation endpoint before committing the version. Do this
+job to Nomad's validation endpoint once per eligible registration attempt. Do this
 outside the storage transaction. Recheck registry preconditions and
 dependency references atomically with the write.
 
 Apply the [registry acceptance rules](../../product/mvp.md#registry) to
 the actual validation result. Inspect the response for errors even on
 HTTP success. A connectivity indicator or an earlier review cannot
-establish that a particular job passed validation.
+establish that a particular job passed validation. A timeout after
+a confirmed credential rejection cannot restore offline registration.
 
 ## Alternatives considered
 
