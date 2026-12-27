@@ -368,10 +368,11 @@ console checks for a whole suite. Follow the
 For native debugging, run the same tests directly from `web/`; see
 [run Playwright tests](../../CONTRIBUTING.md#run-playwright-tests)
 for commands. To check navigation manually, start the embedded executable
-with Vite stopped, visit
-`/ui/jobs/a%2Fb/versions/2?namespace=dev` directly and refresh. Confirm
-the page heading remains `a/b`, the document title is `a/b v2 · Nomad Loom`
-and the script loads from the same origin.
+with Vite stopped. Register two versions of the literal job ID `a%2Fb`
+in namespace `dev`. Visit `/ui/jobs/a%252Fb/versions/2?namespace=dev`
+directly and refresh. Confirm the page heading remains `a%2Fb`, the
+document title is `a%2Fb v2 · Nomad Loom` and the script loads from the
+same origin.
 
 ## Verify interface changes visually
 

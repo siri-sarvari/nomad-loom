@@ -25,8 +25,8 @@ router transformations can erase distinctions.
 ## Alternatives considered
 
 Selection held only in memory disappears on reload. Using decoded router
-parameters directly is simpler, but a second decoding pass can make
-the literal ID `a%2Fversions` indistinguishable from `a/versions`.
+parameters directly is simpler, but a second decoding pass can turn
+the literal ID `catalog%2Eapi` into a different valid ID, `catalog.api`.
 
 ## Consequences
 
