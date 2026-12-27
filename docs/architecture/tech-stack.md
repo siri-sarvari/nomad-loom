@@ -18,8 +18,9 @@ Linked decision records explain the choices and trade-offs.
 
 | Technology | Role and scope |
 | --- | --- |
-| Go `net/http` | Serve the registry API, health endpoints and embedded web interface. Native TLS is deferred. |
-| [OpenAPI](../../api/openapi.yaml) | Shared registry contract for [handwritten Go handlers](decisions/0011-openapi-contract.md) and [generated browser types](decisions/0016-browser-api-client.md). See the [HTTP conventions](api-conventions.md). |
+| Go `net/http` | Serve the business API, health endpoints and embedded web interface. Native TLS termination for incoming requests is deferred. |
+| [OpenAPI](../../api/openapi.yaml) | Shared business API contract for [handwritten Go handlers](decisions/0011-openapi-contract.md) and [generated browser types](decisions/0016-browser-api-client.md). See the [HTTP conventions](api-conventions.md). |
+| Nomad Go API client | Server-side validation, submission and runtime reads under the [delegated identity](decisions/0022-nomad-request-identity.md). Keep Nomad-specific types inside the adapter. |
 | Nomad `jobspec2` | [Local evaluation](decisions/0009-jobspec-evaluation.md) of native HCL and separate JSON variables for [registration review](decisions/0015-registration-review.md), registration and submission. |
 | [SQLite](decisions/0008-sqlite-initial-backend.md) | Initial [registry backend](decisions/0007-replaceable-storage.md). Migration between backends remains undecided. See [concurrent edits](decisions/0010-job-modification-index.md) and [schema compatibility](decisions/0012-pre-mvp-schema.md). |
 | Go `database/sql` and `modernc.org/sqlite` | SQL access within the SQLite adapter without requiring cgo. |
@@ -44,6 +45,20 @@ Linked decision records explain the choices and trade-offs.
 | [Vite](decisions/0017-embedded-interface.md) | Frontend development server and production asset build. |
 | [Go `embed`](decisions/0017-embedded-interface.md) | Package the web interface and its runtime assets in the Loom executable while preserving independent Go builds. |
 
+### Nomad development and verification
+
+Use Docker Compose for a local sandbox with one server and one client.
+Start the client after leader election. Run both as non-root with
+project-owned volumes, dynamic loopback ports and no privileged mode,
+added capabilities, host bind mounts or container engine socket.
+Use only trusted synthetic fixtures. The `raw_exec` driver gives workloads
+the client's own privileges and access to its data.
+
+Opt-in integration tests exercise a real Nomad cluster using the same
+topology in a fresh, isolated Compose project. Teardown owns only that
+project. Preserve interactive experiments across test runs. Routine
+verification stays independent of a running cluster.
+
 ### Frontend quality tools
 
 | Technology | Role and scope |
@@ -65,12 +80,10 @@ Linked decision records explain the choices and trade-offs.
 
 | Candidate | Intended scope |
 | --- | --- |
-| Nomad Go API client | Job, allocation and deployment operations. |
 | Go dependency graph executor | Orchestration with durable operation progress. |
 | Cobra | CLI commands and flags. |
 | Server-sent events | Live operation updates in the web interface. |
 | Prometheus | Operational metrics. |
 | Read-only Nomad event-stream consumer | [Persistent execution history](../product/overview.md#persistent-execution-history) beyond Nomad garbage collection. |
-| Nomad integration tests | Scheduler behavior against a running cluster. |
 | OCI image | Container distribution of Loom. |
 | GoReleaser | Release artifact automation. |
