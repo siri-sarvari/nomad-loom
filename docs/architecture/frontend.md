@@ -7,9 +7,8 @@ library choices and [conditional integrations](tech-stack.md#conditional-fronten
 
 ## Application boundary
 
-The browser loads the application and reads and writes registry data
-through the same Go server. Opening a page and submitting a change follow
-different paths.
+The browser loads the application, reads registry and runtime data and
+submits commands through the same Go server.
 
 ```text
 Browser                                               Go server
@@ -17,9 +16,9 @@ Direct visit or reload -----------------------------> Embedded UI
 Link or history -> URL module -> loader -+
                                          +-> API ---> HTTP handlers
 User action -> feature handler ----------+   module        |
-                    |                                    Registry
-               Local draft                              /        \
-                                                  Evaluation    Storage
+                    |                              Application services
+               Local draft                         /        |        \
+                                            Evaluation   Storage   Nomad
 ```
 
 A direct visit or reload must reach the same selection as an in-app link.
@@ -40,7 +39,7 @@ directory layout.
 | URL module | Build links and recover selections from escaped browser URLs | Supplies raw identifiers to loaders and features. |
 | Route loaders | Read registry metadata and refresh affected views | Never fetch source or initiate writes. |
 | Features | Coordinate user actions, drafts, conflicts and section state | Call application operations through the API module. |
-| Shared controls | Consistent interaction, focus and presentation | Receive values and actions from features. No registry transport. |
+| Shared controls | Consistent interaction, focus and presentation | Receive values and actions from features. No API transport. |
 | API module | Translate application operations to HTTP and responses to typed results | Owns wire types, request encoding and error interpretation. No navigation or rendering. |
 
 Features can share controls and URL helpers
@@ -57,7 +56,7 @@ at both ends of a navigation. The URL module parses the escaped pathname.
 The API module takes raw IDs and encodes them for the API independently.
 Never pass a pre-escaped browser segment or a router-decoded parameter
 through as an API identity. Reject malformed escapes before loading data.
-Keep list search local to the browser.
+Keep search and status filtering local to the browser.
 
 Before returning job or version details, the API module checks the
 response against the requested namespace, raw job ID and, for version
@@ -104,6 +103,29 @@ Keep failures of independent secondary reads local to their sections
 instead of replacing or masking unrelated snapshots. When the default
 changes, replace the summary and its links together. Never combine one
 version's heading with another version's relationships.
+
+## Runtime observations
+
+The registry determines which jobs appear. Join namespace summaries by
+exact job identity. The shell reads integration status independently.
+Job inspection reads status, individual checks and the latest operation
+independently of the selected registry version. Fetch checks only for
+visible job details. Never put source, credentials or runtime snapshots
+in the URL.
+
+Poll read-only Loom resources while visible. Refresh immediately after
+an action and on returning to the tab. Use two-second intervals during
+transitions and fifteen seconds for stable views. Back off failed reads
+and avoid overlapping polls. Cancel obsolete work on navigation and
+discard late replies. Preserve focus, drafts, selections and open
+confirmations when applying results.
+
+On transient failure, expire retained observations two minutes after
+their last successful observation, even without another response.
+Check expiry before redisplay on resume. A successful integration probe,
+failed retry or repeat of cached data cannot renew the observation.
+Clear data immediately on removal, identity change or loss of access.
+Never use retained data to establish action eligibility.
 
 ## Drafts and writes
 
@@ -153,6 +175,11 @@ loading the information presented for review. Never pair older cached
 details with a newer index. If the index becomes stale, reload in the
 same order and require fresh review before retrying.
 
+Keep the reviewed default and its registry index together for Run.
+Explicit version selection targets that version independently. Preserve
+the exact operation and Nomad revision acknowledged in a confirmation.
+A conflict requires renewed review. Never substitute values from a poll.
+
 After success, refresh affected metadata, history and relationships.
 After removal, also refresh the job list and namespace choices.
 
@@ -169,15 +196,16 @@ write, it maps every documented error status and code to a recovery
 outcome. Generated types check that the mapping stays complete as the
 contract changes.
 
-After dispatch, report rejection only when a valid registry error matches
-the operation, status and code and guarantees that no change committed.
+After dispatch, report rejection only when a valid API error matches
+the operation, status and code and establishes rejection.
 Treat malformed, unexpected or ambiguous responses as unknown. Features
 use the outcome to guide recovery and structured fields to target errors.
 They never extract locations from message text.
 
-Read-only jobspec evaluation, structured input diagnostics, the
-reviewed identity assertion and job-wide direct incoming references are
-available in the current contract.
+Keep a lost response local to the initiating view. Show a persisted
+[uncertain operation](decisions/0024-lifecycle-operations.md) independently.
+Refreshing can reveal a later operation and cannot prove which request
+produced the latest workload state.
 
 Use `GET /v1/namespaces` to discover populated namespaces. The
 [Jobs selector](../product/web-interface.md#jobs) always offers `default`

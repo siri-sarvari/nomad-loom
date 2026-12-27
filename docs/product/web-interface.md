@@ -1,11 +1,10 @@
 # Web interface
 
-This specification describes the intended [MVP interface](mvp.md#web-interface).
-The initial registry interface is for development. It works without a
-Nomad connection and offers no workload actions, runtime indicators or
-access control guarantees. Sections marked **At MVP** describe the
-completed experience. See [frontend architecture](../architecture/frontend.md)
-for component responsibilities and data flow.
+Use the [MVP interface](mvp.md#web-interface) to manage definitions,
+request workload changes and inspect the results. Apply
+[authorization](mvp.md#authorization) to each action. See
+[frontend architecture](../architecture/frontend.md) for component
+responsibilities and data flow.
 
 ## Jobs
 
@@ -13,14 +12,14 @@ Open Jobs even on a new installation. Keep registration within reach of
 the namespace selector and search. The examples below use fictional data.
 
 ```text
-[Logo Nomad Loom]                                      Appearance [ System v ]
+[Logo Nomad Loom]                            Nomad online · east   [ System v ]
 Jobs                    Register job
 
-Namespace [ development v ]     Search jobs [ cat       ]
+Namespace [ development v ]   Search jobs [ cat ]   Status [ All v ]   Clear filters
 
-Job ID                         Default version         Version count
-catalog-api                    v2                      3
-catalog-worker                 v1                      1
+Job ID           Status     Allocations   Running   Default version   Version count
+catalog-api      Healthy    2/2           v2        v3                3
+catalog-worker   Stopped    0/0           —         v1                1
 ```
 
 - Show one namespace at a time. Honor an explicit namespace in the URL.
@@ -29,12 +28,16 @@ catalog-worker                 v1                      1
 - Support keyboard search and exact manual namespace entry. If discovery
   fails, keep manual entry available and offer Retry.
 - List job IDs alphabetically as links. Filter by case-insensitive
-  substring as the user types. Preserve the search across namespace
-  changes. Clearing it restores the list in the current namespace.
-- Clear search inline from the search field. When only one filter can be
-  cleared inline, do not add a separate Clear button beside it. When
-  multiple filters exist, add a separate Clear filters control that clears
-  all of them while keeping the namespace.
+  substring as the user types. Combine search with one status filter.
+  Preserve filters across namespace changes. Clear search inline or use
+  **Clear filters** to reset both filters while keeping the namespace.
+- Show one runtime status, running versus desired allocations and running
+  Loom versions. Use the same status on Overview. A healthy allocation
+  summary can coexist with failing service checks. Show deployment or
+  draining progress while a change is underway. Zero running allocations
+  alone cannot establish **Stopped**. Use **Stopped** for confirmed
+  absence or a completed stop and **Unknown** for unverified state.
+  See [Run and Stop](job-model.md#run-and-stop).
 - Name columns and actions precisely. Use `Version count` for the number of
   registered versions rather than a bare `Versions` header.
 
@@ -42,12 +45,9 @@ catalog-worker                 v1                      1
 | --- | --- |
 | The registry is empty | Register the first job. |
 | Selected namespace is empty, other namespaces contain jobs or are unknown | Choose another namespace or register a job. |
-| Jobs exist but none match | Clear the search while keeping the namespace. |
+| Jobs exist but none match | Clear filters while keeping the namespace. |
+| A status filter cannot be evaluated for some jobs | Identify incomplete results. Keep the filter and offer Refresh or Clear filters. |
 | The list failed to load | Retry the list request. Keep the current filters. |
-
-**At MVP**, add runtime status filtering, multi-selection and Start and
-Stop actions for the selection. Clearing filters resets search and status.
-Apply [authorization](mvp.md#authorization) to available actions.
 
 ## Navigation and page hierarchy
 
@@ -58,10 +58,17 @@ indicator and current-page semantics, not as generic outlined buttons. The
 header contains the appearance selector with System, Light and Dark options
 and an accessible name, without a visible `Appearance` label beside it.
 
+Keep a text indicator for Nomad in the global header. Show the region,
+last check time when known and a Refresh action. Distinguish disabled,
+checking, online, unavailable and authentication failure. If Loom itself
+is unreachable, mark the reading stale. Report a namespace permission
+failure at the affected action or read. Keep registry browsing available
+during a Nomad outage.
+
 On job screens, render a secondary header beneath the global header. It carries
 a clickable `Jobs / <job-id>` trail and the `Overview` / `Versions (n)` job
 section tabs. Both `Jobs` and the job ID are links: `Jobs` returns to the job
-list with the current namespace and search text, and the job ID returns to the
+list with the current namespace and filters, and the job ID returns to the
 job Overview. Keep the action menu visible on both tabs. Show the namespace in
 the Overview **Job summary** card instead of repeating it in this header; the
 Versions tab need not show the namespace. Do not repeat the job name as a
@@ -76,7 +83,7 @@ selects and dropdowns.
 
 | Address | Selection |
 | --- | --- |
-| `/ui/jobs?namespace=dev&q=cat` | Jobs in `dev` matching `cat` |
+| `/ui/jobs?namespace=dev&q=cat&status=healthy` | Healthy jobs in `dev` matching `cat` |
 | `/ui/jobs/catalog-api?namespace=dev` | Overview following the current default |
 | `/ui/jobs/catalog-api/versions/2?namespace=dev` | Versions with v2 selected |
 | `/ui/register` | Register a new job or another version |
@@ -87,8 +94,9 @@ rules](../architecture/decisions/0014-browser-identity.md) for all links,
 including IDs with literal percent escapes, Unicode, `?` or `#`.
 
 Use links that support copying, middle-click and opening a new tab.
-Carry optional search text in `q` through job and version links and back
-to Jobs. Typing or clearing search replaces the current history entry.
+Carry search text in `q` and the status filter in `status` through job
+and version links and back to Jobs. Editing filters replaces the current
+history entry.
 Switching namespaces, opening jobs, changing versions, following pins and
 opening registration add entries. Back, Forward and refresh restore the
 URL selection. A missing version offers a link to the job. A missing job
@@ -102,12 +110,15 @@ shown on screen. Selecting a version updates the address. Returning via
 browser history restores that selection.
 
 ```text
-Jobs / api-gateway                                      Actions v
+Jobs / api-gateway                     Run default v2    Stop    Actions v
 
 Overview    Versions (3)
 
 Job summary
 Namespace             development
+Status                Healthy · 2/2 allocations running
+Running               v2 (2)
+Latest operation      Run v2 · Accepted
 Registered versions   3
 First registered      Version v1 · 10 Dec 2026
 Latest registered     Version v3 · 18 Dec 2026
@@ -148,12 +159,12 @@ direction indicators (an icon with accessible direction text) on `Depends on`
 (outgoing) and `Required by` (incoming) dependency lists.
 
 ```text
-Jobs / catalog-api                                     Actions v
+Jobs / api-gateway       Run default v2   Run v3   Stop   Actions v
  Overview  [Versions (3)]
 
 History                                Version v3
 > Version v3             18 Dec 2026   Add label      Make default
-  Version v2 · stable    15 Dec 2026   Default
+  Version v2 · stable    15 Dec 2026   Default · Running (2)
   Version v1             10 Dec 2026
                                        Registered 18 Dec 2026
                                        Depends on (1)   Required by (0)
@@ -175,10 +186,47 @@ opens that exact version. For example, promoting database v2 leaves a
 consumer pinned to database v1 visible under v1 and in the job-wide list,
 and absent from v2's Required by list.
 
-**At MVP**, show runtime status, health and the identifiable running
-version on Overview. Explain any known discrepancy with the default.
-Show **Running** in history only when the version is identifiable.
-One row can carry both badges. Keep lifecycle actions in the job header.
+### Observe a rollout
+
+Put status, allocations, running versions and the latest operation near
+the top of Overview. Show deployment progress or failure when relevant.
+For example, Nomad can accept Run v3, fail the deployment and leave v2
+running. Keep all three facts visible. Label Nomad revision numbers
+explicitly wherever they appear.
+
+Show **Running** and counts on every [identified version](job-model.md#running-versions-and-external-changes)
+in history, independently of selection and **Default**. Count unidentified
+allocations separately under **Unknown**. Never infer a version from
+selection, a successful command or the default.
+
+List individual Nomad checks on Overview. Show which service and
+allocation each check covers. Distinguish failures, no configured checks,
+checks outside Nomad's visibility and a failed lookup. Offer Retry for a
+failed lookup without hiding known allocation state. For a known job,
+offer **Open in Nomad** only with a configured browser address. Link to
+the exact job in its region and namespace.
+
+### Run or stop one job
+
+Keep individual actions in the header on both tabs. Label the default
+action **Run default v3** when v3 is the reviewed default. Browsing v4
+leaves this target intact. Separately offer **Run v4** to authorized
+users inspecting that version. Confirm a change of running version by
+showing the observed versions and the requested target. Allow another
+explicit Run of the same identified version.
+
+Confirm Stop inline with the namespace and job ID. Explain that registered
+versions remain. When an active version is unidentified, block Run and
+show the observed Nomad revision for explicit Stop confirmation. Combine
+this with any warning about an uncertain prior operation in one prompt.
+On conflict, refresh and require a fresh decision.
+
+Show submission progress and the resulting action, target and outcome.
+Distinguish acceptance, an unnecessary Stop, rejection and an uncertain
+submission. Let observations establish when a workload starts or stops.
+If the browser loses a response, show **Outcome unconfirmed** and offer
+Refresh. The latest operation may belong to another request. A recorded
+uncertain attempt requires acknowledgement before another command.
 
 ## Register a version
 
@@ -264,9 +312,14 @@ case clear the pins and explain why. Warn before discarding modified
 inputs on cancellation or navigation, including reload and close where
 the browser permits. Clear the draft after confirmed discard or success.
 
-**Register version** submits once. On success, open the returned exact
-version and announce the registered version and that no workloads started.
+Review uses local evaluation. **Register version** submits once and applies
+[Nomad validation](../architecture/decisions/0023-registration-validation.md).
+On success, open the returned exact version. Announce the registered
+version and that no workloads started.
 Show the actual default, which may have changed during review.
+Carry validation warnings to that version. If validation was skipped,
+explain why. Keep warnings visible until dismissed, independently of the
+success notice.
 
 ### Registration recovery
 
@@ -277,6 +330,8 @@ and [dependency rules](job-model.md#reproducible-definitions-and-dependencies).
 | Outcome | User experience |
 | --- | --- |
 | Invalid inputs or request too large | Identify the affected input or configured limit and offer correction. |
+| Nomad rejects the definition | Show the sanitized reason and offer Back to edit. |
+| Integration or permission error prevents validation | Explain what needs correction and keep the draft. |
 | Evaluation capacity exhausted or confirmed timeout before commit | Explain the rejection and allow a later manual retry. |
 | Evaluated target changed | Require fresh evaluation and review before submission. |
 | Invalid dependency declaration | Show the server’s explanation above Depends on and retain the rows for correction. |
@@ -341,19 +396,24 @@ separate from workload actions. Check eligibility when opened.
 - If eligible, name the namespace, job and version count. Warn that
   removal permanently deletes every registered version and its inputs.
   Focus Cancel first. Require an explicit **Unregister job** confirmation.
-- In the initial registry interface, warn that Loom cannot check running
-  state and removal does not stop workloads. **At MVP**, show running or
-  unverified runtime state as applicable and enforce [removal eligibility](mvp.md#registry).
+- Show running or unverified state as applicable. Block removal until
+  [eligibility](mvp.md#registry) is established. Recheck on confirmation.
 - After a concurrent change, refresh eligibility and require fresh
   confirmation. If a new reference blocks removal, replace confirmation
   with the updated blockers.
 
-On success return to Jobs with the search and namespace intact. Announce
+On success return to Jobs with the filters and namespace intact. Announce
 the removed job and namespace. Keep a newly empty namespace selected for
 this view. Omit it from subsequent populated lists unless it is `default`.
 
 ## Interaction across screens
 
+- **Runtime refresh.** Refresh automatically while visible, including
+  after commands. Preserve focus and selection. During an outage, mark
+  retained observations stale and show their age. At
+  [expiry](../architecture/frontend.md#runtime-observations), show
+  **Unknown** until a fresh read succeeds. Never treat missing data as
+  **Stopped** or as permission to act.
 - **Feedback.** Use local placeholders for initial reads and subtle
   progress for refreshes. Keep unaffected controls available. Mark stale
   data and offer scoped retries. Never present failed reads as empty or
@@ -410,7 +470,10 @@ this view. Omit it from subsequent populated lists unless it is `default`.
   compact step indicators and near-full-width dialogs. Keep bulk actions
   accessible in a sticky bar when available.
 
-**At MVP**, show live progress for each requested job, including blocked
+## Coordinated operations
+
+For coordinated Run and Stop, support multiple selection on Jobs.
+Show live progress for each requested job, including blocked
 and uncertain outcomes. Keep operation results separate from current
 runtime state. Follow [failure handling](mvp.md#failure-handling) for
 interrupted operations and links to Nomad.
