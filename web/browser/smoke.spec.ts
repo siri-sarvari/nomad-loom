@@ -193,24 +193,33 @@ test("@focused applies semantic alert tokens in light and dark", async ({
 
 test("@focused reloads a direct route and restores history selections", async ({
   page,
-  consoleGuard,
   loom,
+  request,
 }) => {
-  consoleGuard.allowHttpError(404, 3);
+  for (const label of ["legacy", "stable"]) {
+    const registered = await request.post(loom.origin + "/v1/jobs", {
+      data: {
+        jobspec:
+          'job "a%2Fb" {\n  namespace = "dev"\n  task "app" { driver = "docker" }\n}\n',
+        label,
+      },
+    });
+    expect(registered.status()).toBe(201);
+  }
 
-  const route = "/ui/jobs/a%2Fb/versions/2?namespace=dev";
+  const route = "/ui/jobs/a%252Fb/versions/2?namespace=dev";
   await page.goto(loom.origin + route);
   await expect(page).toHaveURL(loom.origin + route);
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b" }),
+    page.getByRole("heading", { level: 1, name: "a%2Fb" }),
   ).toBeFocused();
   await expect(page.getByText("Namespace: dev", { exact: true })).toHaveCount(
     0,
   );
   await page.reload();
-  await expect(page).toHaveTitle("a/b v2 · Nomad Loom");
+  await expect(page).toHaveTitle("a%2Fb v2 · Nomad Loom");
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b" }),
+    page.getByRole("heading", { level: 1, name: "a%2Fb" }),
   ).toBeFocused();
   const origins = await page.evaluate(() =>
     performance
@@ -219,15 +228,23 @@ test("@focused reloads a direct route and restores history selections", async ({
   );
   expect(origins.length).toBeGreaterThan(0);
   for (const origin of origins) expect(origin).toBe(loom.origin);
+  const selected = page.getByRole("region", { name: "Version details" });
   await expect(
-    page.getByText("Job not found in namespace “dev”."),
+    selected.getByRole("heading", { name: "Version v2 · stable" }),
   ).toBeVisible();
-  const disabledVersions = page
-    .getByRole("navigation", { name: "Job sections" })
-    .getByText("Versions", { exact: true });
-  await expect(disabledVersions).toHaveAttribute("aria-disabled", "true");
-  await expect(disabledVersions).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Return to Jobs" }).click();
+  await expect(selected.getByText("Default", { exact: true })).toHaveCount(0);
+  const history = page.getByRole("region", { name: "Version history" });
+  const historyLinks = history.getByRole("link");
+  await expect(historyLinks).toHaveCount(2);
+  await expect(historyLinks.nth(0)).toContainText("v2");
+  await expect(historyLinks.nth(0)).toContainText("stable");
+  await expect(historyLinks.nth(0)).toHaveAttribute("aria-current", "page");
+  await expect(historyLinks.nth(1)).toContainText("v1");
+  await expect(historyLinks.nth(1)).toContainText("Default");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   await expect(page).toHaveURL(loom.origin + "/ui/jobs?namespace=dev");
   await expect(
     page.getByRole("heading", { level: 1, name: "Jobs" }),
@@ -235,8 +252,9 @@ test("@focused reloads a direct route and restores history selections", async ({
   await page.goBack();
   await expect(page).toHaveURL(loom.origin + route);
   await expect(
-    page.getByRole("heading", { level: 1, name: "a/b" }),
+    page.getByRole("heading", { level: 1, name: "a%2Fb" }),
   ).toBeFocused();
+  await expect(selected.getByText("stable")).toBeVisible();
 });
 
 test("@focused exposes the brand link, primary navigation and clickable job breadcrumb", async ({
@@ -413,7 +431,7 @@ test("has no automated accessibility violations", async ({
       "/ui/jobs?namespace=default",
       "/ui/jobs?namespace=dev&q=cat",
       "/ui/register",
-      "/ui/jobs/a%2Fb/versions/2?namespace=dev",
+      "/ui/jobs/a%252Fb/versions/2?namespace=dev",
     ]) {
       await page.goto(loom.origin + route);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

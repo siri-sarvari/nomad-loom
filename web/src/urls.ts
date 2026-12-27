@@ -1,3 +1,4 @@
+import { validJobId } from "./jobId";
 import { validNamespace } from "./namespace";
 
 export type Selection = { namespace: string; q?: string };
@@ -16,9 +17,6 @@ export type Route =
       version: number;
     };
 
-function validId(id: string) {
-  return id && !/^\.{1,3}$/.test(id);
-}
 function validVersion(n: number) {
   return Number.isSafeInteger(n) && n > 0;
 }
@@ -29,7 +27,7 @@ function link(path: string, { namespace, q }: Selection) {
   return path + "?" + query;
 }
 function jobPath({ id }: Job) {
-  if (!validId(id)) throw new Error("Invalid job ID");
+  if (!validJobId(id)) throw new Error("Invalid job ID");
   return "/ui/jobs/" + encodeURIComponent(id);
 }
 export const jobsUrl = (selection: Selection = { namespace: "default" }) =>
@@ -66,7 +64,7 @@ export function readRoute({
     const selection = { namespace, q: params.get("q") ?? "" };
     if (!match[1]) return { page: "jobs", ...selection } as const;
     const id = decodeURIComponent(match[1]);
-    if (!validId(id)) return null;
+    if (!validJobId(id)) return null;
     if (!match[2]) return { page: "overview", ...selection, id } as const;
     const version = Number(match[2]);
     if (validVersion(version))

@@ -58,7 +58,8 @@ func allowRead(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// Match src/urls.ts before decoding the ID. Encoded slashes belong to the ID.
+// Match src/urls.ts after single-decoding the ID segment. Unsupported slash IDs
+// are not recognized browser routes.
 func applicationPath(path string) bool {
 	if path == "/ui/jobs" || path == "/ui/register" {
 		return true
@@ -69,7 +70,8 @@ func applicationPath(path string) bool {
 	}
 	segment, tail, more := strings.Cut(rest, "/")
 	id, err := url.PathUnescape(segment)
-	if err != nil || !utf8.ValidString(id) || id == "" || id == "." || id == ".." || id == "..." {
+	if err != nil || !utf8.ValidString(id) || id == "" || strings.ContainsAny(id, " /\x00") ||
+		id == "." || id == ".." || id == "..." {
 		return false
 	}
 	if !more {

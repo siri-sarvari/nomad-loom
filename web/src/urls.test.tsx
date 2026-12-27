@@ -16,9 +16,10 @@ function Probe({ to }: { to: string }) {
   );
 }
 it.each([
-  "a/versions",
   "a%2Fversions",
   "a%252Fversions",
+  "catalog%2Eapi",
+  "catalog.api",
   "雪?#",
   "register",
   "a\\b",
@@ -50,6 +51,8 @@ it.each([
   "%FF",
   "...",
   "a/b",
+  "a%2Fb",
+  "a%2Fversions",
   "a/versions/0",
   "a/versions/9007199254740992",
   "a?namespace=x&namespace=y",
@@ -57,6 +60,24 @@ it.each([
 ])("rejects %s", (suffix) => {
   expect(readRoute(new URL("http://localhost/ui/jobs/" + suffix))).toBeNull();
 });
-it("rejects normalized segments before building links", () => {
-  expect(() => jobUrl({ id: "..", namespace: "dev" })).toThrow();
+it("decodes one path segment once and keeps escaped identities distinct", () => {
+  expect(
+    readRoute(new URL("http://localhost/ui/jobs/a%252Fb?namespace=dev")),
+  ).toMatchObject({ page: "overview", id: "a%2Fb" });
+  expect(
+    readRoute(
+      new URL("http://localhost/ui/jobs/catalog%252Eapi?namespace=dev"),
+    ),
+  ).toMatchObject({ page: "overview", id: "catalog%2Eapi" });
+  expect(
+    readRoute(new URL("http://localhost/ui/jobs/catalog%2Eapi?namespace=dev")),
+  ).toMatchObject({ page: "overview", id: "catalog.api" });
+  expect(
+    readRoute(new URL("http://localhost/ui/jobs/a%2Fb?namespace=dev")),
+  ).toBeNull();
+});
+it("rejects unsupported segments before building links", () => {
+  for (const id of ["", ".", "..", "...", "a/b", "a b", "a\0b"]) {
+    expect(() => jobUrl({ id, namespace: "dev" })).toThrow("Invalid job ID");
+  }
 });

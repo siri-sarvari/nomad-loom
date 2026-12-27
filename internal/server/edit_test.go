@@ -19,11 +19,11 @@ func put(path, body string) *http.Request {
 
 func TestEditJob(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
-	body := `{"jobspec":"job \"/\" {\n namespace = \"team\"\n task \"server\" { driver = \"docker\" }\n}"}`
+	body := `{"jobspec":"job \"catalog%2Eapi\" {\n namespace = \"team\"\n task \"server\" { driver = \"docker\" }\n}"}`
 	for range 2 {
 		c.check(t, post(body), true, 201)
 	}
-	const path = "/v1/jobs/%2F"
+	const path = "/v1/jobs/catalog%252Eapi"
 	const label = "/versions/1/label"
 	edit := func(suffix, body string) {
 		t.Helper()

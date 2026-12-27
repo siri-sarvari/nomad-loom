@@ -28,8 +28,8 @@ func TestUnregisterJob(t *testing.T) {
 
 func TestUnregisterTarget(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
-	c.check(t, post(`{"jobspec":"job \"/\" {\n namespace = \"team\"\n task \"server\" { driver = \"docker\" }\n}"}`), true, 201)
-	const path = "/v1/jobs/%2F?namespace=team"
+	c.check(t, post(`{"jobspec":"job \"a%2Fb\" {\n namespace = \"team\"\n task \"server\" { driver = \"docker\" }\n}"}`), true, 201)
+	const path = "/v1/jobs/a%252Fb?namespace=team"
 	for suffix, valid := range map[string]bool{
 		"":                               false,
 		"&modify_index=":                 false,
@@ -45,9 +45,10 @@ func TestUnregisterTarget(t *testing.T) {
 		})
 	}
 	const target = path + "&modify_index=1"
-	c.reject(t, db, httptest.NewRequest("DELETE", "/v1/jobs/%2F?modify_index=1", nil), true, 404, "job_not_found")
+	c.reject(t, db, httptest.NewRequest("DELETE", "/v1/jobs/a%252Fb?modify_index=1", nil), true, 404, "job_not_found")
+	c.reject(t, db, httptest.NewRequest("DELETE", "/v1/jobs/a%2Fb?namespace=team&modify_index=1", nil), false, 400, "invalid_request")
 	w := httptest.NewRecorder()
-	c.handler.ServeHTTP(w, httptest.NewRequest("DELETE", "/v1/jobs/%2F/versions/1?namespace=team&modify_index=1", nil))
+	c.handler.ServeHTTP(w, httptest.NewRequest("DELETE", "/v1/jobs/a%252Fb/versions/1?namespace=team&modify_index=1", nil))
 	if w.Code != 404 {
 		t.Fatalf("individual version deletion returned %d", w.Code)
 	}

@@ -42,10 +42,13 @@ For registration, derive the [job identity](../product/job-model.md#job-identity
 from the evaluated jobspec. Neither the URL nor a client assertion can
 override it.
 
-Encode each job ID as a single URL path segment. Split the escaped path
-before decoding each segment once. The ID `a%2Fversions` travels as
-`a%252Fversions`. A second decoding pass would introduce a
-[forbidden slash](decisions/0021-job-id-slashes.md).
+Encode each job ID as a single URL path segment and decode each segment once
+without rewriting the evaluated ID. The ID `a%2Fversions` travels as
+`a%252Fversions`, and `catalog%2Eapi` remains distinct from `catalog.api`.
+Reject a literal forward slash in an evaluated ID during local review and
+registration instead of accepting legacy slash routing
+([ADR-0021](decisions/0021-job-id-slashes.md)). A second decoding pass would
+turn a supported literal escape into a forbidden slash.
 
 Browsers can normalize `.` and `..` path segments even when percent-encoded.
 Apply the job model’s identifier restrictions at registration so every

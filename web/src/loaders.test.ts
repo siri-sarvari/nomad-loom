@@ -151,7 +151,7 @@ it("reads the exact default version after job metadata on overview", async () =>
   });
   vi.stubGlobal("fetch", send);
   const result = await overviewLoader(
-    args("/ui/jobs/a%252Fb?namespace=dev", { id: "a/b" }),
+    args("/ui/jobs/a%252Fb?namespace=dev", { id: "catalog.api" }),
   );
   expect(result).toMatchObject({
     resource: '["overview","dev","a%2Fb"]',
@@ -345,7 +345,7 @@ it("loads job metadata before history and the exact selected version", async () 
   vi.stubGlobal("fetch", send);
   const result = await versionLoader(
     args("/ui/jobs/a%252Fb/versions/1?namespace=dev", {
-      id: "a/b",
+      id: "catalog.api",
       version: "1",
     }),
   );
@@ -547,6 +547,9 @@ it("rejects malformed or mismatched routes before reading metadata", async () =>
     overviewLoader(args("/ui/jobs/%FF?namespace=dev")),
   ).resolves.toEqual({ resource: null, selection: null, reads: null });
   await expect(
+    overviewLoader(args("/ui/jobs/a%2Fb?namespace=dev")),
+  ).resolves.toEqual({ resource: null, selection: null, reads: null });
+  await expect(
     versionLoader(args("/ui/jobs/catalog/versions/0?namespace=dev")),
   ).resolves.toEqual({ resource: null, selection: null, reads: null });
   expect(send).not.toHaveBeenCalled();
@@ -651,15 +654,15 @@ it("skips metadata revalidation when only local search changes", () => {
   ).toBe(true);
   expect(
     revalidate(
-      "/ui/jobs/a%2Fb?namespace=dev",
-      "/ui/jobs/a%252Fb?namespace=dev",
+      "/ui/jobs/catalog%2Eapi?namespace=dev",
+      "/ui/jobs/catalog%252Eapi?namespace=dev",
       false,
     ),
   ).toBe(true);
   expect(
     revalidate(
-      "/ui/jobs/a%2Fb/versions/2?namespace=dev",
-      "/ui/jobs/a%252Fb/versions/2?namespace=dev",
+      "/ui/jobs/catalog%2Eapi/versions/2?namespace=dev",
+      "/ui/jobs/catalog%252Eapi/versions/2?namespace=dev",
       false,
     ),
   ).toBe(true);

@@ -91,10 +91,11 @@ func inspectionRoutes(mux *http.ServeMux, reader registry.Reader) {
 }
 
 func jobPath(r *http.Request) []string {
-	// ServeMux treats a single decoded slash as a trailing slash. Split
-	// before decoding so encoded separators never change the route.
-	// Skip the matched /v1/jobs/ prefix and keep one extra segment
-	// to reject paths beyond {job_id}/versions/{version}/source or /label.
+	// ServeMux treats a single decoded slash as a trailing slash. Split the
+	// escaped path so each segment is decoded once before routing and validation;
+	// unsupported encoded slashes stay one invalid ID segment instead of changing
+	// the route. Skip the matched /v1/jobs/ prefix and keep one extra segment to
+	// reject paths beyond {job_id}/versions/{version}/source or /label.
 	const prefixSegments = 3
 	parts := strings.SplitN(r.URL.EscapedPath(), "/", prefixSegments+5)[prefixSegments:]
 	for i, raw := range parts {

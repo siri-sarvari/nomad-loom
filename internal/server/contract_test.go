@@ -33,8 +33,9 @@ func loadContract(t *testing.T, handler http.Handler) contract {
 // Schema-valid requests can still fail domain checks or exceed server limits.
 func (c contract) check(t *testing.T, r *http.Request, valid bool, status int) *httptest.ResponseRecorder {
 	t.Helper()
-	// The legacy router splits URL.Path on slashes. Match the escaped
-	// segments on a copy so a slash inside an ID stays part of that ID.
+	// The legacy router splits URL.Path on slashes. Match escaped segments on a
+	// copy so single-decoded path parameters retain encoded separators for schema
+	// validation and rejection.
 	match := r.Clone(r.Context())
 	match.URL.Path = r.URL.EscapedPath()
 	route, params, err := c.router.FindRoute(match)

@@ -117,16 +117,16 @@ it("escapes unsafe filename characters and literal escape markers distinctly", (
   ).toBe("production_catalog-api_v3.variables.json");
   expect(
     sourceFilename(
-      { namespace: "dev space", id: "a/b%2F雪?#!(x)", version: 7 },
+      { namespace: "dev space", id: "a%2Fb%2F雪?#!(x)", version: 7 },
       "jobspec",
     ),
-  ).toBe("dev!20space_a!2Fb!252F!E9!9B!AA!3F!23!21!28x!29_v7.nomad");
+  ).toBe("dev!20space_a!252Fb!252F!E9!9B!AA!3F!23!21!28x!29_v7.nomad");
   expect(
     sourceFilename(
-      { namespace: "production", id: "a/b", version: 1 },
+      { namespace: "production", id: "a!b", version: 1 },
       "jobspec",
     ),
-  ).toBe("production_a!2Fb_v1.nomad");
+  ).toBe("production_a!21b_v1.nomad");
   expect(
     sourceFilename(
       { namespace: "production", id: "a_2Fb", version: 1 },

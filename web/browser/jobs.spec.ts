@@ -705,7 +705,7 @@ test("@focused preserves escaped job IDs from Jobs list links", async ({
   loom,
   request,
 }) => {
-  const ids = ["a/b", "a%2Fb", "雪?#"];
+  const ids = ["a%2Fb", "catalog%2Eapi", "catalog.api", "雪?#"];
   for (const id of ids) await registerVersion(request, loom.origin, "dev", id);
   await page.goto(loom.origin + "/ui/jobs?namespace=dev");
   const table = page.getByRole("table", { name: "Jobs in namespace dev" });

@@ -137,7 +137,7 @@ it.each([
   ["overview", ""],
   ["version", "/versions/2"],
 ])(
-  "reloads %s when escaped IDs collide in router params",
+  "reloads %s with exact escaped IDs distinct from router params",
   async (key, suffix) => {
     const send = vi.fn(async (input: string | URL | Request) => {
       const path = new URL(String(input), "http://localhost").pathname;
@@ -156,17 +156,21 @@ it.each([
         version: { status: "ready", value: { job_id: id, version: 2 } },
       },
     });
-    const router = renderRouter(url("a/b"));
+    const router = renderRouter(url("catalog.api"));
     await waitFor(() =>
-      expect(router.state.loaderData[key]).toMatchObject(snapshot("a/b")),
+      expect(router.state.loaderData[key]).toMatchObject(
+        snapshot("catalog.api"),
+      ),
     );
     send.mockClear();
     await act(async () => {
-      await router.navigate(url("a%2Fb"));
+      await router.navigate(url("catalog%2Eapi"));
     });
-    expect(router.state.loaderData[key]).toMatchObject(snapshot("a%2Fb"));
+    expect(router.state.loaderData[key]).toMatchObject(
+      snapshot("catalog%2Eapi"),
+    );
     expect(send.mock.calls.map(([input]) => String(input))).toContain(
-      "/v1/jobs/a%252Fb?namespace=dev",
+      "/v1/jobs/catalog%252Eapi?namespace=dev",
     );
   },
 );

@@ -461,42 +461,21 @@ test("@focused handles missing jobs and versions while preserving namespace and 
   ).toBeVisible();
 });
 
-test("@focused distinguishes escaped job IDs from version paths", async ({
+test("@focused preserves supported escaped job IDs without confusing version paths", async ({
   page,
   loom,
   request,
 }) => {
-  await registerVersion(request, loom.origin, "dev", "a/versions");
   await registerVersion(request, loom.origin, "dev", "a%2Fversions");
   await registerVersion(request, loom.origin, "dev", "a");
   await registerVersion(request, loom.origin, "dev", "a");
   await makeDefault(request, loom.origin, "dev", "a", 2);
   const sent = recordMetadata(page, loom.origin);
 
-  await page.goto(loom.origin + "/ui/jobs/a%2Fversions?namespace=dev");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "a/versions" }),
-  ).toBeFocused();
-  await expectJobSummaryNamespace(page, "dev");
-  await expect(
-    page
-      .getByRole("region", { name: "Default version" })
-      .getByText("v1", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Versions (1)" }),
-  ).toHaveAttribute("href", "/ui/jobs/a%2Fversions/versions/1?namespace=dev");
-
-  await page.getByRole("link", { name: "Versions (1)" }).click();
-  await expect(page).toHaveURL(
-    loom.origin + "/ui/jobs/a%2Fversions/versions/1?namespace=dev",
+  const unsupported = await request.get(
+    loom.origin + "/ui/jobs/a%2Fversions?namespace=dev",
   );
-  await expect(
-    page.getByRole("heading", { level: 1, name: "a/versions" }),
-  ).toBeFocused();
-  await expect(
-    page.getByRole("region", { name: "Version history" }).getByRole("link"),
-  ).toHaveCount(1);
+  expect(unsupported.status()).toBe(404);
 
   await page.goto(loom.origin + "/ui/jobs/a%252Fversions?namespace=dev");
   await expect(
@@ -508,6 +487,20 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
       .getByRole("region", { name: "Default version" })
       .getByText("v1", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Versions (1)" }),
+  ).toHaveAttribute("href", "/ui/jobs/a%252Fversions/versions/1?namespace=dev");
+
+  await page.getByRole("link", { name: "Versions (1)" }).click();
+  await expect(page).toHaveURL(
+    loom.origin + "/ui/jobs/a%252Fversions/versions/1?namespace=dev",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "a%2Fversions" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("region", { name: "Version history" }).getByRole("link"),
+  ).toHaveCount(1);
 
   await page.goto(loom.origin + "/ui/jobs/a/versions/2?namespace=dev");
   await expect(
@@ -523,9 +516,6 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
   const paths = sent.map((metadata) => metadata.path);
   expect(paths).toEqual(
     expect.arrayContaining([
-      "/v1/jobs/a%2Fversions?namespace=dev",
-      "/v1/jobs/a%2Fversions/versions?namespace=dev",
-      "/v1/jobs/a%2Fversions/versions/1?namespace=dev",
       "/v1/jobs/a%252Fversions?namespace=dev",
       "/v1/jobs/a%252Fversions/versions?namespace=dev",
       "/v1/jobs/a%252Fversions/versions/1?namespace=dev",
@@ -534,7 +524,7 @@ test("@focused distinguishes escaped job IDs from version paths", async ({
       "/v1/jobs/a/versions/2?namespace=dev",
     ]),
   );
-  expect(paths).not.toContain("/v1/jobs/a/versions/1?namespace=dev");
+  expect(paths.some((path) => path.includes("a%2Fversions"))).toBe(false);
   for (const metadata of sent) {
     expect(metadata.method).toBe("GET");
     expect(metadata.path).not.toContain("/source");

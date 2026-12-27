@@ -42,7 +42,7 @@ it("serves direct visits, reloads and versioned assets from Loom", async () => {
     expect(redirect.status).toBe(302);
     expect(redirect.headers.get("location")).toBe("/ui/jobs?namespace=default");
   }
-  const link = "/ui/jobs/a%2F%E9%9B%AA%252F%3F%23/versions/2?namespace=dev";
+  const link = "/ui/jobs/a%252F%E9%9B%AA%252F%3F%23/versions/2?namespace=dev";
   const page = await fetch(link);
   expect(page.status).toBe(200);
   expect(page.headers.get("content-type")).toContain("text/html");
@@ -94,6 +94,8 @@ it("keeps health, API and routing errors outside the HTML fallback", async () =>
     "/ui/jobs/a/versions/0",
     "/ui/jobs/a/versions/9007199254740992",
     "/ui/jobs/...",
+    "/ui/jobs/a%2Fb",
+    "/ui/jobs/a%2Fb/versions/2",
     "/ui/jobs//versions/2",
   ]) {
     const res = await fetch(path, { redirect: "error" });
@@ -112,7 +114,7 @@ it("targets distinct registrations and preserves source through Loom", async () 
   await startLoom();
   const namespace = "dev";
   const variables = '{"n":9007199254740993123}';
-  for (const id of ["a/versions", "a%2Fversions", "雪?#"]) {
+  for (const id of ["a%2Fversions", "catalog%2Eapi", "catalog.api", "雪?#"]) {
     const jobspec =
       'variable "n" { type = number }\r\njob "' +
       id +
@@ -139,7 +141,7 @@ it("targets distinct registrations and preserves source through Loom", async () 
     });
   }
   const jobs = await registry.listJobs(namespace);
-  expect(jobs).toHaveLength(3);
+  expect(jobs).toHaveLength(4);
   expect(await registry.listNamespaces()).toEqual(["dev"]);
   for (const job of jobs)
     await registry.unregisterJob(
@@ -147,6 +149,29 @@ it("targets distinct registrations and preserves source through Loom", async () 
       job.modify_index,
     );
   expect(await registry.listJobs(namespace)).toEqual([]);
+  expect(await registry.listNamespaces()).toEqual([]);
+});
+
+it("rejects slash job IDs through evaluation and registration without writing", async () => {
+  await startLoom();
+  const jobspec =
+    'variable "target" { type = string }\njob "catalog" {\n  id = var.target\n  namespace = "dev"\n  type = "service"\n  task "app" { driver = "docker" }\n}\n';
+  const variables = '{"target":"catalog/worker"}';
+  await expect(
+    registry.evaluateJob({ jobspec, variables }),
+  ).rejects.toMatchObject({
+    status: 400,
+    code: "invalid_jobspec",
+    outcome: "failed",
+  });
+  await expect(
+    registry.registerJob({ jobspec, variables }),
+  ).rejects.toMatchObject({
+    status: 400,
+    code: "invalid_jobspec",
+    outcome: "rejected",
+  });
+  expect(await registry.listJobs("dev")).toEqual([]);
   expect(await registry.listNamespaces()).toEqual([]);
 });
 
