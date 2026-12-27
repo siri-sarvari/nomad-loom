@@ -377,3 +377,8 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   Verify registered versions, defaults and dependencies at backup time.
 - **Observation.** Stop a job directly in Nomad and refresh Loom. The job
   stays stopped and its registered definition remains available.
+  During a rolling update, verify that running versions follow the
+  allocations. Change the job externally and confirm that Loom reports
+  [unidentified versions](job-model.md#running-versions-and-external-changes)
+  without rewriting the registry. Verify Run is blocked for an unidentified
+  active version and Stop requires fresh confirmation.

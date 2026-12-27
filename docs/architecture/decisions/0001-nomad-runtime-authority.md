@@ -31,8 +31,10 @@ workloads or overwriting registered definitions.
 
 If a database is stopped in Nomad, viewing its status in Loom leaves it
 stopped. A matching job ID does not prove which version is running.
-Handling stale observations and deciding what actions to offer after
-external edits remain open.
+The [job model](../../product/job-model.md#running-versions-and-external-changes)
+defines permitted actions after external changes. The
+[web interface](../../product/web-interface.md#interaction-across-screens)
+distinguishes stale observations from fresh state.
 
 ## Conditions for reconsideration
 

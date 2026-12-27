@@ -30,3 +30,4 @@ a specific decision.
 | Cluster access and permission boundaries | [0022 — Nomad request identity](0022-nomad-request-identity.md) |
 | Local review and target cluster checks | [0023 — Registration validation](0023-registration-validation.md) |
 | Submission, recovery and readiness | [0024 — Lifecycle operations](0024-lifecycle-operations.md) |
+| Attribution across rollouts and external changes | [0025 — Running versions](0025-running-versions.md) |

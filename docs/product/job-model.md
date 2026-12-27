@@ -57,6 +57,25 @@ has edited the job directly in Nomad.
 
 [ADR-0001 — Nomad is authoritative for runtime state](../architecture/decisions/0001-nomad-runtime-authority.md)
 
+## Running versions and external changes
+
+Show every [identifiable running version](../architecture/decisions/0025-running-versions.md)
+with its allocation count. During a rollout, report the versions that
+actually have running allocations. Account for unidentified allocations
+separately. The selected, default and submitted versions can all differ
+from what is running.
+
+Distinguish two kinds of uncertainty.
+
+- If the exact target is active but Loom cannot identify its version,
+  block Run. Allow Stop only after explicit confirmation of the observed
+  Nomad revision. Recheck that revision before acting. A change requires
+  fresh confirmation. Never import an external definition on refresh.
+- If Loom cannot verify the target's state, report that uncertainty and
+  block operations that require a fresh observation. Only confirmed
+  absence establishes that a missing job is stopped. An incomplete list
+  or a denied read cannot establish absence.
+
 ## Delegated permissions
 
 Loom uses access control lists (ACLs) to authorize individual actions.

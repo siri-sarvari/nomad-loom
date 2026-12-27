@@ -116,13 +116,11 @@ do after a timeout or interrupted operation?
 
 ## Changes outside Loom
 
-### What can an operator do after an external edit?
+### Should Loom support imports after the MVP?
 
-A status refresh leaves both the workload and registered definitions
-untouched. If Loom cannot identify the running version, should the next
-Start be blocked, require confirmation, or allow an authorized user to
-register the external definition as a new version? Should a developer also
-be able to import a job that has never been registered in Loom?
+Should a developer be able to import an external definition as a new
+version or register a service that exists only in Nomad? How would an
+import preserve the [original inputs](job-model.md#reproducible-definitions-and-dependencies)?
 
 ## Loom server
 
