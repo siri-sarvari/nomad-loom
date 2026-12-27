@@ -97,6 +97,7 @@ it.each([
   { jobspec: "job", variables: [] },
   { jobspec: "job" },
   { jobspec: "job", job_id: "..", namespace: "dev", region: "east" },
+  { jobspec: "job", job_id: "a/b", namespace: "dev", region: "east" },
   { jobspec: "job", job_id: "job", namespace: "bad name", region: "east" },
   { jobspec: "job", job_id: "job", region: "east" },
   { jobspec: "job", job_id: "job", namespace: "dev" },
@@ -329,19 +330,32 @@ it("preserves valid Unicode including a literal replacement character", async ()
   ).resolves.toEqual({ jobspec, variables: "{}" });
 });
 
-it("treats an invalid returned identity as an unknown outcome", async () => {
-  const send = vi.fn(async () =>
-    Response.json(
-      { namespace: 42, job_id: "catalog", version: 1 },
-      { status: 201 },
-    ),
-  );
+it.each([
+  { namespace: 42, job_id: "catalog", version: 1 },
+  { namespace: "dev", job_id: "a/b", version: 1 },
+  { namespace: "dev", job_id: "..", version: 1 },
+])(
+  "treats an invalid returned identity as an unknown outcome",
+  async (body) => {
+    const send = vi.fn(async () => Response.json(body, { status: 201 }));
+    vi.stubGlobal("fetch", send);
+    await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
+      status: 201,
+      outcome: "unknown",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("rejects unsupported job IDs before constructing API paths", async () => {
+  const send = vi.fn();
   vi.stubGlobal("fetch", send);
-  await expect(registerJob({ jobspec: "job" })).rejects.toMatchObject({
-    status: 201,
-    outcome: "unknown",
-  });
-  expect(send).toHaveBeenCalledTimes(1);
+  for (const id of ["a/b", ".", "..", "...", "a b", ""]) {
+    await expect(getJob({ namespace: "dev", id })).rejects.toThrow(
+      "Invalid job ID",
+    );
+  }
+  expect(send).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -470,6 +484,11 @@ it.each([
     { ...identity, dependencies: [{ job_id: "..", version: 1 }] },
   ],
   [
+    "getVersion dependency slash job ID",
+    () => getVersion(target),
+    { ...identity, dependencies: [{ job_id: "a/b", version: 1 }] },
+  ],
+  [
     "getVersion dependency version",
     () => getVersion(target),
     { ...identity, dependencies: [{ job_id: "worker", version: 0 }] },
@@ -505,6 +524,11 @@ it.each([
     [identity, { ...identity, namespace: "other" }],
   ],
   ["listJobs missing entry", () => listJobs("dev"), [null]],
+  [
+    "listJobs unsupported job ID",
+    () => listJobs("dev"),
+    [{ namespace: "dev", job_id: "a/b", version: 1 }],
+  ],
   ["listVersions shape", () => listVersions(target), {}],
   ["listDependents shape", () => listDependents(target), {}],
   ["listDependents missing entry", () => listDependents(target), [null]],
@@ -512,6 +536,11 @@ it.each([
     "listDependents job ID",
     () => listDependents(target),
     [{ job_id: "..", version: 1, required_version: 1 }],
+  ],
+  [
+    "listDependents slash job ID",
+    () => listDependents(target),
+    [{ job_id: "a/b", version: 1, required_version: 1 }],
   ],
   [
     "listDependents consumer version",
@@ -591,7 +620,7 @@ it("accepts empty metadata collections", async () => {
 
 it("lists direct dependents with an encoded job identity", async () => {
   const dependents = [
-    { job_id: "catalog/worker", version: 2, required_version: 1 },
+    { job_id: "catalog%2Fworker", version: 2, required_version: 1 },
     { job_id: "reports", version: 1, required_version: 2 },
   ];
   const send = vi.fn(async () => Response.json(dependents));

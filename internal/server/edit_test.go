@@ -19,11 +19,11 @@ func put(path, body string) *http.Request {
 
 func TestEditJob(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
-	body := `{"jobspec":"job \"/\" {\n namespace = \"team\"\n task \"server\" { driver = \"docker\" }\n}"}`
+	body := `{"jobspec":"job \"catalog%2Eapi\" {\n namespace = \"team\"\n task \"server\" { driver = \"docker\" }\n}"}`
 	for range 2 {
 		c.check(t, post(body), true, 201)
 	}
-	const path = "/v1/jobs/%2F"
+	const path = "/v1/jobs/catalog%252Eapi"
 	const label = "/versions/1/label"
 	edit := func(suffix, body string) {
 		t.Helper()
@@ -80,6 +80,8 @@ func TestRejectedEdits(t *testing.T) {
 		{labelPath, `{"label":null,"modify_index":2}`, true, 409, "modify_index_conflict"},
 		{"/v1/jobs/database/versions/2/label", update, true, 404, "version_not_found"},
 		{"/v1/jobs/database/versions/0/label", update, false, 400, "invalid_request"},
+		{"/v1/jobs/a%2Fb/default", selection, false, 400, "invalid_request"},
+		{"/v1/jobs/a%2Fb/versions/1/label", update, false, 400, "invalid_request"},
 	} {
 		c.reject(t, db, put(tc.path, tc.body), tc.valid, tc.status, tc.code)
 	}

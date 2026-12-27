@@ -57,10 +57,16 @@ func TestEvaluateRegistrationRules(t *testing.T) {
 	if err != nil || got != e.id || string(e.lastJobspec) != "source" || string(e.lastVariables) != "{}" {
 		t.Fatalf("Evaluate() = (%+v, %v), inputs %q %q", got, err, e.lastJobspec, e.lastVariables)
 	}
-	for _, id := range []string{".", "..", "..."} {
+	for _, id := range []string{".", "..", "...", "a/b", "/", "a%2Fb/name"} {
 		e.id.JobID = id
 		if _, err := Evaluate(t.Context(), e, []byte("source"), []byte("{}")); !errors.Is(err, ErrInvalidRegistration) {
-			t.Fatalf("dot-only %q: %v", id, err)
+			t.Fatalf("unsupported %q: %v", id, err)
+		}
+	}
+	for _, id := range []string{"a%2Fb", "catalog%2Eapi", "catalog.api"} {
+		e.id.JobID = id
+		if got, err := Evaluate(t.Context(), e, []byte("source"), []byte("{}")); err != nil || got.JobID != id {
+			t.Fatalf("supported %q: got %+v, %v", id, got, err)
 		}
 	}
 }
@@ -92,6 +98,14 @@ func TestReviewedTarget(t *testing.T) {
 	r.ReviewedTarget = &target
 	if _, err := Register(t.Context(), e, store, r); !errors.Is(err, ErrTargetMismatch) || store.calls != 0 {
 		t.Fatalf("changed evaluation: err %v, saves %d", err, store.calls)
+	}
+
+	e.id = nomad.Identity{Namespace: "team", JobID: "a/b", Region: "west"}
+	invalidTarget := e.id
+	invalid := registration
+	invalid.ReviewedTarget = &invalidTarget
+	if _, err := Register(t.Context(), e, store, invalid); !errors.Is(err, ErrInvalidRegistration) || store.calls != 0 {
+		t.Fatalf("invalid re-evaluation target: err %v, saves %d", err, store.calls)
 	}
 
 	e.id = target

@@ -294,9 +294,16 @@ func ValidateNamespace(name string) error {
 	return nil
 }
 
-// ValidJobID checks the identifier rules shared by registration and inspection.
+// ValidJobID checks the identifier rules shared by evaluation, registration and inspection.
 func ValidJobID(id string) bool {
-	return id != "" && !strings.ContainsAny(id, " \x00")
+	if id == "" || strings.ContainsAny(id, " /\x00") {
+		return false
+	}
+	switch id {
+	case ".", "..", "...":
+		return false
+	}
+	return true
 }
 
 func validateService(job *api.Job) error {
@@ -304,7 +311,7 @@ func validateService(job *api.Job) error {
 		return errors.New("only service jobs without periodic or parameterized blocks are supported")
 	}
 	if job.ID == nil || !ValidJobID(*job.ID) {
-		return errors.New("job ID must be nonempty and contain no spaces or null characters")
+		return errors.New(`job ID must be nonempty, contain no spaces, forward slashes or null characters, and cannot be ".", ".." or "..."`)
 	}
 	if job.Name == nil || *job.Name == "" || strings.ContainsRune(*job.Name, 0) {
 		return errors.New("job name must be nonempty and contain no null characters")

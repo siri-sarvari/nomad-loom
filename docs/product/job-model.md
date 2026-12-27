@@ -19,9 +19,9 @@ namespace and ID. Changing either identifies a different job.
 Loom records the effective identity at registration. An omitted region
 uses the configured region. Loom rejects other regions.
 
-Loom rejects an evaluated job ID that contains a
-[forward slash](../architecture/decisions/0021-job-id-slashes.md) or is
-exactly `.`, `..` or `...`. Other IDs can contain dots, for example
+Loom rejects an evaluated job ID that is empty, contains a space, null
+character or [forward slash](../architecture/decisions/0021-job-id-slashes.md),
+or is exactly `.`, `..` or `...`. Other IDs can contain dots, for example
 `catalog.api`. A literal `%2F` in an ID remains literal text.
 
 Loom records the configured region when it initializes the database.

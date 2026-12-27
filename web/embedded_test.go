@@ -43,7 +43,7 @@ func TestEmbeddedServing(t *testing.T) {
 		}
 	}
 
-	route := "/ui/jobs/a%2F%E9%9B%AA%252F%3F%23/versions/2?namespace=dev"
+	route := "/ui/jobs/a%252F%E9%9B%AA%252F%3F%23/versions/2?namespace=dev"
 	page := serve(http.MethodGet, route, nil)
 	if page.Code != http.StatusOK || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") ||
 		page.Header().Get("Cache-Control") != "no-cache" || page.Header().Get("ETag") == "" {
@@ -90,7 +90,7 @@ func TestEmbeddedServing(t *testing.T) {
 		t.Errorf("icon %s: status %d, headers %v", iconHref[1], icon.Code, icon.Header())
 	}
 
-	for _, target := range []string{"/unknown", "/ui/missing", "/ui/assets/missing.js", "/ui/jobs/a/extra", "/ui/jobs/..."} {
+	for _, target := range []string{"/unknown", "/ui/missing", "/ui/assets/missing.js", "/ui/jobs/a/extra", "/ui/jobs/...", "/ui/jobs/a%2Fb", "/ui/jobs/a%2Fb/versions/2"} {
 		response := serve(http.MethodGet, target, nil)
 		if response.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", target, response.Code)

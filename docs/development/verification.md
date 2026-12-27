@@ -369,8 +369,11 @@ for commands. To check navigation manually, start the embedded executable
 with Vite stopped. Register two versions of the literal job ID `a%2Fb`
 in namespace `dev`. Visit `/ui/jobs/a%252Fb/versions/2?namespace=dev`
 directly and refresh. Confirm the page heading remains `a%2Fb`, the
-document title is `a%2Fb v2 · Nomad Loom` and the script loads from the
-same origin.
+document title is `a%2Fb v2 · Nomad Loom`, the page inspects the exact
+second version, and the script loads from the same origin. Also register
+`catalog%2Eapi` and `catalog.api`; visiting `/ui/jobs/catalog%252Eapi?namespace=dev`
+must keep the heading `catalog%2Eapi`, while `/ui/jobs/a%2Fb?namespace=dev`
+returns 404 instead of an application route.
 
 ## Verify interface changes visually
 

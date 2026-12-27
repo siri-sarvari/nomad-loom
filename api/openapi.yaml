@@ -6,10 +6,15 @@ info:
     These operations change only the registry. They never submit, start or
     stop workloads. Only the source endpoint returns HCL or variable values.
 
-    Preserve identifiers exactly and apply Nomad's identifier rules. Encode
-    each job ID as a single path segment. Reject unknown JSON fields outside
-    variables and any undeclared, empty or repeated query parameter, even
-    identical repeats, with 400 invalid_request.
+    Preserve identifiers exactly and apply Loom's identifier rules. Job IDs
+    cannot be empty or contain spaces, null characters or literal forward
+    slashes, and cannot be exactly ".", ".." or "...". Dots in IDs such as
+    catalog.api are allowed, and literal percent escapes such as a%2Fb remain
+    text. Encode each job ID as one URL path segment and decode each segment
+    once: a%2Fb travels as a%252Fb, and catalog%2Eapi remains distinct from
+    catalog.api. Reject unknown JSON fields outside variables and any
+    undeclared, empty or repeated query parameter, even identical repeats,
+    with 400 invalid_request.
 
     Registration, evaluation and both PUTs share the configured
     max_registration_body_size limit for the entire JSON body. Larger bodies
@@ -60,10 +65,13 @@ paths:
         malformed or structurally invalid jobs and targets outside the
         configured region. An omitted region uses the configured region.
         Derive job ID and namespace from evaluation. An omitted namespace
-        resolves to default. If the evaluated job ID is exactly ".", ".."
-        or "...", return 400 invalid_jobspec without changing the registry.
-        Dots in IDs such as "catalog.api" are allowed.
-        No query parameters are allowed.
+        resolves to default. If the evaluated job ID is empty, contains spaces,
+        null characters or a literal forward slash, or is exactly ".", ".." or
+        "...", return 400 invalid_jobspec without changing the registry. Apply
+        the same rules to IDs produced by expressions. Never rewrite or decode
+        the evaluated ID: dots in IDs such as "catalog.api" are allowed and
+        literal percent text such as "a%2Fb" is preserved. No query parameters
+        are allowed.
 
         If reviewed_target is supplied, independently evaluate the submitted
         inputs and compare its namespace, job_id and region with the result
@@ -171,9 +179,12 @@ paths:
         functions, server environment inputs, malformed or structurally
         invalid jobs and targets outside the configured region. An omitted
         region uses the configured region and an omitted namespace resolves
-        to default. If the evaluated job ID is exactly ".", ".." or "...",
-        return 400 invalid_jobspec. Dots in IDs such as "catalog.api" are
-        allowed. No query parameters are allowed.
+        to default. If the evaluated job ID is empty, contains spaces, null
+        characters or a literal forward slash, or is exactly ".", ".." or
+        "...", return 400 invalid_jobspec. Apply the same rules to IDs produced
+        by expressions. Never rewrite or decode the evaluated ID: dots in IDs
+        such as "catalog.api" are allowed and literal percent text such as
+        "a%2Fb" is preserved. No query parameters are allowed.
 
         An omitted variables field is an empty JSON object. No draft, job,
         version or prerequisite is stored and Nomad is not contacted.
@@ -468,6 +479,13 @@ components:
     JobId:
       type: string
       minLength: 1
+      pattern: '^(\.{4,}|[^./ \x00][^/ \x00]*|\.+[^./ \x00][^/ \x00]*)$'
+      description: >-
+        Supported Nomad job ID. Nonempty, with no literal spaces, null
+        characters or forward slashes, and not exactly ".", ".." or "...".
+        Literal percent escapes are preserved. Encode it as one URL path
+        segment and decode once.
+      examples: [catalog-api, catalog.api, "a%2Fb", "catalog%2Eapi"]
     Namespace:
       type: string
       minLength: 1

@@ -150,6 +150,9 @@ func TestRegisterJob(t *testing.T) {
 		{"target missing field", apiBody(`,"reviewed_target":{"namespace":"default","job_id":"api"}`), false, 400, "invalid_request"},
 		{"target extra field", apiBody(`,"reviewed_target":{"namespace":"default","job_id":"api","region":"global","extra":1}`), false, 400, "invalid_request"},
 		{"target bad namespace", apiBody(`,"reviewed_target":{"namespace":"bad_name","job_id":"api","region":"global"}`), false, 400, "invalid_request"},
+		{"target slash job ID", apiBody(`,"reviewed_target":{"namespace":"default","job_id":"a/b","region":"global"}`), false, 400, "invalid_request"},
+		{"target dot job ID", apiBody(`,"reviewed_target":{"namespace":"default","job_id":"..","region":"global"}`), false, 400, "invalid_request"},
+		{"dependency slash job ID", strings.Replace(apiBody(""), `"database"`, `"a/b"`, 1), false, 400, "invalid_request"},
 		{"target wrong type", apiBody(`,"reviewed_target":[]`), false, 400, "invalid_request"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { c.reject(t, db, post(tc.body), tc.valid, tc.status, tc.code) })
@@ -184,7 +187,7 @@ func TestCounterPrecision(t *testing.T) {
 	}
 }
 
-func TestRejectDotOnlyJobIDs(t *testing.T) {
+func TestRejectUnsupportedJobIDs(t *testing.T) {
 	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
 	const spec = `variable "target" { type = string }
 job "catalog" {
@@ -194,19 +197,45 @@ job "catalog" {
 	body := func(id string) string {
 		return fmt.Sprintf(`{"jobspec":%q,"variables":{"target":%q}}`, spec, id)
 	}
+	const literal = `job "catalog" {
+  id = "literal/name"
+  task "server" { driver = "docker" }
+}`
 	c.check(t, post(body("catalog.api")), true, 201)
-	for _, id := range []string{".", "..", "..."} {
+	for _, id := range []string{".", "..", "...", "/", "a/b"} {
 		t.Run(id, func(t *testing.T) {
 			c.reject(t, db, post(body(id)), true, 400, "invalid_jobspec")
 		})
 	}
+	c.reject(t, db, post(fmt.Sprintf(`{"jobspec":%q}`, literal)), true, 400, "invalid_jobspec")
+}
+
+func TestRegistrationPreservesLiteralEscapes(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	register := func(id, segment string) {
+		t.Helper()
+		spec := fmt.Sprintf("job %q {\n  namespace = \"team\"\n  task \"server\" { driver = \"docker\" }\n}", id)
+		w := c.check(t, post(fmt.Sprintf(`{"jobspec":%q}`, spec)), true, 201)
+		if loc := w.Header().Get("Location"); loc != "/v1/jobs/"+segment+"/versions/1?namespace=team" {
+			t.Fatalf("location for %q: %q", id, loc)
+		}
+		w = c.check(t, httptest.NewRequest("GET", "/v1/jobs/"+segment+"?namespace=team", nil), true, 200)
+		var job registry.Job
+		if err := json.Unmarshal(w.Body.Bytes(), &job); err != nil || job.JobID != id {
+			t.Fatalf("job for %q: %s, %v", id, w.Body, err)
+		}
+	}
+	register("a%2Fb", "a%252Fb")
+	register("catalog%2Eapi", "catalog%252Eapi")
+	register("catalog.api", "catalog.api")
+	c.reject(t, db, httptest.NewRequest("GET", "/v1/jobs/a%2Fb?namespace=team", nil), false, 400, "invalid_request")
 }
 
 func TestRegistrationLocation(t *testing.T) {
 	c, _ := setupRegistration(t, nomad.NewEvaluator("global"))
-	body := strings.Replace(databaseBody, `database\" {`, `a/b?#\" {\n namespace = \"team\"`, 1)
+	body := strings.Replace(databaseBody, `database\" {`, `a%2Fb?#\" {\n namespace = \"team\"`, 1)
 	w := c.check(t, post(body), true, 201)
-	if loc := w.Header().Get("Location"); loc != "/v1/jobs/a%2Fb%3F%23/versions/1?namespace=team" {
+	if loc := w.Header().Get("Location"); loc != "/v1/jobs/a%252Fb%3F%23/versions/1?namespace=team" {
 		t.Fatalf("Location %q", loc)
 	}
 }

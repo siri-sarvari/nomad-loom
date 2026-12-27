@@ -77,9 +77,8 @@ func Evaluate(ctx context.Context, evaluator JobEvaluator, jobspec, variables []
 	if err != nil {
 		return nomad.Identity{}, fmt.Errorf("%w: %w", ErrInvalidRegistration, err)
 	}
-	switch id.JobID {
-	case ".", "..", "...":
-		return nomad.Identity{}, fmt.Errorf(`%w: job ID cannot be ".", ".." or "..."`, ErrInvalidRegistration)
+	if !nomad.ValidJobID(id.JobID) {
+		return nomad.Identity{}, fmt.Errorf(`%w: job ID must be nonempty, contain no spaces, forward slashes or null characters, and cannot be ".", ".." or "..."`, ErrInvalidRegistration)
 	}
 	return id, nil
 }

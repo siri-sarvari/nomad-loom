@@ -39,6 +39,12 @@ job "label" {
   }
 }
 `
+	const escapedID = `variable "target" { type = string }
+job "catalog" {
+  id = var.target
+  task "app" { driver = "exec" }
+}
+`
 	e := nomad.NewEvaluator("west")
 	for _, tt := range []struct {
 		name, source, values, id, namespace string
@@ -48,6 +54,8 @@ job "label" {
 		{"same task name in distinct groups", job(group + "group \"worker\" {\n" + task + "}"), "", "catalog", "default"},
 		{"variable default", withDefault, "", "public", "default"},
 		{"supplied literal", withDefault, `{"target":"${literal}"}`, "${literal}", "default"},
+		{"literal percent escapes", escapedID, `{"target":"a%2Fb"}`, "a%2Fb", "default"},
+		{"encoded dot stays literal", escapedID, `{"target":"catalog%2Eapi"}`, "catalog%2Eapi", "default"},
 		{"typed values", withObject, "\n\t" + `{"target":{"name":"api","regions":["west"],"size":0}}`, "api", "default"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -316,6 +324,7 @@ func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 	t.Setenv("NOMAD_VAR_target", "synthetic-secret")
 	e := nomad.NewEvaluator("west")
 	required := "variable \"target\" { type = string }\n" + job("namespace = var.target\n"+group)
+	slashID := "variable \"target\" { type = string }\n" + job("id = var.target\n"+group)
 	validated := `variable "target" {
   type = string
   validation {
@@ -351,6 +360,9 @@ func TestEvaluateRejectsInvalidInputs(t *testing.T) {
 		{"namespace underscore", required, `{"target":"synthetic-secret_"}`, "namespace"},
 		{"empty ID", job("id = \"\"\n" + group), "", "ID"},
 		{"invalid ID", job("id = \"synthetic-secret x\"\n" + group), "", "ID"},
+		{"literal slash ID", job("id = \"synthetic-secret/name\"\n" + group), "", "ID"},
+		{"expression slash ID", slashID, `{"target":"synthetic-secret/name"}`, "ID"},
+		{"dot ID", job("id = \".\"\n" + group), "", "ID"},
 		{"empty name", job("name = \"\"\n" + group), "", "name"},
 		{"empty datacenter", job("datacenters = [\"\"]\n" + group), "", "datacenter"},
 		{"batch", job("type = \"batch\"\n" + group), "", "service"},

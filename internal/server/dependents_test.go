@@ -184,6 +184,8 @@ func TestDependentsErrors(t *testing.T) {
 		{"/v1/jobs/database/dependents?limit=1", true},
 		{"/v1/jobs/database/dependents?modify_index=1", true},
 		{"/v1/jobs/database/dependents?namespace=bad_name", false},
+		{"/v1/jobs/a%2Fb/dependents", false},
+		{"/v1/jobs/%2E%2E/dependents", false},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			c.reject(t, db, httptest.NewRequest("GET", tc.path, nil), tc.valid, 400, "invalid_request")
@@ -193,21 +195,23 @@ func TestDependentsErrors(t *testing.T) {
 
 func TestDependentsEscapedJobIDs(t *testing.T) {
 	c, _ := setupRegistration(t, nomad.NewEvaluator("global"))
-	for _, id := range []string{"a/b", "a/versions"} {
-		t.Run(id, func(t *testing.T) {
-			client := strings.ReplaceAll(id, "/", "-")
-			registerWithNamespace(t, c, "default", id)
-			registerWithNamespace(t, c, "default", client, registry.Dependency{JobID: id, Version: 1})
-			path := "/v1/jobs/" + url.PathEscape(id) + "/dependents"
+	for _, tc := range []struct{ id, client string }{
+		{"a%2Fb", "a-b"},
+		{"catalog%2Eapi", "catalog.api"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			registerWithNamespace(t, c, "default", tc.id)
+			registerWithNamespace(t, c, "default", tc.client, registry.Dependency{JobID: tc.id, Version: 1})
+			path := "/v1/jobs/" + url.PathEscape(tc.id) + "/dependents"
 			w := c.check(t, httptest.NewRequest("GET", path, nil), true, 200)
 			var got []registry.Dependent
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 				t.Fatal(err)
 			}
-			if want := []registry.Dependent{{JobID: client, Version: 1, RequiredVersion: 1}}; !slices.Equal(got, want) {
+			if want := []registry.Dependent{{JobID: tc.client, Version: 1, RequiredVersion: 1}}; !slices.Equal(got, want) {
 				t.Fatalf("dependents: %+v, want %+v", got, want)
 			}
-			for _, extra := range []string{path + "/extra", "/v1/jobs/" + url.PathEscape(id) + "/dependents/"} {
+			for _, extra := range []string{path + "/extra", "/v1/jobs/" + url.PathEscape(tc.id) + "/dependents/"} {
 				w := httptest.NewRecorder()
 				c.handler.ServeHTTP(w, httptest.NewRequest("GET", extra, nil))
 				if w.Code != 404 {

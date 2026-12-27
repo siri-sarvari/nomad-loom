@@ -182,13 +182,11 @@ func TestInspectionReadFailure(t *testing.T) {
 }
 
 func TestInspectEscapedJobIDs(t *testing.T) {
-	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	c, _ := setupRegistration(t, nomad.NewEvaluator("global"))
 	for _, tc := range []struct{ id, segment string }{
-		{"/", "%2F"}, {"%2F", "%252F"}, {"catalog.api", "catalog.api"}, {"....", "...."},
-		{"a", "a"}, {"a/b", "a%2Fb"}, {"a/versions", "a%2Fversions"},
-		{"a/versions/1/source", "a%2Fversions%2F1%2Fsource"},
-		{"a?b#c%", "a%3Fb%23c%25"}, {"a/../b", "a%2F..%2Fb"},
-		{"a//", "a%2F%2F"}, {"café", "caf%C3%A9"},
+		{"%2F", "%252F"}, {"a%2Fb", "a%252Fb"},
+		{"catalog%2Eapi", "catalog%252Eapi"}, {"catalog.api", "catalog.api"},
+		{"....", "...."}, {"a", "a"}, {"a?b#c%", "a%3Fb%23c%25"}, {"café", "caf%C3%A9"},
 	} {
 		t.Run(tc.segment, func(t *testing.T) {
 			spec := fmt.Sprintf("job %q {\n task \"server\" { driver = \"docker\" }\n}", tc.id)
@@ -225,9 +223,6 @@ func TestInspectEscapedJobIDs(t *testing.T) {
 			if inputs.Jobspec != spec {
 				t.Fatal("wrong job source")
 			}
-			if tc.id == "/" {
-				c.reject(t, db, httptest.NewRequest("GET", "/v1/jobs/%2f/versions/2", nil), true, 404, "version_not_found")
-			}
 		})
 	}
 	for _, path := range []string{"/v1/jobs/", "/v1/jobs/a/", "/v1/jobs/a/b", "/v1/jobs/a/versions/1/extra", "/v1/jobs/a/versions/1/source/extra"} {
@@ -236,6 +231,25 @@ func TestInspectEscapedJobIDs(t *testing.T) {
 		if w.Code != 404 {
 			t.Errorf("%s returned %d", path, w.Code)
 		}
+	}
+}
+
+func TestRejectUnsupportedInspectionIDs(t *testing.T) {
+	c, db := setupRegistration(t, nomad.NewEvaluator("global"))
+	for _, segment := range []string{"%2F", "a%2Fb", "a%2Fversions", "%2E", "%2E%2E", "%2E%2E%2E", "a%20b"} {
+		t.Run(segment, func(t *testing.T) {
+			c.reject(t, db, httptest.NewRequest("GET", "/v1/jobs/"+segment, nil), false, 400, "invalid_request")
+		})
+	}
+	for _, path := range []string{
+		"/v1/jobs/a%2Fb/versions/1",
+		"/v1/jobs/a%2Fb/versions/1/source",
+		"/v1/jobs/a%2Fversions/versions/1",
+		"/v1/jobs/a%2Fversions/versions/1/source",
+	} {
+		t.Run(path, func(t *testing.T) {
+			c.reject(t, db, httptest.NewRequest("GET", path, nil), false, 400, "invalid_request")
+		})
 	}
 }
 

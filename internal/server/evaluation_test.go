@@ -74,6 +74,11 @@ job "catalog" {
 			fmt.Sprintf(`{"jobspec":%q}`, omittedDefaults),
 			evaluatedTarget{"public", "default", "global"},
 		},
+		{
+			"literal percent text",
+			fmt.Sprintf(`{"jobspec":%q}`, "job \"catalog\" {\n  id = \"a%2Fb\"\n  task \"app\" { driver = \"exec\" }\n}\n"),
+			evaluatedTarget{"a%2Fb", "default", "global"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := c.check(t, postEvaluation(tc.body), true, 200)
@@ -104,9 +109,14 @@ job "catalog" {
   task "app" { driver = "exec" }
 }
 `
-	const dotID = `variable "target" { type = string }
+	const variableID = `variable "target" { type = string }
 job "catalog" {
   id = var.target
+  task "server" { driver = "docker" }
+}
+`
+	const literalSlashID = `job "catalog" {
+  id = "private-marker/name"
   task "server" { driver = "docker" }
 }
 `
@@ -134,9 +144,11 @@ job "catalog" {
 		{"undeclared variable", body(source, `{"private-marker":true}`), true, 400, "invalid_jobspec"},
 		{"missing variable", body(required, ""), true, 400, "invalid_jobspec"},
 		{"invalid namespace", body(required, `{"target":"private-marker_"}`), true, 400, "invalid_jobspec"},
-		{"dot ID", body(dotID, `{"target":"."}`), true, 400, "invalid_jobspec"},
-		{"dot dot ID", body(dotID, `{"target":".."}`), true, 400, "invalid_jobspec"},
-		{"three dot ID", body(dotID, `{"target":"..."}`), true, 400, "invalid_jobspec"},
+		{"dot ID", body(variableID, `{"target":"."}`), true, 400, "invalid_jobspec"},
+		{"dot dot ID", body(variableID, `{"target":".."}`), true, 400, "invalid_jobspec"},
+		{"three dot ID", body(variableID, `{"target":"..."}`), true, 400, "invalid_jobspec"},
+		{"literal slash ID", body(literalSlashID, ""), true, 400, "invalid_jobspec"},
+		{"expression slash ID", body(variableID, `{"target":"private-marker/name"}`), true, 400, "invalid_jobspec"},
 		{"wrong region", body(wrongRegion, ""), true, 400, "invalid_jobspec"},
 		{"multiregion", body(multiregion, ""), true, 400, "invalid_jobspec"},
 		{"malformed JSON", `{`, false, 400, "invalid_request"},
@@ -165,6 +177,12 @@ func TestEvaluateJobDiagnostics(t *testing.T) {
 	const required = `variable "target" { type = string }
 job "catalog" {
   namespace = var.target
+  task "app" { driver = "exec" }
+}
+`
+	const variableID = `variable "target" { type = string }
+job "catalog" {
+  id = var.target
   task "app" { driver = "exec" }
 }
 `
@@ -224,6 +242,12 @@ job "catalog" {
 			"variable-derived namespace omits ambiguous input",
 			fmt.Sprintf(`{"jobspec":%q,"variables":{"target":"bad_name"}}`, required),
 			"job namespace must contain 1 to 128 ASCII letters, digits or hyphens",
+			"", 0, 0,
+		},
+		{
+			"variable-derived slash ID omits ambiguous input",
+			fmt.Sprintf(`{"jobspec":%q,"variables":{"target":"private-marker/name"}}`, variableID),
+			`job ID must be nonempty, contain no spaces, forward slashes or null characters, and cannot be ".", ".." or "..."`,
 			"", 0, 0,
 		},
 		{

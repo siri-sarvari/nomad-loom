@@ -110,7 +110,7 @@ func decodeReviewedTarget(raw jsontext.Value) (*nomad.Identity, bool) {
 	}
 	var target targetRequest
 	if json.Unmarshal(raw, &target, json.RejectUnknownMembers(true)) != nil ||
-		target.Namespace == "" || target.JobID == "" || target.Region == "" || nomad.ValidateNamespace(target.Namespace) != nil {
+		target.Namespace == "" || !nomad.ValidJobID(target.JobID) || target.Region == "" || nomad.ValidateNamespace(target.Namespace) != nil {
 		return nil, false
 	}
 	return &nomad.Identity{Namespace: target.Namespace, JobID: target.JobID, Region: target.Region}, true
@@ -143,7 +143,7 @@ func decodeRegistration(body []byte) (registry.Registration, bool) {
 	}
 	for _, d := range req.Dependencies {
 		version, ok := counter(d.Version)
-		if d.JobID == "" || !ok {
+		if !nomad.ValidJobID(d.JobID) || !ok {
 			return registry.Registration{}, false
 		}
 		r.Dependencies = append(r.Dependencies, registry.Dependency{JobID: d.JobID, Version: version})

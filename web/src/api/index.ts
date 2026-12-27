@@ -1,4 +1,5 @@
 import { isLosslessNumber, parse, stringify } from "lossless-json";
+import { validJobId } from "../jobId";
 import { validNamespace } from "../namespace";
 import { writes, writeOutcome, type WriteOperation } from "./writeOutcomes";
 import type { components, operations, paths } from "./schema";
@@ -212,7 +213,7 @@ function resource(
   index?: number,
 ) {
   const { id, namespace, version } = target;
-  if (!id || /^\.{1,3}$/.test(id)) throw new Error("Invalid job ID");
+  if (!validJobId(id)) throw new Error("Invalid job ID");
   if (
     path.includes("{version}") &&
     (!Number.isSafeInteger(version) || !version || version < 1)
@@ -272,7 +273,12 @@ export async function listJobs(namespace: string, signal?: AbortSignal) {
   );
   if (
     !Array.isArray(result) ||
-    result.some((job) => job?.namespace !== namespace)
+    result.some(
+      (job) =>
+        job?.namespace !== namespace ||
+        typeof job.job_id !== "string" ||
+        !validJobId(job.job_id),
+    )
   )
     throw failure("GET", 200);
   return result;
@@ -297,9 +303,7 @@ export async function listVersions(target: Target, signal?: AbortSignal) {
 }
 
 function isJobId(value: unknown): value is string {
-  return (
-    typeof value === "string" && value.length > 0 && !/^\.{1,3}$/.test(value)
-  );
+  return typeof value === "string" && validJobId(value);
 }
 
 type Dependency = Schema["Dependencies"][number];
@@ -468,9 +472,7 @@ export async function evaluateJob(
     ResponseBody<operations["evaluateJob"]["responses"][200]>
   >("/v1/jobs/evaluate", "evaluateJob", stringify(payload), undefined, signal);
   if (
-    typeof result.job_id !== "string" ||
-    !result.job_id ||
-    /^\.{1,3}$/.test(result.job_id) ||
+    !isJobId(result.job_id) ||
     typeof result.namespace !== "string" ||
     !validNamespace(result.namespace) ||
     typeof result.region !== "string" ||
@@ -487,9 +489,7 @@ export async function registerJob({ variables, ...fields }: RegistrationInput) {
     ResponseBody<operations["registerJob"]["responses"][201]>
   >(jobs, "registerJob", stringify(payload));
   if (
-    typeof result.job_id !== "string" ||
-    !result.job_id ||
-    /^\.{1,3}$/.test(result.job_id) ||
+    !isJobId(result.job_id) ||
     typeof result.namespace !== "string" ||
     !validNamespace(result.namespace) ||
     !Number.isSafeInteger(result.version) ||
