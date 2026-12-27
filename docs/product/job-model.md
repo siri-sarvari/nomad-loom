@@ -80,18 +80,45 @@ Every registered job has a default version.
 - The first registration establishes the default. Later registrations
   preserve it unless the developer explicitly selects a new default.
 - Changing the default leaves the running job untouched.
-- Start uses the current default when the operator omits the version.
+- Run uses the current default when the operator omits the version.
   This also applies after a separate Stop.
 - Selecting a specific version requires permission. That selection
   leaves the default unchanged.
 
-In the development example, version 1 is running. After a Stop and Start,
+In the development example, version 1 is running. After a Stop and Run,
 version 2 runs even though version 3 was registered most recently. An
 authorized operator can explicitly start version 3 instead.
 
-For the MVP, operators cannot run two versions of the same registered job
-independently at the same time. Nomad controls allocation placement and
-transitions during deployments.
+## Run and Stop
+
+Each explicit Run re-evaluates and submits the selected version once,
+even when that version is already running. A Run can replace an identified
+running version without a preceding Stop. The operator targets one service.
+Nomad controls whether its definition changes and how allocations overlap
+during deployment. Versions cannot run as independent services at the same
+target.
+
+Stop requests a non-purging stop in Nomad. A fresh observation of a
+completed stop or confirmed absence satisfies Stop without another write.
+Report a stop still draining as in progress. Pending or degraded jobs
+can still require a Stop. Block the command if the target state cannot
+be verified.
+
+Once Nomad accepts a submission, an ongoing deployment alone does not
+block another command. See [lifecycle operations](../architecture/decisions/0024-lifecycle-operations.md)
+for concurrency and uncertain outcomes.
+
+## Unregistration
+
+Require [removal eligibility](mvp.md#registry) at confirmation time. Check
+the exact Nomad target again under the same per-job guard as Run and Stop.
+Then check the registry modification index and incoming references in
+the removal transaction. Unregistration never stops or purges a workload.
+
+Remove the definitions, default, outgoing dependency declarations, latest
+operation and version associations together. Retain the version counter
+and advance the [modification index](../architecture/decisions/0010-job-modification-index.md).
+Discard cached observations so a new registration cannot inherit them.
 
 ## Reproducible definitions and dependencies
 

@@ -29,3 +29,4 @@ a specific decision.
 | Job IDs addressable throughout the lifecycle | [0021 — Forward slashes in job IDs](0021-job-id-slashes.md) |
 | Cluster access and permission boundaries | [0022 — Nomad request identity](0022-nomad-request-identity.md) |
 | Local review and target cluster checks | [0023 — Registration validation](0023-registration-validation.md) |
+| Submission, recovery and readiness | [0024 — Lifecycle operations](0024-lifecycle-operations.md) |

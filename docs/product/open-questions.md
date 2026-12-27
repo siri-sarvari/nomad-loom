@@ -35,22 +35,20 @@ without exposing the server filesystem?
 Which sources could supply values, who could change them, and how would a
 developer reproduce a previous submission?
 
-## Start and restart
+## Run and restart
 
 ### Which version should Restart run?
 
 Version 1 is running when the developer makes version 2 the default. A
-separate Stop and Start would select version 2.
+separate Stop and Run would select version 2.
 
 **Preference.** Restart would keep version 1 so that routine maintenance
-does not unexpectedly deploy a release. Should moving a running job to
-another version require an explicit upgrade operation?
+does not unexpectedly deploy a release.
 
-### What happens on repeated requests?
+### How should a completed batch job be handled?
 
-If the requested version is already running, should Start report success
-or reject the request? If a batch job already completed, would Start
-request a new execution?
+If Loom supports batch jobs after the MVP, should Run request a new
+execution when the previous one has completed?
 
 ## Permissions
 
@@ -83,7 +81,7 @@ parameter overrides independently?
 ## Starting dependencies
 
 A developer registers the API with an exact database version. If that
-version is stopped, should Start include it automatically or ask the
+version is stopped, should Run include it automatically or ask the
 operator to include it? Should Loom instead explain what must be
 started first? Should the operator be able to choose?
 

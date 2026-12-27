@@ -12,8 +12,8 @@ for unresolved MVP requirements.
 
 Until the MVP ships, intermediate builds are for development only.
 These requirements describe the release target. Implement and review
-each increment against its issue and phase. Identify deferred requirements
-as planned work and document current limitations explicitly. Delegated
+each increment against its issue and phase. Track remaining work and
+development limitations in the relevant GitHub issues. Delegated
 operation requires access controls to be in place.
 
 Preserve correctness, security and data integrity in every increment.
@@ -92,9 +92,11 @@ remain available for the next start.
   supplied variable values. Loom returns even sensitive values unmasked.
   Keep source and values out of listings, metadata and validation errors.
   See [jobspec portability](overview.md#portability).
-- Unregister jobs only when stopped and unreferenced. A reference from
-  any registered version of another job prevents removal, even when
-  that version is no longer the default.
+- [Unregister a job](job-model.md#unregistration) only when unreferenced
+  and confirmed absent, fully stopped or terminal with no active
+  allocations and no possibility of automatic rescheduling. Zero running
+  allocations alone is insufficient. Block removal when the runtime state
+  cannot be verified or any version of another job refers to the target.
 - Preserve immutable job versions. Validate that dependency references
   satisfy the [job model](job-model.md#reproducible-definitions-and-dependencies),
   including exact versions, namespace boundaries and conflict checks.
@@ -113,7 +115,7 @@ and interactions for these release requirements.
   direct dependencies in both directions for each version, including
   historical versions. Distinguish selection from the default and
   identify the running version when known.
-- Operators can select several jobs for one Start or Stop request and
+- Operators can select several jobs for one Run or Stop request and
   see live progress for each job without refreshing the page.
 - Support all workflows on desktop, tablet and mobile in light and dark
   modes. Follow the [accessibility and interaction requirements](web-interface.md#interaction-across-screens)
@@ -196,23 +198,34 @@ and the [permission scenarios](open-questions.md#permissions).
 
 ## Orchestration
 
-Accept one or more jobs in a single Start or Stop request. Developers
-declare prerequisites at registration. For Start, resolve all direct and
-transitive prerequisites of the selected jobs. Include each shared
+Accept one or more jobs in a single Run or Stop request. Developers
+declare prerequisites at registration. For coordinated execution, resolve
+all direct and transitive prerequisites of the selected jobs. Include each shared
 prerequisite once. Reuse ready prerequisites at the exact required
 version without restarting them. Leave unrelated jobs untouched.
 
 Detect and explain version conflicts before changing any workloads.
-Reject the entire Start request if branches require different versions
-of one job or if a different version is already running. Identify the
-job, the conflicting requirements and the running version when relevant.
+Reject the whole request if branches require incompatible versions of one
+job or satisfying a dependency would silently replace a running version.
+Identify the conflicting requirements and the running version when known.
+An [explicit Run](job-model.md#run-and-stop) may replace an identified
+version of its target, subject to those dependency constraints.
 
-Independent branches can start in parallel. Each job waits only for its
-own prerequisites to become ready. Stop dependents first within the set
-of jobs being stopped. The [open decisions](#open-decisions-and-investigations)
-cover which jobs to include.
+Independent branches can start in parallel. Wait for each job's own
+prerequisites to be running and healthy at the required versions using
+Nomad's signals. Submission acceptance alone is insufficient. Block
+affected dependents on failure or timeout. Workload authors own
+application-specific checks. Stop dependents first within the set of jobs
+being stopped. The [open decisions](#open-decisions-and-investigations)
+cover selection, readiness evidence and timeouts.
 
 ## Failure handling
+
+Report the [latest standalone command](../architecture/decisions/0024-lifecycle-operations.md)
+for each job separately from its deployment. A successful submission can
+be followed by a failed deployment. If Loom loses confirmation, show
+the uncertainty and require acknowledgement before another explicit
+command. A client that loses its response must not automatically retry.
 
 Show operation progress for each job. Distinguish successful actions,
 failures, and jobs blocked by a failed prerequisite.
@@ -265,7 +278,7 @@ Defer the following capabilities.
 Make these decisions and complete these investigations during MVP
 development. Use the working interface from phase 4 and the
 [ten-job reference workflow](#reference-workflow)
-to evaluate which jobs to include in Start and Stop requests.
+to evaluate which jobs to include in Run and Stop requests.
 
 | Decision or investigation | When to address |
 | --- | --- |
@@ -317,15 +330,17 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   tokens, while allowing normalized JSON whitespace and line endings.
 - **Unregistration.** Reject removal of a running job and of a stopped
   database referenced by another registered job. Unregister a stopped,
-  unreferenced job and verify it disappears from the registry.
+  unreferenced job and verify it disappears from the registry. Verify
+  that a concurrent Run or a failed runtime check blocks removal.
 - **Delegation.** A user with only start and stop permissions can operate
   an approved job. Both interfaces reject attempts by that user to register
   a replacement or change the default. A Nomad denial is visible in Loom.
 - **Version selection.** Register a new version while an earlier one runs.
   Changing the default leaves the running version alone. After a stop,
-  a start without a version uses the new default. An authorized explicit
-  selection preserves that default. A user allowed to start only the
-  default cannot select another version.
+  Run without a version uses the new default. Explicitly run a different
+  version of the active service. Verify that Nomad receives the submission
+  without a preceding Stop and the default stays unchanged. A user allowed
+  to run only the default cannot select another version.
 - **Discovery.** Search for a registered job, filter by namespace and
   runtime status and inspect its versions. Verify that both Worker and
   Catalog API list Database as a prerequisite and Database lists both
@@ -340,9 +355,10 @@ Verify these outcomes against a Nomad cluster using the reference workflow.
   readiness. Select all ten for one Stop and check reverse dependency order.
 - **Reuse.** Repeat startup with the required database version already
   ready. Verify neither branch restarts it.
-- **Conflicts.** Try a start with incompatible database requirements
-  across branches, then one with a different database version running.
-  In both cases verify Loom identifies the versions and changes no workloads.
+- **Conflicts.** Try a coordinated Run with incompatible database
+  requirements across branches. Then run a consumer whose prerequisite
+  would replace a different running database version. In both cases
+  verify Loom identifies the versions and changes no workloads.
 - **Failure reporting.** With Web ready, make Photo Store unavailable
   during startup of the Reports branch. Verify Web stays available.
   Verify Loom identifies the failed operation and the blocked worker.

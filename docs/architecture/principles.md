@@ -4,7 +4,9 @@ Loom runs as a [modular monolith](decisions/0005-modular-monolith.md).
 These boundaries guide implementation without prescribing a package layout.
 
 - **Separate operations from transport.** A handler translates requests
-  and responses. Registration rules must be testable without an HTTP server.
+  and responses. Registration, Run and Stop must be testable without an
+  HTTP server. Keep [single-job commands](decisions/0024-lifecycle-operations.md)
+  independent of the caller and any subsequent readiness wait.
 - **Keep business rules on the server.** All clients use the same
   [HTTP contract](../../api/openapi.yaml). The [browser](frontend.md#application-boundary)
   owns presentation and draft state. The server enforces permissions
@@ -31,6 +33,10 @@ These boundaries guide implementation without prescribing a package layout.
   cannot prevent conflicting requests to Nomad. Before supporting multiple
   active servers, define how workers acquire ownership of operations,
   respond to loss of ownership and reconcile uncertain outcomes with Nomad.
+- **Keep observations separate from commands.** Share recent observations
+  only across reads with the same target and access scope. Use fresh,
+  exact reads for command safeguards and removal. Do not rely on a cached
+  list, connectivity indicator or last command to authorize a change.
 - **Give logs enough context to trace an operation.** Include relevant
   component, namespace, job, version and operation identifiers in structured
   logs. Keep routine entries concise and reserve verbose diagnostics for
