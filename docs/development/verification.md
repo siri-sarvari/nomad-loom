@@ -183,11 +183,9 @@ or build the executable with `go run ./tools/loomdev build` and run
 [restart workflow test](../../web/browser/restart.spec.ts) uses the shared
 Playwright fixture lifecycle and runs in the browser CI job.
 
-The browser workflow is a development check, not a release acceptance
-substitute. It shares the limits of the
-[initial registry interface](../product/web-interface.md): there is no Nomad
-connection, so it cannot verify running state, workload actions or runtime
-indicators, and the development build offers no access control guarantees.
+This browser workflow checks registry persistence across a Loom restart.
+It requires no live Nomad cluster. Verify actual workload actions, runtime
+indicators and access control separately during release acceptance.
 Restarting with the temporary SQLite store does not cover backups, storage
 loss or restore, which remain the separate Phase 7 check, or schema upgrades,
 which the [pre-MVP schema policy](../architecture/decisions/0012-pre-mvp-schema.md)
