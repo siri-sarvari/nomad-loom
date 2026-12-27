@@ -230,8 +230,8 @@ cover selection, readiness evidence and timeouts.
 Report the [latest standalone command](../architecture/decisions/0024-lifecycle-operations.md)
 for each job separately from its deployment. A successful submission can
 be followed by a failed deployment. If Loom loses confirmation, show
-the uncertainty and require acknowledgement before another explicit
-command. A client that loses its response must not automatically retry.
+the uncertainty and require acknowledgement before another Run or Stop.
+A client that loses its response must not automatically retry.
 
 Show operation progress for each job. Distinguish successful actions,
 failures, and jobs blocked by a failed prerequisite.

@@ -41,8 +41,10 @@ evaluation identifiers and sanitized diagnostics with the outcome.
 Never hold a storage transaction across a network call. If the initial
 record cannot be saved, send no write. On startup mark unfinished
 submissions uncertain. Never resume, replay or reverse them automatically.
-Allow a new explicit command after the operator acknowledges the specific
+Allow a new Run or Stop after the operator acknowledges the specific
 uncertain attempt. The new record replaces the previous one.
+[Unregistration](../../product/job-model.md#unregistration) has its own
+confirmation and eligibility checks.
 
 ## Alternatives considered
 
@@ -56,8 +58,9 @@ a request whose response never reached Loom.
 Loom can explain the most recent attempt after a restart. A later command
 can supersede that evidence, so a client that lost a response cannot infer
 its own outcome from the latest record. The per-job guard coordinates Loom
-callers only. External actors can change Nomad between the last check and
-a registry commit.
+callers only. An external change or a delayed Nomad write can take
+effect after the final eligibility check. A workload can therefore
+start after Loom removes its registered definition.
 
 ## Conditions for reconsideration
 

@@ -135,6 +135,12 @@ the exact Nomad target again under the same per-job guard as Run and Stop.
 Then check the registry modification index and incoming references in
 the removal transaction. Unregistration never stops or purges a workload.
 
+Use the ordinary removal confirmation even if the latest Run or Stop
+has an uncertain outcome. No operation ID is required for removal.
+An uncertain record alone neither blocks removal nor establishes
+eligibility. A fresh check cannot rule out a
+[delayed write](../architecture/decisions/0024-lifecycle-operations.md#consequences).
+
 Remove the definitions, default, outgoing dependency declarations, latest
 operation and version associations together. Retain the version counter
 and advance the [modification index](../architecture/decisions/0010-job-modification-index.md).
