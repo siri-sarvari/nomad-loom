@@ -202,10 +202,11 @@ while invalidating earlier runtime evidence. See the
 [ADR-0025](../architecture/decisions/0025-running-versions.md).
 
 The sandbox does not start or configure a Loom server and does not require
-Loom storage to be reset. Apply the epoch policy above when configuring a
-Loom connection; see the
-[annotated server configuration example](../../nomad-loom.hcl.example)
-for the server settings accepted in this checkout.
+Loom storage to be reset. The epoch policy above is forward guidance: this
+checkout's `nomad` block accepts only `nomad.region`, as shown in the
+[annotated server configuration example](../../nomad-loom.hcl.example).
+Nomad connection settings and `nomad.cluster_epoch` validation are not yet
+accepted; they will arrive with the server Nomad integration (#137).
 
 ### Manual verification checklist
 
