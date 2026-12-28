@@ -18,6 +18,23 @@ See the [development workflow](docs/development/workflow.md) for issues
 and pull requests, and the [documentation guide](docs/README.md) for
 project documentation.
 
+## Try the local Nomad sandbox
+
+Docker with the Compose plugin is optional for local Nomad experiments and
+is not required to build, run or verify Loom. With Docker available, from
+the repository root:
+
+```sh
+go run ./tools/loomdev nomad up
+```
+
+Follow the printed API and UI addresses. `nomad down` preserves registered
+definitions and Nomad state in project volumes; `nomad reset` removes only
+that project's volumes and starts a fresh sandbox. See the
+[interactive Nomad sandbox](docs/development/loomdev.md#interactive-nomad-sandbox)
+for fixture submissions, address discovery after recreation, configuration,
+troubleshooting and the supported platform matrix.
+
 ## Prepare for verification
 
 Go development and scoped Go verification work without Node.js.

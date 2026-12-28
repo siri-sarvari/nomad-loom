@@ -43,7 +43,8 @@ const usage = `usage: loomdev COMMAND
   build
   coverage go
   test go PACKAGE TEST
-  test web FILE TITLE`
+  test web FILE TITLE
+  nomad up | down | reset`
 
 func parseCommand(args []string) string {
 	switch len(args) {
@@ -54,6 +55,12 @@ func parseCommand(args []string) string {
 	case 2:
 		if args[0] == "coverage" && args[1] == "go" {
 			return "coverage go"
+		}
+		if args[0] == "nomad" {
+			switch args[1] {
+			case "up", "down", "reset":
+				return "nomad " + args[1]
+			}
 		}
 		if args[0] == "verify" {
 			switch args[1] {
@@ -128,6 +135,10 @@ func execute(ctx context.Context, command string, args []string, reuseBuildBundl
 	}
 	if command == "verify docs" {
 		return verifyDocs(ctx)
+	}
+	if strings.HasPrefix(command, "nomad ") {
+		r := runner{ctx: ctx, log: log}
+		return r.nomad(strings.TrimPrefix(command, "nomad "))
 	}
 	dir, setupErr := os.MkdirTemp("", "loomdev-")
 	if setupErr != nil {
@@ -315,13 +326,21 @@ func (r runner) command(stdout io.Writer, args ...string) error {
 }
 
 func (r runner) runIn(dir string, env []string, stdout io.Writer, args ...string) error {
+	env = append([]string{"GOFLAGS=-mod=readonly", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "TMPDIR=" + r.dir}, env...)
+	return r.runProcess(dir, env, stdout, args...)
+}
+
+func (r runner) externalCommand(stdout io.Writer, args ...string) error {
+	return r.runProcess("", nil, stdout, args...)
+}
+
+func (r runner) runProcess(dir string, env []string, stdout io.Writer, args ...string) error {
 	ctx, cancel := context.WithTimeout(r.ctx, 15*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = stdout, r.log
-	cmd.Env = append(cmd.Environ(), "GOFLAGS=-mod=readonly", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "TMPDIR="+r.dir)
-	cmd.Env = append(cmd.Env, env...)
+	cmd.Env = append(cmd.Environ(), env...)
 	cmd.WaitDelay = 2 * time.Second
 	if err := processGroup(cmd); err != nil {
 		return err

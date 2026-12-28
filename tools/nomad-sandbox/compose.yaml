@@ -1,0 +1,37 @@
+services:
+  nomad-server:
+    image: nomad-loom-nomad-sandbox:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    command: ["agent", "-config=/etc/nomad.d/server.hcl"]
+    environment:
+      NOMAD_SKIP_DOCKER_IMAGE_WARN: "1"
+    ports:
+      - "127.0.0.1::4646"
+    volumes:
+      - server-data:/var/lib/nomad
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:4646/v1/status/leader | grep -q ':'"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  nomad-client:
+    image: nomad-loom-nomad-sandbox:dev
+    init: true
+    command: ["agent", "-config=/etc/nomad.d/client.hcl"]
+    environment:
+      NOMAD_SKIP_DOCKER_IMAGE_WARN: "1"
+    depends_on:
+      nomad-server:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::20000-20031"
+    volumes:
+      - client-data:/var/lib/nomad-client
+
+volumes:
+  server-data:
+  client-data:
