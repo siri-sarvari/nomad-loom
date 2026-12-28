@@ -17,6 +17,7 @@ every change.
 | Theme, palette or brand assets | [Verify the frontend](#verify-the-frontend), [Verify in browsers](#verify-in-browsers), [Verify interface changes visually](#verify-interface-changes-visually) |
 | Embedded executable or browser bundle | [Build the embedded executable](#build-the-embedded-executable), [Verify in browsers](#verify-in-browsers) |
 | Test coverage investigation | [Inspect test coverage](#inspect-test-coverage) |
+| Interactive Nomad sandbox, fixtures or `loomdev nomad` commands | [Use the interactive Nomad sandbox](#interactive-nomad-sandbox) |
 
 ## Run loomdev
 
@@ -44,6 +45,7 @@ From the repository root, use
 | `verify web` | Install locked dependencies and run all [frontend checks](#verify-the-frontend). |
 | `verify browser [--reuse]` | [Verify the embedded application in browsers](#verify-in-browsers), optionally reusing a verified production bundle. |
 | `test web FILE TITLE` | [Run a single ordinary Vitest test](#verify-the-frontend). |
+| `nomad up`, `nomad down`, `nomad reset` | Interactive development only; see [use the interactive Nomad sandbox](#interactive-nomad-sandbox). Never required for verification. |
 | `verify docs` | [Check documentation links and indexes](#check-documentation). |
 | `build` | [Build the embedded executable](#build-the-embedded-executable) and reusable web bundle manifest. |
 | `coverage go` | [Inspect Go test coverage](#inspect-test-coverage) independently. |
@@ -190,6 +192,24 @@ Restarting with the temporary SQLite store does not cover backups, storage
 loss or restore, which remain the separate Phase 7 check, or schema upgrades,
 which the [pre-MVP schema policy](../architecture/decisions/0012-pre-mvp-schema.md)
 excludes.
+
+## Interactive Nomad sandbox
+
+The interactive sandbox started by `loomdev nomad up` is development
+tooling, not a verification profile or CI dependency. It uses persistent
+named volumes for its project: `nomad down` preserves definitions and
+state across restarts, while `nomad reset` destroys only the selected
+project's volumes and starts a fresh cluster. Ordinary verification must
+still pass without Docker, a running Loom server or any Nomad cluster and
+must not share its storage with an interactive sandbox.
+
+Run manual sandbox checks when changing sandbox assets, fixtures or
+`loomdev nomad` commands. Follow the commands, fixture examples and
+address discovery in the [loomdev sandbox guide](loomdev.md#interactive-nomad-sandbox).
+For disposable real-Nomad verification, when added, use a fresh isolated
+Compose project per run, tear down only that project, and leave interactive
+experiments intact. Do not treat local sandbox state as disposable; reset
+or clean up only the project you own.
 
 ## Inspect test coverage
 
