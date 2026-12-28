@@ -202,16 +202,45 @@ while invalidating earlier runtime evidence. See the
 [ADR-0025](../architecture/decisions/0025-running-versions.md).
 
 The sandbox does not start or configure a Loom server and does not require
-Loom storage to be reset. Follow the
+Loom storage to be reset. Apply the epoch policy above when configuring a
+Loom connection; see the
 [annotated server configuration example](../../nomad-loom.hcl.example)
-for the current Nomad connection settings.
+for the server settings accepted in this checkout.
+
+### Manual verification checklist
+
+After changing sandbox assets, fixtures or `loomdev nomad` commands, verify
+the following on a fresh project:
+
+1. Run `nomad up` from a clean project and open the printed UI address.
+   Confirm the UI responds, the server has a leader, the client is ready and
+   eligible, `raw_exec` is healthy, CPU capacity is positive, and container
+   inspection shows UID/GID 10001 with no privileged mode, added
+   capabilities, host socket or host bind mounts.
+2. Submit the healthy v1 fixture directly or register its HCL and variables.
+   Confirm it is placed, its native check succeeds, and `/` and `/health`
+   respond through the discovered workload address.
+3. Submit v2 for the same job. Confirm a rolling update replaces the
+   allocation and the workload response reports v2.
+4. Submit the unhealthy variant. Confirm the native check reports failure
+   with HTTP 503 and the deployment fails.
+5. Submit the unschedulable fixture. Confirm the evaluation is blocked and
+   no allocation is created.
+6. Run `nomad down`, then `nomad up`. Confirm registered definitions, job
+   versions and state persist, running allocations are restored, and host
+   API, UI and workload addresses are rediscovered after recreation.
+7. Start a second sandbox with another `NOMAD_LOOM_SANDBOX_PROJECT` and an
+   active workload. Run `nomad reset` on the first project while its workload
+   is active. Confirm the first project becomes empty with fresh volumes and
+   a new client identity, while the second project's jobs and workload stay
+   intact.
 
 ### Platform support
 
 | Platform | Status |
 | --- | --- |
-| Docker Desktop for macOS arm64 with Docker Compose | Verified with Nomad 2.0.6: image build, non-root server/client, CPU discovery, allocation directory creation, placement, native checks, rolling update, failed placement and reset isolation. |
-| Native Linux amd64 with Docker Engine and Compose | Not verified. This is an explicit verification gap; validate image build, non-root startup, CPU capacity, checks, placement and reset isolation before claiming support. |
+| Docker Desktop for macOS arm64 with Docker Compose | Verified with Nomad 2.0.6: clean image build and non-root server/client startup, UI inspection, CPU discovery (`10000`), writable allocation directory, client eligibility and actual placement, native checks, rolling update from v1 to v2, failed check and deployment, blocked placement, `down`/`up` definition and allocation persistence with rediscovered ports, and `reset` with an active workload while a second project stayed intact. |
+| Native Linux amd64 with Docker Engine and Compose | Not verified. This is an explicit verification gap; validate image build, non-root startup, CPU capacity, restart persistence, checks, placement and reset isolation before claiming support. |
 | Other Docker runtimes and operating systems | Not verified; do not assume support. |
 
 ### Troubleshooting

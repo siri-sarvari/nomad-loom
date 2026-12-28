@@ -199,6 +199,22 @@ func TestNomadCommands(t *testing.T) {
 			t.Fatal(log.String())
 		}
 	})
+	t.Run("down custom project", func(t *testing.T) {
+		fixtureModule(t)
+		calls := fakeDocker(t)
+		t.Setenv("NOMAD_LOOM_SANDBOX_PROJECT", "other-project")
+		var log strings.Builder
+		if err := run(t.Context(), []string{"nomad", "down"}, &log, io.Discard); err != nil {
+			t.Fatalf("%v\n%s", err, log.String())
+		}
+		want := []string{
+			"compose version",
+			prefix + "other-project down",
+		}
+		if got := readCalls(t, calls); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("calls = %q, want %q", got, want)
+		}
+	})
 	t.Run("reset removes project volumes then starts fresh", func(t *testing.T) {
 		fixtureModule(t)
 		server := nomadTestServer(t, "ready", nil)
@@ -219,6 +235,26 @@ func TestNomadCommands(t *testing.T) {
 		}
 		if !strings.Contains(log.String(), "API: http://"+server.Listener.Addr().String()+"\n") || !strings.HasSuffix(log.String(), "PASS nomad reset\n") {
 			t.Fatal(log.String())
+		}
+	})
+	t.Run("reset custom project", func(t *testing.T) {
+		fixtureModule(t)
+		server := nomadTestServer(t, "ready", nil)
+		calls := fakeDocker(t)
+		t.Setenv("NOMAD_LOOM_SANDBOX_PROJECT", "other-project")
+		t.Setenv("FIXTURE_NOMAD_ADDR", server.Listener.Addr().String())
+		var log strings.Builder
+		if err := run(t.Context(), []string{"nomad", "reset"}, &log, io.Discard); err != nil {
+			t.Fatalf("%v\n%s", err, log.String())
+		}
+		want := []string{
+			"compose version",
+			prefix + "other-project down -v",
+			prefix + "other-project up -d --build --pull never",
+			prefix + "other-project port nomad-server 4646",
+		}
+		if got := readCalls(t, calls); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("calls = %q, want %q", got, want)
 		}
 	})
 	for _, tc := range []struct {
@@ -266,6 +302,43 @@ func TestNomadCommands(t *testing.T) {
 			if err := run(t.Context(), args, &log, io.Discard); err == nil || !strings.HasSuffix(log.String(), "FAIL loomdev\n") {
 				t.Errorf("%v: %v\n%s", args, err, log.String())
 			}
+		}
+	})
+}
+
+func TestSandboxAPIAddress(t *testing.T) {
+	for _, tc := range []struct {
+		name, mapping, want string
+		ok                  bool
+	}{
+		{name: "ipv4 loopback", mapping: "127.0.0.1:51820", want: "127.0.0.1:51820", ok: true},
+		{name: "ipv6 loopback", mapping: "[::1]:51820", want: "[::1]:51820", ok: true},
+		{name: "wildcard", mapping: "0.0.0.0:51820", ok: false},
+		{name: "hostname", mapping: "localhost:51820", ok: false},
+		{name: "missing port", mapping: "127.0.0.1", ok: false},
+		{name: "multi-line", mapping: "127.0.0.1:51820\n127.0.0.1:51821", ok: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixtureModule(t)
+			fakeDocker(t)
+			t.Setenv("FIXTURE_NOMAD_ADDR", tc.mapping)
+			r := runner{ctx: t.Context(), log: io.Discard}
+			got, err := r.sandboxAPIAddress("nomad-loom-sandbox")
+			if tc.ok {
+				if err != nil || got != tc.want {
+					t.Fatalf("sandboxAPIAddress = %q, %v; want %q", got, err, tc.want)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "discover Nomad API port") {
+				t.Fatalf("sandboxAPIAddress = %q, %v; want discovery error", got, err)
+			}
+		})
+	}
+	t.Run("empty mapping", func(t *testing.T) {
+		fixtureModule(t)
+		fakeDocker(t)
+		r := runner{ctx: t.Context(), log: io.Discard}
+		if got, err := r.sandboxAPIAddress("nomad-loom-sandbox"); err == nil || !strings.Contains(err.Error(), "discover Nomad API port") {
+			t.Fatalf("sandboxAPIAddress = %q, %v; want discovery error", got, err)
 		}
 	})
 }
