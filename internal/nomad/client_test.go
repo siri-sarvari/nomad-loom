@@ -3,10 +3,13 @@ package nomad
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -233,6 +236,16 @@ func TestClientVerifiesTLSForTokenMode(t *testing.T) {
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
 	server.StartTLS()
 	defer server.Close()
+	caFile := filepath.Join(t.TempDir(), "synthetic-ca.pem")
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := os.WriteFile(caFile, caPEM, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Nomad environment TLS and auth settings must not disable verification or
+	// supply credentials when Loom builds its explicit client configuration.
+	t.Setenv("NOMAD_SKIP_VERIFY", "true")
+	t.Setenv("NOMAD_CACERT", caFile)
+	t.Setenv("NOMAD_HTTP_AUTH", "synthetic-user:synthetic-password")
 	client, err := NewClient(ClientOptions{Address: server.URL, Region: "west", Token: "synthetic-token"})
 	if err != nil {
 		t.Fatal(err)

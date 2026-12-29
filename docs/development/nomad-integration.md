@@ -142,7 +142,8 @@ every reportable state, including disabled and unavailable states. Its
   during a later outage.
 - `reachability`: `unknown`, `reachable` or `unreachable`, where `reachable`
   requires a confirmed leader in the configured region. `observed_at` records
-  the latest leader observation.
+  the latest leader observation attempt, including unreachable or no-leader
+  results.
 - `authentication`: `not_configured`, `tokenless`, `unknown`, `verified` or
   `rejected`. `verified` requires a successful current self-token check.
   `rejected` is retained in memory until a later successful self-token check or
@@ -161,3 +162,8 @@ restart, status reports unavailable with no `credential_rejected_at` until a
 new probe confirms authentication or rejects the credential again. Responses
 and logs never include credentials, token identifiers, internal addresses or
 raw upstream authentication diagnostics.
+
+Token mode targets Nomad 2.0 and later. Older Nomad releases may return HTTP 404
+for an invalid self token instead of 401 or 403; this probe treats only 401 and
+403 as confirmed credential rejection, so such releases do not provide an
+unambiguous rejection result.

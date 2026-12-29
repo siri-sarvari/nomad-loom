@@ -401,12 +401,18 @@ func readTokenFile(path string) (string, bool) {
 	if strings.TrimSpace(path) == "" {
 		return "", false
 	}
-	f, err := os.Open(path)
+	// Reject obvious non-regular paths before opening so a FIFO cannot block.
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	f, err := openTokenFile(path)
 	if err != nil {
 		return "", false
 	}
 	defer f.Close()
-	info, err := f.Stat()
+	// Recheck after opening in case the path was replaced during the race.
+	info, err = f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return "", false
 	}

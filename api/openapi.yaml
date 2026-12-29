@@ -45,7 +45,8 @@ paths:
 
         `reachability` is `reachable` only when the configured region has a
         confirmed leader. `observed_at` is the time of the latest leader
-        observation and is null before any observation or while disabled.
+        observation attempt, successful or not, and is null before any attempt
+        or while disabled.
         Authentication is `verified` only after a successful current token self
         check. `rejected` persists in memory until a later successful token self
         check or process restart, preserving the first confirmed rejection time
@@ -641,6 +642,7 @@ components:
           description: Latest regional leader observation. No leader is unreachable.
         observed_at:
           $ref: '#/components/schemas/NomadTimestamp'
+          description: Time of the latest leader observation attempt, successful or not. Null before any attempt or while disabled.
         authentication:
           type: string
           enum: [not_configured, tokenless, unknown, verified, rejected]
