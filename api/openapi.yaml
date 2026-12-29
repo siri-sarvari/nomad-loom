@@ -3,8 +3,11 @@ info:
   title: Nomad Loom registry
   version: 1.0.0
   description: |
-    These operations change only the registry. They never submit, start or
-    stop workloads. Only the source endpoint returns HCL or variable values.
+    These operations never submit, start or stop workloads. Only registry
+    mutations change stored definitions; reads never do. The integration
+    status read reports the configured Nomad connection without changing
+    workloads or registry state. Only the source endpoint returns HCL or
+    variable values.
 
     Preserve identifiers exactly and apply Loom's identifier rules. Job IDs
     cannot be empty or contain spaces, null characters or literal forward
@@ -29,6 +32,94 @@ info:
     the job before retrying. Failed writes leave no partial changes.
 
 paths:
+  /v1/nomad/status:
+    get:
+      operationId: getNomadStatus
+      summary: Read Nomad integration health
+      description: |
+        Report the latest shared Nomad integration observation without changing
+        workloads or registry state. Health and status requests reuse or refresh
+        the same bounded observation independently of registry and job reads.
+        Accepts no query parameters and returns 200 for disabled, unavailable,
+        authentication failure and online states.
+
+        `reachability` is `reachable` only when the configured region has a
+        confirmed leader. `observed_at` is the time of the latest leader
+        observation and is null before any observation or while disabled.
+        Authentication is `verified` only after a successful current token self
+        check. `rejected` persists in memory until a later successful token self
+        check or process restart, preserving the first confirmed rejection time
+        in `credential_rejected_at`. A scoped permission denial never sets global
+        credential rejection.
+
+        Responses never include credentials, token identifiers, internal
+        addresses or raw upstream diagnostics.
+      responses:
+        '200':
+          description: Current integration observation, including disabled and unavailable states.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NomadStatus' }
+              examples:
+                disabled:
+                  value:
+                    configured: false
+                    region: global
+                    status: disabled
+                    reachability: unknown
+                    observed_at: null
+                    authentication: not_configured
+                    credential_rejected_at: null
+                online:
+                  value:
+                    configured: true
+                    region: global
+                    status: online
+                    reachability: reachable
+                    observed_at: '2026-12-29T12:00:00Z'
+                    authentication: verified
+                    credential_rejected_at: null
+                tokenless_online:
+                  value:
+                    configured: true
+                    region: global
+                    status: online
+                    reachability: reachable
+                    observed_at: '2026-12-29T12:00:00Z'
+                    authentication: tokenless
+                    credential_rejected_at: null
+                unavailable:
+                  value:
+                    configured: true
+                    region: east
+                    status: unavailable
+                    reachability: unreachable
+                    observed_at: '2026-12-29T12:00:00Z'
+                    authentication: unknown
+                    credential_rejected_at: null
+                authentication_failed:
+                  value:
+                    configured: true
+                    region: global
+                    status: authentication_failed
+                    reachability: reachable
+                    observed_at: '2026-12-29T12:00:05Z'
+                    authentication: rejected
+                    credential_rejected_at: '2026-12-29T12:00:00Z'
+                outage_after_rejection:
+                  value:
+                    configured: true
+                    region: global
+                    status: authentication_failed
+                    reachability: unreachable
+                    observed_at: '2026-12-29T12:00:05Z'
+                    authentication: rejected
+                    credential_rejected_at: '2026-12-29T12:00:00Z'
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /v1/namespaces:
     get:
       operationId: listNamespaces
@@ -514,6 +605,53 @@ components:
       type: string
       minLength: 1
       description: Nomad region configured for this Loom installation.
+    NomadTimestamp:
+      type: [string, 'null']
+      format: date-time
+      pattern: 'Z$'
+      description: UTC timestamp, or null when the event has not been observed.
+    NomadStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - configured
+        - region
+        - status
+        - reachability
+        - observed_at
+        - authentication
+        - credential_rejected_at
+      description: |
+        Shared Nomad integration observation. `status` summarizes the operator
+        state: `disabled` when no address is configured; `authentication_failed`
+        while a confirmed credential rejection is retained, even during an
+        outage; `online` only when the region has a reachable leader and the
+        configured authentication is satisfied; otherwise `unavailable`.
+      properties:
+        configured:
+          type: boolean
+          description: Whether a Nomad address is configured.
+        region: { $ref: '#/components/schemas/Region' }
+        status:
+          type: string
+          enum: [disabled, unavailable, online, authentication_failed]
+        reachability:
+          type: string
+          enum: [unknown, reachable, unreachable]
+          description: Latest regional leader observation. No leader is unreachable.
+        observed_at:
+          $ref: '#/components/schemas/NomadTimestamp'
+        authentication:
+          type: string
+          enum: [not_configured, tokenless, unknown, verified, rejected]
+          description: |
+            Current authentication observation. `verified` requires a
+            successful token self check on the current observation. `rejected`
+            retains a confirmed credential rejection until successful
+            authentication or process restart.
+        credential_rejected_at:
+          $ref: '#/components/schemas/NomadTimestamp'
+          description: First confirmation time of the retained credential rejection.
     JobTarget:
       type: object
       additionalProperties: false

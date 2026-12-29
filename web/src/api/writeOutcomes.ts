@@ -9,6 +9,7 @@ type ReadOperation =
   | "listDependents"
   | "getVersion"
   | "getVersionSource"
+  | "getNomadStatus"
   | "evaluateJob";
 export type WriteOperation = Exclude<keyof operations, ReadOperation>;
 type Outcome = "rejected" | "unknown";
