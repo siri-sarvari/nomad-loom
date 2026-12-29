@@ -92,7 +92,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
 }
 
-// serve owns the open store until every component has finished cleanup.
+// newNomadRuntime constructs the integration scope passed to runtime services.
 func newNomadRuntime(cfg config.Config, prober nomad.Prober) *nomad.Health {
 	return nomad.NewHealth(prober, nomad.HealthConfig{
 		Enabled:      cfg.Nomad.Address != "",
@@ -102,6 +102,7 @@ func newNomadRuntime(cfg config.Config, prober nomad.Prober) *nomad.Health {
 	})
 }
 
+// serve owns the open store until every component has finished cleanup.
 func serve(ctx context.Context, logger *slog.Logger, stdout io.Writer, store io.Closer, drainTimeout time.Duration, components ...server.Component) int {
 	hooks := server.Hooks{
 		Ready:        func() { fmt.Fprintln(stdout, "Nomad Loom") },
