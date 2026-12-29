@@ -1,6 +1,8 @@
 # Copy to nomad-loom.hcl in the working directory. Restart Loom after editing.
 # All blocks and attributes are optional. Omitted settings use the defaults
-# shown here. Each block can appear once, without labels. Loom rejects
+# shown here, except Nomad connection settings, which stay disabled unless
+# nomad.address is set; working connection examples are commented in the
+# nomad block. Each block can appear once, without labels. Loom rejects
 # unknown or duplicate settings. Values must evaluate to strings except
 # for the HTTP port and evaluation count. Explicit null values are invalid.
 
@@ -35,6 +37,45 @@ nomad {
   # For databases created before Loom recorded the region, use a matching
   # Loom build or start with a fresh storage.path.
   region = "global"
+
+  # Omitting address disables the server-side Nomad client. When address is
+  # set, use its absolute http or https origin without a path, credentials,
+  # query or fragment. Require explicit authentication and a nonblank opaque
+  # cluster_epoch, and reject explicit null values.
+  #
+  # ui_address is the optional browser-facing Nomad base URL. It is separate
+  # from address, may include a path such as /ui, and may be set when address
+  # is omitted. It must be an absolute http or https URL without credentials,
+  # query or fragment. Responses and logs never include address or credentials.
+  #
+  # Token mode reads one dedicated file at startup and requires verified HTTPS
+  # using the host system trust store. Rotate by replacing the file and
+  # restarting Loom; there is no live reload or environment fallback. Token
+  # mode requires token_file. Use a namespace-scoped, least-privilege client
+  # token; never use a management token. Loom never logs or returns the token.
+  #
+  # address = "https://nomad.example.test:4646"
+  # ui_address = "https://nomad.example.test:4646/ui"
+  # authentication = "token"
+  # token_file = "/etc/nomad-loom/nomad.token"
+  # cluster_epoch = "production-2026-01"
+  #
+  # Explicit tokenless mode is for a cluster with ACLs disabled, such as the
+  # loopback development sandbox. It permits http or https and forbids
+  # token_file.
+  #
+  # address = "http://127.0.0.1:4646"
+  # ui_address = "http://127.0.0.1:4646/ui"
+  # authentication = "none"
+  # cluster_epoch = "nomad-sandbox-1"
+  #
+  # Require cluster_epoch whenever address is set. Keep it stable through
+  # ordinary restarts, upgrades and credential rotation. Choose a fresh value
+  # never used with this registry before reconnecting after a cluster
+  # replacement, rollback or incompatible restore. Changing it preserves
+  # registered definitions and invalidates earlier runtime evidence. See the
+  # Nomad integration reference for working HCL, rotation and ACL policy:
+  # docs/development/nomad-integration.md
 }
 
 registry {
