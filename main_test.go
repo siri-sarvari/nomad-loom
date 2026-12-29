@@ -471,7 +471,7 @@ func TestHTTPNomadDisabled(t *testing.T) {
 	shutdown()
 }
 
-func TestHTTPNomadOfflineStartupRedactsDetails(t *testing.T) {
+func TestHTTPNomadOfflineStartupStartsAndRedactsConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const token = "synthetic-token-marker"
 	const uiAddress = "https://nomad-ui.example.test:4646/ui"
@@ -639,5 +639,79 @@ nomad {
 	}
 	if len(entries) != 1 || entries[0].Name() != "nomad-loom.hcl" {
 		t.Fatalf("startup created files before rejecting token file: %v", entries)
+	}
+}
+
+func TestConfiguredNomadRuntimeCarriesEpoch(t *testing.T) {
+	t.Chdir(t.TempDir())
+	input := `nomad {
+  region = "west"
+  address = "http://127.0.0.1:4646"
+  authentication = "none"
+  cluster_epoch = "epoch-42"
+}`
+	if err := os.WriteFile("nomad-loom.hcl", []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := newNomadRuntime(cfg, nil)
+	if runtime.Region() != "west" || runtime.ClusterEpoch() != "epoch-42" {
+		t.Fatalf("runtime scope = %q/%q", runtime.Region(), runtime.ClusterEpoch())
+	}
+}
+
+func TestHTTPNomadRedactsUpstreamDiagnostics(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("NOMAD_TOKEN", "synthetic-environment-token")
+	const marker = "raw-upstream-diagnostic-marker"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/status/leader" {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(marker))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	input := fmt.Sprintf(`http { port = 0 }
+nomad {
+  address = %q
+  authentication = "none"
+  cluster_epoch = "epoch-1"
+}`, server.URL)
+	if err := os.WriteFile("nomad-loom.hcl", []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	base, shutdown, logs := startTestHTTPLogs(t)
+	client := http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get(base + "/v1/nomad/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("/v1/nomad/status: status %d, body %q, err %v", res.StatusCode, raw, err)
+	}
+	var got nomad.Status
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != nomad.StatusUnavailable || got.Reachability != nomad.ReachabilityUnreachable ||
+		got.Authentication != nomad.AuthenticationTokenless || got.ObservedAt == nil || got.CredentialRejectedAt != nil {
+		t.Fatalf("status = %+v", got)
+	}
+	shutdown()
+	host := strings.TrimPrefix(server.URL, "http://")
+	for _, value := range []string{marker, "synthetic-environment-token", host} {
+		if strings.Contains(string(raw), value) {
+			t.Fatalf("status response exposed %q: %s", value, raw)
+		}
+		if strings.Contains(logs.String(), value) {
+			t.Fatalf("logs exposed %q: %s", value, logs.String())
+		}
 	}
 }

@@ -79,11 +79,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 		defer client.Close()
 		prober = client
 	}
-	health := nomad.NewHealth(prober, nomad.HealthConfig{
-		Enabled: cfg.Nomad.Address != "",
-		Region:  cfg.Nomad.Region,
-		Token:   cfg.Nomad.Authentication == config.AuthenticationToken,
-	})
+	runtime := newNomadRuntime(cfg, prober)
 	store, err := storage.Open(cfg.Storage.Backend, cfg.Storage.Path, cfg.Nomad.Region)
 	if err != nil {
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
@@ -92,11 +88,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	register := server.NewRegistrationHandler(cfg.Registry, nomad.NewEvaluator(cfg.Nomad.Region), store)
-	httpServer := server.NewHTTP(cfg.HTTP, store.Ready, health, register, store, cancel, logger)
+	httpServer := server.NewHTTP(cfg.HTTP, store.Ready, runtime, register, store, cancel, logger)
 	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
 }
 
 // serve owns the open store until every component has finished cleanup.
+func newNomadRuntime(cfg config.Config, prober nomad.Prober) *nomad.Health {
+	return nomad.NewHealth(prober, nomad.HealthConfig{
+		Enabled:      cfg.Nomad.Address != "",
+		Region:       cfg.Nomad.Region,
+		ClusterEpoch: cfg.Nomad.ClusterEpoch,
+		Token:        cfg.Nomad.Authentication == config.AuthenticationToken,
+	})
+}
+
 func serve(ctx context.Context, logger *slog.Logger, stdout io.Writer, store io.Closer, drainTimeout time.Duration, components ...server.Component) int {
 	hooks := server.Hooks{
 		Ready:        func() { fmt.Fprintln(stdout, "Nomad Loom") },

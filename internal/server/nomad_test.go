@@ -3,12 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/siri-sarvari/nomad-loom/internal/config"
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 )
 
@@ -17,6 +19,8 @@ type staticNomadHealth struct {
 }
 
 func (s staticNomadHealth) Snapshot(context.Context) nomad.Status { return s.status }
+func (s staticNomadHealth) Region() string                        { return s.status.Region }
+func (s staticNomadHealth) ClusterEpoch() string                  { return "test-epoch" }
 
 type sequenceProber struct {
 	mu     sync.Mutex
@@ -320,4 +324,15 @@ func statusEqual(a, b nomad.Status) bool {
 		return false
 	}
 	return true
+}
+
+func TestHTTPServerCarriesNomadRuntimeScope(t *testing.T) {
+	runtime := nomad.NewHealth(nil, nomad.HealthConfig{Region: "west", ClusterEpoch: "epoch-42"})
+	h := NewHTTP(
+		config.HTTP{Address: "127.0.0.1", WriteTimeout: time.Second},
+		readyAlways, runtime, &RegistrationHandler{}, nil, func() {}, slog.New(slog.DiscardHandler),
+	)
+	if h.nomadRuntime.Region() != "west" || h.nomadRuntime.ClusterEpoch() != "epoch-42" {
+		t.Fatalf("runtime scope = %q/%q", h.nomadRuntime.Region(), h.nomadRuntime.ClusterEpoch())
+	}
 }

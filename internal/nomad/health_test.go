@@ -55,7 +55,10 @@ func (p *scriptedProber) Calls() int {
 }
 
 func TestHealthDisabled(t *testing.T) {
-	h := NewHealth(nil, HealthConfig{Region: "west"})
+	h := NewHealth(nil, HealthConfig{Region: "west", ClusterEpoch: "epoch-1"})
+	if h.Region() != "west" || h.ClusterEpoch() != "epoch-1" {
+		t.Fatalf("runtime scope = %q/%q", h.Region(), h.ClusterEpoch())
+	}
 	got := h.Snapshot(t.Context())
 	want := Status{
 		Configured:     false,
@@ -185,7 +188,7 @@ func TestHealthRestartWhileOfflineClearsRejection(t *testing.T) {
 	}
 }
 
-func TestHealthScopedDenialAndLeaderFailureDoNotRejectCredential(t *testing.T) {
+func TestHealthLeaderFailureAndTokenlessDoNotRejectCredential(t *testing.T) {
 	prober := &scriptedProber{results: []ProbeResult{{Reachable: false}}}
 	h := NewHealth(prober, HealthConfig{Enabled: true, Region: "west", Token: true})
 	got := h.Snapshot(t.Context())
@@ -367,3 +370,38 @@ func mustTime(t *testing.T, value string) time.Time {
 }
 
 func ptrString(value string) *string { return &value }
+
+func TestHealthVerifiedRequiresCurrentSuccessfulSelfCheck(t *testing.T) {
+	clock := &testClock{now: time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)}
+	prober := &scriptedProber{}
+	health := NewHealth(prober, HealthConfig{
+		Enabled: true, Region: "west", Token: true, Now: clock.Now, RefreshAfter: 15 * time.Second,
+	})
+	refresh := func(result ProbeResult) Status {
+		t.Helper()
+		prober.mu.Lock()
+		prober.results = append(prober.results, result)
+		prober.mu.Unlock()
+		clock.Advance(15 * time.Second)
+		return health.Snapshot(t.Context())
+	}
+
+	verified := refresh(ProbeResult{Reachable: true, CredentialAccepted: true})
+	if verified.Status != StatusOnline || verified.Authentication != AuthenticationVerified || verified.CredentialRejectedAt != nil {
+		t.Fatalf("verified Snapshot() = %+v", verified)
+	}
+
+	leaderOnly := refresh(ProbeResult{Reachable: true})
+	if leaderOnly.Status != StatusUnavailable || leaderOnly.Reachability != ReachabilityReachable ||
+		leaderOnly.Authentication != AuthenticationUnknown || leaderOnly.CredentialRejectedAt != nil ||
+		leaderOnly.ObservedAt == nil || *leaderOnly.ObservedAt != "2026-12-29T12:00:30Z" {
+		t.Fatalf("leader-only Snapshot() = %+v", leaderOnly)
+	}
+
+	outage := refresh(ProbeResult{})
+	if outage.Status != StatusUnavailable || outage.Reachability != ReachabilityUnreachable ||
+		outage.Authentication != AuthenticationUnknown || outage.CredentialRejectedAt != nil ||
+		outage.ObservedAt == nil || *outage.ObservedAt != "2026-12-29T12:00:45Z" {
+		t.Fatalf("outage Snapshot() = %+v", outage)
+	}
+}

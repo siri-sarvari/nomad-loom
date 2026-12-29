@@ -47,6 +47,8 @@ nomad {
   # from address, may include a path such as /ui, and may be set when address
   # is omitted. It must be an absolute http or https URL without credentials,
   # query or fragment. Responses and logs never include address or credentials.
+  # authentication, token_file and cluster_epoch require address and are
+  # rejected when address is omitted.
   #
   # Token mode reads one dedicated file at startup and requires verified HTTPS
   # using the host system trust store. Rotate by replacing the file and

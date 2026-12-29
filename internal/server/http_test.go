@@ -13,8 +13,8 @@ import (
 	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 )
 
-func testNomadHealth() NomadHealth {
-	return nomad.NewHealth(nil, nomad.HealthConfig{Region: "global"})
+func testNomadHealth() NomadRuntime {
+	return nomad.NewHealth(nil, nomad.HealthConfig{Region: "global", ClusterEpoch: "test-epoch"})
 }
 
 func TestHealthDuringShutdown(t *testing.T) {

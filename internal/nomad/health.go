@@ -38,6 +38,7 @@ type Status struct {
 type HealthConfig struct {
 	Enabled      bool
 	Region       string
+	ClusterEpoch string
 	Token        bool
 	Now          func() time.Time
 	RefreshAfter time.Duration
@@ -49,6 +50,7 @@ type Health struct {
 	prober       Prober
 	enabled      bool
 	region       string
+	clusterEpoch string
 	token        bool
 	now          func() time.Time
 	refreshAfter time.Duration
@@ -82,6 +84,7 @@ func NewHealth(prober Prober, cfg HealthConfig) *Health {
 		prober:       prober,
 		enabled:      cfg.Enabled,
 		region:       cfg.Region,
+		clusterEpoch: cfg.ClusterEpoch,
 		token:        cfg.Token,
 		now:          now,
 		refreshAfter: refreshAfter,
@@ -98,6 +101,12 @@ func NewHealth(prober Prober, cfg HealthConfig) *Health {
 	}
 	return h
 }
+
+// Region returns the configured Nomad region.
+func (h *Health) Region() string { return h.region }
+
+// ClusterEpoch returns the operator-selected runtime evidence boundary.
+func (h *Health) ClusterEpoch() string { return h.clusterEpoch }
 
 // Snapshot returns the current observation, refreshing it when stale.
 func (h *Health) Snapshot(ctx context.Context) Status {

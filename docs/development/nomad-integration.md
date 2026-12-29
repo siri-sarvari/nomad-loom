@@ -21,8 +21,10 @@ The `nomad.address` value must be an absolute `http` or `https` origin without
 a path, credentials, query or fragment. The optional `nomad.ui_address` is the
 separate browser-facing base URL, such as `https://nomad.example.test:4646/ui`,
 and is never derived from the server-side address. It may include a path and
-may be set while integration is disabled. Never include credentials, a query
-or a fragment in either URL. See the [annotated example](../../nomad-loom.hcl.example)
+may be set while integration is disabled. `authentication`, `token_file` and
+`cluster_epoch` require `nomad.address`; setting any of them while integration
+is disabled is rejected at startup. Never include credentials, a query or a
+fragment in either URL. See the [annotated example](../../nomad-loom.hcl.example)
 for every accepted setting.
 
 ### Token authentication
@@ -50,8 +52,9 @@ fallback identity.
 
 To rotate the credential, replace the token file and restart Loom. There is no
 live reload. A stopped or unreachable Nomad server does not keep Loom from
-starting; operations that require Nomad remain unavailable until the probe
-succeeds.
+starting. Operations that contact Nomad make their own fresh requests, report
+unavailability until connectivity returns, and do not rely on this health
+probe or its cached observation.
 
 ### Explicit tokenless mode
 

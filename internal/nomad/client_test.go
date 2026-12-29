@@ -268,7 +268,7 @@ func TestClientProbeRespectsContext(t *testing.T) {
 	}
 }
 
-func TestClientAcceptsValidTokenWithoutScopedPermissions(t *testing.T) {
+func TestScopedPermissionDenialDoesNotRejectGlobalCredential(t *testing.T) {
 	var jobCalls atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -293,6 +293,10 @@ func TestClientAcceptsValidTokenWithoutScopedPermissions(t *testing.T) {
 	defer client.Close()
 	if got := client.Probe(t.Context()); !got.Reachable || !got.CredentialAccepted || got.CredentialRejected {
 		t.Fatalf("Probe() = %+v", got)
+	}
+	health := NewHealth(client, HealthConfig{Enabled: true, Region: "west", Token: true, ClusterEpoch: "epoch-1"})
+	if got := health.Snapshot(t.Context()); got.Status != StatusOnline || got.Authentication != AuthenticationVerified || got.CredentialRejectedAt != nil {
+		t.Fatalf("Snapshot() = %+v", got)
 	}
 	if jobCalls.Load() != 0 {
 		t.Fatal("health probe called a scoped job endpoint")
