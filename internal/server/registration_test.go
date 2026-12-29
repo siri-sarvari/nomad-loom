@@ -52,7 +52,7 @@ func setupRegistration(t *testing.T, evaluator registry.JobEvaluator) (contract,
 	store, conn := registrationStore(t)
 	handler := NewRegistrationHandler(cfg.Registry, evaluator, store)
 	t.Cleanup(handler.workers.Wait)
-	return loadContract(t, routes(t.Context(), store.Ready, handler, store)), conn
+	return loadContract(t, routes(t.Context(), store.Ready, testNomadHealth(), handler, store)), conn
 }
 
 func registrationStore(t *testing.T) (storage.Store, *sql.Conn) {
@@ -316,7 +316,7 @@ func TestRegistrationDeadline(t *testing.T) {
 	handler := NewRegistrationHandler(cfg.Registry, e, store)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	h := NewHTTP(cfg.HTTP, store.Ready, handler, store, cancel, slog.New(slog.DiscardHandler))
+	h := NewHTTP(cfg.HTTP, store.Ready, testNomadHealth(), handler, store, cancel, slog.New(slog.DiscardHandler))
 	if err := h.Start(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}

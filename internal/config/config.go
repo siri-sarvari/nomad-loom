@@ -4,16 +4,19 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"math"
 	"math/big"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
@@ -53,10 +56,24 @@ type Logging struct {
 	Level  slog.Level
 }
 
-// Nomad identifies the target for registered jobs.
+const (
+	AuthenticationToken = "token"
+	AuthenticationNone  = "none"
+)
+
+// Nomad configures the target cluster and optional server-side client.
 type Nomad struct {
-	Region string
+	Region         string
+	Address        string
+	UIAddress      string
+	Authentication string
+	TokenFile      string
+	ClusterEpoch   string
+	token          string
 }
+
+// Token returns the credential read at startup. Never log or return it.
+func (n Nomad) Token() string { return n.token }
 
 // Storage selects the database.
 type Storage struct {
@@ -81,7 +98,12 @@ type rawConfig struct {
 		Level  *hcl.Attribute `hcl:"level,optional"`
 	} `hcl:"logging,block"`
 	Nomad *struct {
-		Region *hcl.Attribute `hcl:"region,optional"`
+		Region         *hcl.Attribute `hcl:"region,optional"`
+		Address        *hcl.Attribute `hcl:"address,optional"`
+		UIAddress      *hcl.Attribute `hcl:"ui_address,optional"`
+		Authentication *hcl.Attribute `hcl:"authentication,optional"`
+		TokenFile      *hcl.Attribute `hcl:"token_file,optional"`
+		ClusterEpoch   *hcl.Attribute `hcl:"cluster_epoch,optional"`
 	} `hcl:"nomad,block"`
 	Storage *struct {
 		Backend *hcl.Attribute `hcl:"backend,optional"`
@@ -220,16 +242,100 @@ func Load(path string) (Config, error) {
 		}
 	}
 
-	if raw.Nomad != nil && raw.Nomad.Region != nil {
-		attr := raw.Nomad.Region
-		region, err := stringValue(attr, "nomad.region")
-		if err != nil {
-			return Config{}, err
+	if block := raw.Nomad; block != nil {
+		if block.Region != nil {
+			attr := block.Region
+			region, err := stringValue(attr, "nomad.region")
+			if err != nil {
+				return Config{}, err
+			}
+			if region == "" || strings.ContainsFunc(region, unicode.IsSpace) || strings.ContainsFunc(region, unicode.IsControl) {
+				return Config{}, at(attr.Range, "nomad.region must be nonempty and contain no whitespace or control characters")
+			}
+			cfg.Nomad.Region = region
 		}
-		if region == "" || strings.ContainsFunc(region, unicode.IsSpace) || strings.ContainsFunc(region, unicode.IsControl) {
-			return Config{}, at(attr.Range, "nomad.region must be nonempty and contain no whitespace or control characters")
+		if block.Address != nil {
+			address, err := stringValue(block.Address, "nomad.address")
+			if err != nil {
+				return Config{}, err
+			}
+			u, ok := parseHTTPURL(address, false)
+			if !ok {
+				return Config{}, at(block.Address.Range, "nomad.address must be an absolute http or https origin without a path, credentials, query or fragment")
+			}
+			cfg.Nomad.Address = u.Scheme + "://" + u.Host
 		}
-		cfg.Nomad.Region = region
+		if block.UIAddress != nil {
+			uiAddress, err := stringValue(block.UIAddress, "nomad.ui_address")
+			if err != nil {
+				return Config{}, err
+			}
+			u, ok := parseHTTPURL(uiAddress, true)
+			if !ok {
+				return Config{}, at(block.UIAddress.Range, "nomad.ui_address must be an absolute http or https base URL without credentials, query or fragment")
+			}
+			cfg.Nomad.UIAddress = u.String()
+		}
+
+		if block.Address == nil {
+			if block.Authentication != nil {
+				return Config{}, at(block.Authentication.Range, "nomad.authentication requires nomad.address")
+			}
+			if block.TokenFile != nil {
+				return Config{}, at(block.TokenFile.Range, "nomad.token_file requires nomad.address")
+			}
+			if block.ClusterEpoch != nil {
+				return Config{}, at(block.ClusterEpoch.Range, "nomad.cluster_epoch requires nomad.address")
+			}
+		} else {
+			if block.Authentication == nil {
+				return Config{}, at(block.Address.Range, "nomad.authentication is required when nomad.address is set")
+			}
+			authentication, err := stringValue(block.Authentication, "nomad.authentication")
+			if err != nil {
+				return Config{}, err
+			}
+			if authentication != AuthenticationToken && authentication != AuthenticationNone {
+				return Config{}, at(block.Authentication.Range, "nomad.authentication must be token or none")
+			}
+			cfg.Nomad.Authentication = authentication
+
+			if block.ClusterEpoch == nil {
+				return Config{}, at(block.Address.Range, "nomad.cluster_epoch is required when nomad.address is set")
+			}
+			epoch, err := stringValue(block.ClusterEpoch, "nomad.cluster_epoch")
+			if err != nil {
+				return Config{}, err
+			}
+			if strings.TrimSpace(epoch) == "" {
+				return Config{}, at(block.ClusterEpoch.Range, "nomad.cluster_epoch must be nonblank")
+			}
+			cfg.Nomad.ClusterEpoch = epoch
+
+			switch authentication {
+			case AuthenticationToken:
+				if !strings.HasPrefix(cfg.Nomad.Address, "https://") {
+					return Config{}, at(block.Address.Range, "nomad.address must use https when nomad.authentication is token")
+				}
+				if block.TokenFile == nil {
+					return Config{}, at(block.Address.Range, "nomad.token_file is required when nomad.authentication is token")
+				}
+				tokenPath, err := stringValue(block.TokenFile, "nomad.token_file")
+				if err != nil {
+					return Config{}, err
+				}
+				token, ok := readTokenFile(tokenPath)
+				if !ok {
+					return Config{}, at(block.TokenFile.Range, "nomad.token_file must be a readable file containing one nonblank token")
+				}
+				cfg.Nomad.TokenFile = tokenPath
+				cfg.Nomad.token = token
+			case AuthenticationNone:
+				if block.TokenFile != nil {
+					return Config{}, at(block.TokenFile.Range, "nomad.token_file must not be set when nomad.authentication is none")
+				}
+			}
+		}
 	}
 
 	if raw.Storage != nil {
@@ -265,6 +371,55 @@ func Load(path string) (Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func parseHTTPURL(raw string, allowPath bool) (*url.URL, bool) {
+	if raw == "" || strings.ContainsAny(raw, "?#") ||
+		strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Host == "" || u.Hostname() == "" ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, false
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, false
+	}
+	path := u.EscapedPath()
+	if path == "/" {
+		path = ""
+	}
+	if !allowPath && path != "" {
+		return nil, false
+	}
+	return u, true
+}
+
+func readTokenFile(path string) (string, bool) {
+	if strings.TrimSpace(path) == "" {
+		return "", false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 4097))
+	if err != nil || len(data) == 0 || len(data) > 4096 {
+		return "", false
+	}
+	token := strings.TrimSpace(string(data))
+	if token == "" || !utf8.ValidString(token) ||
+		strings.ContainsFunc(token, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return "", false
+	}
+	return token, true
 }
 
 func bodySize(value string) (int64, bool) {

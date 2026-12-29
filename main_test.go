@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"github.com/siri-sarvari/nomad-loom/internal/config"
+	"github.com/siri-sarvari/nomad-loom/internal/nomad"
 )
 
 func TestRun(t *testing.T) {
@@ -320,13 +323,19 @@ func configureTestHTTP(t *testing.T) {
 
 func startTestHTTP(t *testing.T) (string, func()) {
 	t.Helper()
+	base, shutdown, _ := startTestHTTPLogs(t)
+	return base, shutdown
+}
+
+func startTestHTTPLogs(t *testing.T) (string, func(), *strings.Builder) {
+	t.Helper()
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 
 	started := make(chan struct{})
 	done := make(chan int, 1)
-	var logs strings.Builder
+	logs := new(strings.Builder)
 	go func() {
-		done <- run(ctx, nil, bannerWriter{io.Discard, func() { close(started) }}, &logs)
+		done <- run(ctx, nil, bannerWriter{io.Discard, func() { close(started) }}, logs)
 	}()
 	select {
 	case <-started:
@@ -356,7 +365,7 @@ func startTestHTTP(t *testing.T) (string, func()) {
 			t.Fatal(err)
 		}
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", record.Port), shutdown
+	return fmt.Sprintf("http://127.0.0.1:%d", record.Port), shutdown, logs
 }
 
 func TestHTTPRestart(t *testing.T) {
@@ -426,5 +435,209 @@ func TestHTTPBindFailure(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "http.address and http.port") || strings.Contains(logs.String(), ln.Addr().String()) {
 		t.Fatalf("expected safe listener guidance, got %q", logs.String())
+	}
+}
+
+func TestHTTPNomadDisabled(t *testing.T) {
+	configureTestHTTP(t)
+	base, shutdown, _ := startTestHTTPLogs(t)
+	client := http.Client{Timeout: 2 * time.Second}
+	for path, want := range map[string]int{"/health/live": 200, "/health/ready": 200, "/health/nomad": 503} {
+		res, err := client.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != want || len(data) != 0 {
+			t.Fatalf("%s: status %d, body %q, err %v", path, res.StatusCode, data, err)
+		}
+	}
+	res, err := client.Get(base + "/v1/nomad/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got nomad.Status
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+		res.Body.Close()
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || got.Configured || got.Status != nomad.StatusDisabled ||
+		got.Region != "global" || got.Reachability != nomad.ReachabilityUnknown ||
+		got.Authentication != nomad.AuthenticationNotConfigured || got.ObservedAt != nil || got.CredentialRejectedAt != nil {
+		t.Fatalf("status = %d %+v", res.StatusCode, got)
+	}
+	shutdown()
+}
+
+func TestHTTPNomadOfflineStartupRedactsDetails(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const token = "synthetic-token-marker"
+	const uiAddress = "https://nomad-ui.example.test:4646/ui"
+	if err := os.WriteFile("nomad.token", []byte(token), 0600); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`raw-upstream-diagnostic-marker`))
+	}))
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	defer server.Close()
+	input := fmt.Sprintf(`http { port = 0 }
+nomad {
+  region = "west"
+  address = %q
+  ui_address = %q
+  authentication = "token"
+  token_file = "nomad.token"
+  cluster_epoch = "epoch-1"
+}`, server.URL, uiAddress)
+	if err := os.WriteFile("nomad-loom.hcl", []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	base, shutdown, logs := startTestHTTPLogs(t)
+	client := http.Client{Timeout: 3 * time.Second}
+
+	res, err := client.Get(base + "/health/nomad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 503 || len(body) != 0 {
+		t.Fatalf("/health/nomad: status %d, body %q, err %v", res.StatusCode, body, err)
+	}
+	for _, path := range []string{"/health/live", "/health/ready"} {
+		res, err := client.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 200 || len(body) != 0 {
+			t.Fatalf("%s: status %d, body %q", path, res.StatusCode, body)
+		}
+	}
+
+	res, err = client.Get(base + "/v1/nomad/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("/v1/nomad/status: status %d, body %q, err %v", res.StatusCode, raw, err)
+	}
+	var got nomad.Status
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Configured || got.Region != "west" || got.Status != nomad.StatusUnavailable ||
+		got.Reachability != nomad.ReachabilityUnreachable || got.Authentication != nomad.AuthenticationUnknown ||
+		got.ObservedAt == nil || got.CredentialRejectedAt != nil {
+		t.Fatalf("status = %+v", got)
+	}
+	shutdown()
+	host := strings.TrimPrefix(server.URL, "https://")
+	for _, marker := range []string{token, host, uiAddress, "raw-upstream-diagnostic-marker"} {
+		if strings.Contains(string(raw), marker) {
+			t.Fatalf("status response exposed %q: %s", marker, raw)
+		}
+		if strings.Contains(logs.String(), marker) {
+			t.Fatalf("logs exposed %q: %s", marker, logs.String())
+		}
+	}
+}
+
+func TestHTTPNomadTokenlessOnline(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var regionMu sync.Mutex
+	var region string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/status/leader" {
+			http.NotFound(w, r)
+			return
+		}
+		regionMu.Lock()
+		region = r.URL.Query().Get("region")
+		regionMu.Unlock()
+		_, _ = w.Write([]byte(`"127.0.0.1:4647"`))
+	}))
+	defer server.Close()
+	input := fmt.Sprintf(`http { port = 0 }
+nomad {
+  region = "west"
+  address = %q
+  ui_address = "https://nomad-ui.example.test:4646/ui"
+  authentication = "none"
+  cluster_epoch = "epoch-1"
+}`, server.URL)
+	if err := os.WriteFile("nomad-loom.hcl", []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	base, shutdown, logs := startTestHTTPLogs(t)
+	client := http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get(base + "/health/nomad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || len(body) != 0 {
+		t.Fatalf("/health/nomad: status %d, body %q", res.StatusCode, body)
+	}
+	res, err = client.Get(base + "/v1/nomad/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got nomad.Status
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+		res.Body.Close()
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || got.Status != nomad.StatusOnline || got.Reachability != nomad.ReachabilityReachable ||
+		got.Authentication != nomad.AuthenticationTokenless || got.ObservedAt == nil || got.CredentialRejectedAt != nil {
+		t.Fatalf("status = %d %+v", res.StatusCode, got)
+	}
+	regionMu.Lock()
+	gotRegion := region
+	regionMu.Unlock()
+	if gotRegion != "west" {
+		t.Fatalf("region = %q, want west", gotRegion)
+	}
+	shutdown()
+	if host := strings.TrimPrefix(server.URL, "http://"); strings.Contains(logs.String(), host) {
+		t.Fatalf("logs exposed internal address %q: %s", host, logs.String())
+	}
+}
+
+func TestInvalidNomadTokenFilePreventsStartup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	input := `http { port = 0 }
+nomad {
+  address = "https://nomad.example.test:4646"
+  authentication = "token"
+  token_file = "synthetic-token-file-path"
+  cluster_epoch = "epoch-1"
+}`
+	if err := os.WriteFile("nomad-loom.hcl", []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	code := runUntilStarted(t, nil, &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 {
+		t.Fatalf("exit %d, stdout %q", code, stdout.String())
+	}
+	if got := stderr.String(); !strings.Contains(got, "nomad.token_file") || strings.Contains(got, "synthetic-token-file-path") {
+		t.Fatalf("stderr = %q", got)
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "nomad-loom.hcl" {
+		t.Fatalf("startup created files before rejecting token file: %v", entries)
 	}
 }

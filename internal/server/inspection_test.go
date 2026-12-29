@@ -173,7 +173,7 @@ func TestInspectionErrors(t *testing.T) {
 
 func TestInspectionReadFailure(t *testing.T) {
 	store, _ := registrationStore(t)
-	c := loadContract(t, routes(t.Context(), store.Ready, &RegistrationHandler{}, store))
+	c := loadContract(t, routes(t.Context(), store.Ready, testNomadHealth(), &RegistrationHandler{}, store))
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}

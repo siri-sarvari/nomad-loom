@@ -8,7 +8,7 @@ import (
 )
 
 func TestAPIOnlyBuild(t *testing.T) {
-	handler := routes(t.Context(), nil, &RegistrationHandler{}, nil)
+	handler := routes(t.Context(), nil, testNomadHealth(), &RegistrationHandler{}, nil)
 	for _, path := range []string{"/", "/ui", "/ui/jobs", "/ui/register"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
