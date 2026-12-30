@@ -63,6 +63,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	logger := newLogger(stderr, cfg)
 	logger.Debug("logging initialized", "format", cfg.Logging.Format, "threshold", cfg.Logging.Level.String())
 	logger.Info("server configuration validated")
+	var client *nomad.Client
+	var prober nomad.Prober
+	if cfg.Nomad.Address != "" {
+		client, err = nomad.NewClient(nomad.ClientOptions{
+			Address:      cfg.Nomad.Address,
+			Region:       cfg.Nomad.Region,
+			Token:        cfg.Nomad.Token(),
+			ClusterEpoch: cfg.Nomad.ClusterEpoch,
+		})
+		if err != nil {
+			logger.Error("Nomad client initialization failed", "reason", safeReason("invalid Nomad client configuration"))
+			return 1
+		}
+		defer client.Close()
+		prober = client
+	}
+	runtime := newNomadRuntime(cfg, prober)
 	store, err := storage.Open(cfg.Storage.Backend, cfg.Storage.Path, cfg.Nomad.Region)
 	if err != nil {
 		logger.Error("storage initialization failed", "reason", safeReason(err.Error()))
@@ -71,8 +88,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, component
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	register := server.NewRegistrationHandler(cfg.Registry, nomad.NewEvaluator(cfg.Nomad.Region), store)
-	httpServer := server.NewHTTP(cfg.HTTP, store.Ready, register, store, cancel, logger)
+	httpServer := server.NewHTTP(cfg.HTTP, store.Ready, runtime, register, store, cancel, logger)
 	return serve(ctx, logger, stdout, store, cfg.DrainTimeout, append(components, httpServer)...)
+}
+
+// newNomadRuntime constructs the integration scope passed to runtime services.
+func newNomadRuntime(cfg config.Config, prober nomad.Prober) *nomad.Health {
+	return nomad.NewHealth(prober, nomad.HealthConfig{
+		Enabled:      cfg.Nomad.Address != "",
+		Region:       cfg.Nomad.Region,
+		ClusterEpoch: cfg.Nomad.ClusterEpoch,
+		Token:        cfg.Nomad.Authentication == config.AuthenticationToken,
+	})
 }
 
 // serve owns the open store until every component has finished cleanup.

@@ -351,7 +351,7 @@ func TestEvaluationDeadline(t *testing.T) {
 	handler := NewRegistrationHandler(cfg.Registry, e, store)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	h := NewHTTP(cfg.HTTP, store.Ready, handler, store, cancel, slog.New(slog.DiscardHandler))
+	h := NewHTTP(cfg.HTTP, store.Ready, testNomadHealth(), handler, store, cancel, slog.New(slog.DiscardHandler))
 	if err := h.Start(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestEvaluationAndRegistrationDoNotLogInputs(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var logs synchronizedBuffer
-	h := NewHTTP(cfg.HTTP, store.Ready, handler, store, cancel, slog.New(slog.NewTextHandler(&logs, nil)))
+	h := NewHTTP(cfg.HTTP, store.Ready, testNomadHealth(), handler, store, cancel, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err := h.Start(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}

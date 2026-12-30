@@ -28,6 +28,7 @@ type HTTP struct {
 	cancel                context.CancelFunc
 	logger                *slog.Logger
 	ready                 func(context.Context) bool
+	nomadRuntime          NomadRuntime
 	register              *RegistrationHandler
 	store                 jobStore
 	served                chan error
@@ -37,8 +38,8 @@ type HTTP struct {
 }
 
 // NewHTTP requests process shutdown via cancel if serving fails.
-func NewHTTP(cfg config.HTTP, ready func(context.Context) bool, register *RegistrationHandler, store jobStore, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
-	h := &HTTP{store: store, register: register, ready: ready, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
+func NewHTTP(cfg config.HTTP, ready func(context.Context) bool, runtime NomadRuntime, register *RegistrationHandler, store jobStore, cancel context.CancelFunc, logger *slog.Logger) *HTTP {
+	h := &HTTP{store: store, register: register, ready: ready, nomadRuntime: runtime, cancel: cancel, logger: logger, served: make(chan error, 1), drained: make(chan struct{})}
 	h.srv.Addr = net.JoinHostPort(cfg.Address, strconv.Itoa(cfg.Port))
 	h.srv.WriteTimeout = cfg.WriteTimeout
 	return h
@@ -52,7 +53,7 @@ func (h *HTTP) Start(startup, work context.Context) error {
 		return err
 	}
 	h.srv.Addr = ln.Addr().String()
-	h.srv.Handler = routes(startup, h.ready, h.register, h.store)
+	h.srv.Handler = routes(startup, h.ready, h.nomadRuntime, h.register, h.store)
 	h.srv.BaseContext = func(net.Listener) context.Context { return work }
 	h.srv.ReadTimeout = 5 * time.Second
 	h.srv.IdleTimeout = 30 * time.Second
@@ -99,9 +100,10 @@ func (h *HTTP) Close() error {
 	return errors.Join(h.serveErr, h.shutdownErr, err)
 }
 
-func routes(lifetime context.Context, ready func(context.Context) bool, register *RegistrationHandler, store jobStore) http.Handler {
+func routes(lifetime context.Context, ready func(context.Context) bool, runtime NomadRuntime, register *RegistrationHandler, store jobStore) http.Handler {
 	mux := http.NewServeMux()
 	inspectionRoutes(mux, store)
+	nomadRoutes(mux, runtime)
 	editRoutes(mux, store, register.limits.MaxRegistrationBodySize)
 	mux.Handle("POST /v1/jobs", register)
 	mux.Handle("POST /v1/jobs/evaluate", evaluationHandler(register))

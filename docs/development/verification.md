@@ -130,9 +130,14 @@ leads to the intended explanation separately.
 ## Check configuration and server lifecycle
 
 Document server settings and accepted values in the
-[annotated example](../../nomad-loom.hcl.example). Keep every setting uncommented
-at its default value. Run
+[annotated example](../../nomad-loom.hcl.example). Keep every setting with a
+default uncommented at its default value; optional Nomad connection settings
+have no default and are shown as commented working examples in the `nomad`
+block. Run
 `go run ./tools/loomdev test go ./internal/config TestExampleConfig` to verify the example.
+See the [Nomad integration reference](nomad-integration.md) for connection
+modes, credential rotation, least-privilege ACL policy and integration health
+scenarios.
 
 Test file discovery and explicit selection in temporary directories.
 A missing explicit path must fail even when the working directory contains

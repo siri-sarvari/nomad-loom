@@ -201,12 +201,28 @@ while invalidating earlier runtime evidence. See the
 [server lifecycle requirements](../product/mvp.md#server-lifecycle) and
 [ADR-0025](../architecture/decisions/0025-running-versions.md).
 
-The sandbox does not start or configure a Loom server and does not require
-Loom storage to be reset. The epoch policy above is forward guidance: this
-checkout's `nomad` block accepts only `nomad.region`, as shown in the
-[annotated server configuration example](../../nomad-loom.hcl.example).
-Nomad connection settings and `nomad.cluster_epoch` validation are not yet
-accepted; they will arrive with the server Nomad integration (#137).
+The sandbox has no ACLs or TLS and is for loopback development only. It does
+not start or configure a Loom server and does not require Loom storage to be
+reset. To connect Loom to the sandbox, use explicit tokenless mode with the
+discovered port. Tokenless mode forbids `token_file`, and changing the
+configuration requires restarting Loom:
+
+```hcl
+nomad {
+  region         = "global"
+  address        = "http://127.0.0.1:<port>"
+  ui_address     = "http://127.0.0.1:<port>/ui"
+  authentication = "none"
+  cluster_epoch  = "nomad-sandbox-1"
+}
+```
+
+Keep `cluster_epoch` stable across ordinary `nomad down`/`up` cycles and Loom
+restarts. Follow the [Nomad integration reference](nomad-integration.md) for
+token-mode settings, rotation, least-privilege ACL policy, integration health
+endpoints and the epoch rules after `nomad reset` or another cluster
+replacement. See the
+[annotated configuration](../../nomad-loom.hcl.example) for all settings.
 
 ### Manual verification checklist
 

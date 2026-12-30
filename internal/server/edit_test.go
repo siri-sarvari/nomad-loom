@@ -100,7 +100,7 @@ func TestEditSize(t *testing.T) {
 	store, db := registrationStore(t)
 	handler := &RegistrationHandler{}
 	handler.limits.MaxRegistrationBodySize = 64
-	c := loadContract(t, routes(t.Context(), store.Ready, handler, store))
+	c := loadContract(t, routes(t.Context(), store.Ready, testNomadHealth(), handler, store))
 	for path, body := range map[string]string{
 		"/v1/jobs/api/default":          `{"version":1,"modify_index":1}`,
 		"/v1/jobs/api/versions/1/label": `{"label":null,"modify_index":1}`,

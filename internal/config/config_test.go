@@ -30,11 +30,13 @@ func TestExampleConfig(t *testing.T) {
 	if raw.HTTP == nil || raw.HTTP.Address == nil || raw.HTTP.Port == nil ||
 		raw.Logging == nil || raw.Logging.Format == nil || raw.Logging.Level == nil ||
 		raw.Nomad == nil || raw.Nomad.Region == nil ||
+		raw.Nomad.Address != nil || raw.Nomad.UIAddress != nil || raw.Nomad.Authentication != nil ||
+		raw.Nomad.TokenFile != nil || raw.Nomad.ClusterEpoch != nil ||
 		raw.Storage == nil || raw.Storage.Backend == nil || raw.Storage.Path == nil ||
 		raw.Registry == nil || raw.Registry.MaxConcurrentEvaluations == nil ||
 		raw.Registry.MaxRegistrationBodySize == nil || raw.Registry.RegistrationTimeout == nil ||
 		raw.DrainTimeout == nil {
-		t.Fatal("example must explicitly set all defaults")
+		t.Fatal("example must set all settings with defaults and leave optional connection settings unset")
 	}
 	t.Chdir(t.TempDir())
 	defaults, err := Load("")
@@ -272,6 +274,151 @@ func TestInvalidSettings(t *testing.T) {
 			_, err := Load("")
 			if err == nil || !strings.Contains(LogReason(err), tt.wantErr) || strings.Contains(err.Error(), "synthetic-secret") {
 				t.Fatalf("want safe error containing %q, got %v", tt.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestNomadConnectionSettings(t *testing.T) {
+	t.Run("explicit tokenless", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		input := `nomad {
+  address = "https://nomad.example.test:4646/"
+  ui_address = "https://nomad-ui.example.test:4646/ui"
+  authentication = "none"
+  cluster_epoch = "epoch-1"
+}`
+		if err := os.WriteFile(defaultPath, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Nomad{
+			Region:         "global",
+			Address:        "https://nomad.example.test:4646",
+			UIAddress:      "https://nomad-ui.example.test:4646/ui",
+			Authentication: AuthenticationNone,
+			ClusterEpoch:   "epoch-1",
+		}
+		if got.Nomad != want || got.Nomad.Token() != "" {
+			t.Fatalf("Nomad = %+v, want %+v", got.Nomad, want)
+		}
+	})
+
+	t.Run("explicit token", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		if err := os.WriteFile("nomad.token", []byte("  synthetic-token\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		input := `nomad {
+  address = "https://nomad.example.test:4646"
+  authentication = "token"
+  token_file = "nomad.token"
+  cluster_epoch = "epoch-2"
+}`
+		if err := os.WriteFile(defaultPath, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Nomad{
+			Region:         "global",
+			Address:        "https://nomad.example.test:4646",
+			Authentication: AuthenticationToken,
+			TokenFile:      "nomad.token",
+			ClusterEpoch:   "epoch-2",
+			token:          "synthetic-token",
+		}
+		if got.Nomad != want || got.Nomad.Token() != "synthetic-token" {
+			t.Fatalf("Nomad token settings = %+v, token = %q", got.Nomad, got.Nomad.Token())
+		}
+	})
+
+	t.Run("ui address without address", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		input := `nomad { ui_address = "http://nomad-ui.example.test:4646/ui/" }`
+		if err := os.WriteFile(defaultPath, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Nomad{Region: "global", UIAddress: "http://nomad-ui.example.test:4646/ui/"}
+		if got.Nomad != want {
+			t.Fatalf("Nomad = %+v, want %+v", got.Nomad, want)
+		}
+	})
+}
+
+func TestInvalidNomadConnectionSettings(t *testing.T) {
+	block := func(lines ...string) string {
+		return "nomad {\n" + strings.Join(lines, "\n") + "\n}"
+	}
+	for _, tt := range []struct {
+		name    string
+		input   string
+		files   map[string]string
+		wantErr string
+	}{
+		{name: "authentication without address", input: block(`authentication = "none"`), wantErr: "nomad.authentication requires nomad.address"},
+		{name: "token file without address", input: block(`token_file = "missing-token-file"`), wantErr: "nomad.token_file requires nomad.address"},
+		{name: "cluster epoch without address", input: block(`cluster_epoch = "epoch"`), wantErr: "nomad.cluster_epoch requires nomad.address"},
+		{name: "missing authentication", input: block(`address = "http://nomad.example.test:4646"`, `cluster_epoch = "epoch"`), wantErr: "nomad.authentication is required"},
+		{name: "invalid authentication", input: block(`address = "http://nomad.example.test:4646"`, `authentication = "synthetic-secret"`, `cluster_epoch = "epoch"`), wantErr: "nomad.authentication must be token or none"},
+		{name: "authentication type", input: block(`address = "http://nomad.example.test:4646"`, `authentication = 1`, `cluster_epoch = "epoch"`), wantErr: "nomad.authentication must be a string"},
+		{name: "missing cluster epoch", input: block(`address = "http://nomad.example.test:4646"`, `authentication = "none"`), wantErr: "nomad.cluster_epoch is required"},
+		{name: "blank cluster epoch", input: block(`address = "http://nomad.example.test:4646"`, `authentication = "none"`, `cluster_epoch = " \t "`), wantErr: "nomad.cluster_epoch must be nonblank"},
+		{name: "cluster epoch type", input: block(`address = "http://nomad.example.test:4646"`, `authentication = "none"`, `cluster_epoch = true`), wantErr: "nomad.cluster_epoch must be a string"},
+		{name: "address scheme", input: block(`address = "ftp://nomad.example.test"`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address relative", input: block(`address = "nomad.example.test:4646"`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address path", input: block(`address = "https://nomad.example.test:4646/api"`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address userinfo", input: block(`address = "https://user:pass@nomad.example.test"`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address query", input: block(`address = "https://nomad.example.test?region=west"`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address fragment", input: block(`address = "https://nomad.example.test#ui"`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address whitespace", input: block(`address = "https://nomad.example.test "`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be"},
+		{name: "address type", input: block(`address = 4646`, `authentication = "none"`, `cluster_epoch = "epoch"`), wantErr: "nomad.address must be a string"},
+		{name: "ui address scheme", input: block(`ui_address = "ftp://nomad-ui.example.test"`), wantErr: "nomad.ui_address must be"},
+		{name: "ui address relative", input: block(`ui_address = "/ui"`), wantErr: "nomad.ui_address must be"},
+		{name: "ui address userinfo", input: block(`ui_address = "https://user@nomad-ui.example.test/ui"`), wantErr: "nomad.ui_address must be"},
+		{name: "ui address query", input: block(`ui_address = "https://nomad-ui.example.test/ui?tab=jobs"`), wantErr: "nomad.ui_address must be"},
+		{name: "ui address fragment", input: block(`ui_address = "https://nomad-ui.example.test/ui#jobs"`), wantErr: "nomad.ui_address must be"},
+		{name: "ui address type", input: block(`ui_address = false`), wantErr: "nomad.ui_address must be a string"},
+		{name: "token requires https", input: block(`address = "http://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "nomad.token"`, `cluster_epoch = "epoch"`), files: map[string]string{"nomad.token": "synthetic-token"}, wantErr: "https"},
+		{name: "token missing cluster epoch", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "nomad.token"`), files: map[string]string{"nomad.token": "synthetic-token"}, wantErr: "nomad.cluster_epoch is required"},
+		{name: "token blank cluster epoch", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "nomad.token"`, `cluster_epoch = "  "`), files: map[string]string{"nomad.token": "synthetic-token"}, wantErr: "nomad.cluster_epoch must be nonblank"},
+		{name: "token missing file attribute", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `cluster_epoch = "epoch"`), wantErr: "nomad.token_file is required"},
+		{name: "token unreadable file", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "missing-token-file"`, `cluster_epoch = "epoch"`), wantErr: "nomad.token_file must be a readable file"},
+		{name: "token file type", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = 1`, `cluster_epoch = "epoch"`), wantErr: "nomad.token_file must be a string"},
+		{name: "token empty file", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "nomad.token"`, `cluster_epoch = "epoch"`), files: map[string]string{"nomad.token": " \n\t"}, wantErr: "nomad.token_file must be a readable file"},
+		{name: "token multiple words", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "nomad.token"`, `cluster_epoch = "epoch"`), files: map[string]string{"nomad.token": "synthetic-token another"}, wantErr: "nomad.token_file must be a readable file"},
+		{name: "token too large", input: block(`address = "https://nomad.example.test:4646"`, `authentication = "token"`, `token_file = "nomad.token"`, `cluster_epoch = "epoch"`), files: map[string]string{"nomad.token": strings.Repeat("a", 4097)}, wantErr: "nomad.token_file must be a readable file"},
+		{name: "tokenless forbids token file", input: block(`address = "http://nomad.example.test:4646"`, `authentication = "none"`, `token_file = "nomad.token"`, `cluster_epoch = "epoch"`), files: map[string]string{"nomad.token": "synthetic-token"}, wantErr: "nomad.token_file must not be set"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			for name, content := range tt.files {
+				if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(defaultPath, []byte(tt.input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Load("")
+			if err == nil {
+				t.Fatalf("Load() = %+v, want error", got)
+			}
+			reason := LogReason(err)
+			if !strings.Contains(reason, tt.wantErr) || strings.Contains(reason, "synthetic-token") || strings.Contains(reason, "missing-token-file") {
+				t.Fatalf("LogReason(%v) = %q, want safe message containing %q", err, reason, tt.wantErr)
+			}
+			if strings.Contains(err.Error(), "synthetic-token") || strings.Contains(err.Error(), "missing-token-file") {
+				t.Fatalf("error exposed token material: %v", err)
 			}
 		})
 	}
